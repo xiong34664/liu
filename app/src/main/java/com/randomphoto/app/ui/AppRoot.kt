@@ -32,6 +32,7 @@ private enum class AccessLevel { NONE, PARTIAL, FULL }
 private sealed interface AppScreen {
     data object Home : AppScreen
     data object Groups : AppScreen
+    data object GroupViewer : AppScreen
     data object Pending : AppScreen
     data object Settings : AppScreen
     data object Folders : AppScreen
@@ -151,15 +152,38 @@ fun AppRoot(vm: AppViewModel) {
                     onGuideDismissed = { vm.markGuideSeen() },
                 )
 
-                AppScreen.Groups -> GroupsPlaceholderScreen(
+                AppScreen.Groups -> GroupsScreen(
+                    vm = vm,
                     onBack = { pop() },
                     onOpenSettings = { push(AppScreen.Settings) },
+                    onOpenGroup = { title, photoIds ->
+                        vm.openGroup(title, photoIds)
+                        push(AppScreen.GroupViewer)
+                    },
+                )
+
+                AppScreen.GroupViewer -> ViewerScreen(
+                    vm = vm,
+                    partialAccess = access == AccessLevel.PARTIAL,
+                    onExpandPermission = { requestPermissions() },
+                    onOpenGroups = {},
+                    onOpenPending = { push(AppScreen.Pending) },
+                    onOpenFolders = { push(AppScreen.Folders) },
+                    onRecheck = { syncFromPermission() },
+                    showGuide = false,
+                    onGuideDismissed = {},
+                    inGroup = true,
+                    onBackGroups = {
+                        vm.closeGroup()
+                        pop()
+                    },
                 )
 
                 AppScreen.Pending -> PendingScreen(
                     vm = vm,
                     onBack = { pop() },
                     onContinueBrowse = {
+                        vm.closeGroup()
                         backStack.clear()
                         backStack.add(AppScreen.Home)
                     },

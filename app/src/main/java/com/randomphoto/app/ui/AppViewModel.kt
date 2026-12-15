@@ -8,13 +8,19 @@ import com.randomphoto.app.data.InfoField
 import com.randomphoto.app.data.PhotoEntity
 import com.randomphoto.app.data.PhotoRepository
 import com.randomphoto.app.data.SettingsStore
+import com.randomphoto.app.data.effectiveTimeMs
+import com.randomphoto.app.domain.GroupPhoto
+import com.randomphoto.app.domain.GroupingRules
 import com.randomphoto.app.domain.RecentSeenRules
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -29,6 +35,29 @@ data class ToastState(
 data class UndoState(
     val photoId: Long,
     val historyBefore: List<Long>,
+)
+
+data class GroupsUiState(
+    val indexing: Boolean = true,
+    val groups: List<GroupUiItem> = emptyList(),
+)
+
+data class GroupUiItem(
+    val title: String,
+    val photoIds: List<Long>,
+    val cover: PhotoEntity?,
+)
+
+data class ActiveGroupUiState(
+    val title: String,
+    val seen: Int,
+    val total: Int,
+)
+
+private data class ActiveGroupInfo(
+    val title: String,
+    val photoIds: List<Long>,
+    val photoIdSet: Set<Long>,
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -47,6 +76,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         repo.pendingPhotos.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val pendingCount: StateFlow<Int> =
         repo.pendingCount.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    val groupsState: StateFlow<GroupsUiState> =
+        combine(photos, pendingPhotos, _settings) { all, pending, s ->
+            val pendingIds = pending.mapTo(HashSet()) { it.id }
+            val scoped = HashMap<Long, PhotoEntity>()
+            for (photo in all) {
+                if (photo.id in pendingIds) continue
+                if (s.scopeConfigured && photo.bucketId !in s.selectedFolders) continue
+                scoped[photo.id] = photo
+            }
+            val domainPhotos = scoped.values.map { GroupPhoto(it.id, it.city, it.effectiveTimeMs) }
+            val groups = GroupingRules.group(domainPhotos)
+            GroupsUiState(
+                indexing = all.any { !it.exifIndexed },
+                groups = groups.map { group ->
+                    GroupUiItem(
+                        title = group.title,
+                        photoIds = group.photoIds,
+                        cover = scoped[group.photoIds.firstOrNull()],
+                    )
+                },
+            )
+        }.flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, GroupsUiState())
 
     private val _currentId = MutableStateFlow<Long?>(null)
     private val _currentPhoto = MutableStateFlow<PhotoEntity?>(null)
@@ -72,11 +125,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _undo = MutableStateFlow<UndoState?>(null)
     val undo: StateFlow<UndoState?> = _undo.asStateFlow()
 
+    private val _activeGroup = MutableStateFlow<ActiveGroupUiState?>(null)
+    val activeGroup: StateFlow<ActiveGroupUiState?> = _activeGroup.asStateFlow()
+
     private val streamMutex = Mutex()
     private val syncMutex = Mutex()
     private var initialized = false
     private var visible = false
     private val history = ArrayList<Long>()
+    private val groupHistory = ArrayList<Long>()
+    private var activeGroupInfo: ActiveGroupInfo? = null
+    private var groupPhotos: List<PhotoEntity> = emptyList()
+    private var savedMixedCurrentId: Long? = null
+    private var savedMixedHistory: List<Long> = emptyList()
     private val prefetchQueue = ArrayDeque<PhotoEntity>()
     private var undoJob: Job? = null
     private var toastJob: Job? = null
@@ -157,11 +218,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     _streamReady.value = true
                 }
+                val existingPhotos = repo.getAllPhotos()
+                val missingCity = existingPhotos.filter { it.city == null && it.lat != null }.map { it.id }
                 val idsToIndex = if (locationJustGranted) {
-                    val missingGps = repo.getAllPhotos().filter { it.lat == null }.map { it.id }
-                    (result.needsExif + missingGps).distinct()
+                    val missingGps = existingPhotos.filter { it.lat == null }.map { it.id }
+                    (result.needsExif + missingGps + missingCity).distinct()
                 } else {
-                    result.needsExif
+                    (result.needsExif + missingCity).distinct()
                 }
                 exifJob?.cancel()
                 if (idsToIndex.isNotEmpty()) {
@@ -224,6 +287,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun reconcileAfterSyncLocked() {
+        val group = activeGroupInfo
+        if (group != null) {
+            groupPhotos = repo.getAllPhotos().filter { it.id in group.photoIdSet }
+            val s = _settings.value
+            val pendingIds = repo.pendingIds().toSet()
+            val current = _currentId.value?.let { id -> groupPhotos.firstOrNull { it.id == id } }
+            val currentValid = current != null && inScope(current, s) && current.id !in pendingIds
+            if (!currentValid) {
+                groupHistory.clear()
+                setCurrent(nextGroupPhotoLocked())
+            }
+            updateGroupStateLocked()
+            return
+        }
         val s = _settings.value
         val all = repo.getAllPhotos()
         val pendingIds = repo.pendingIds().toSet()
@@ -249,6 +326,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun applyScopeChangeLocked() {
+        if (activeGroupInfo != null) {
+            val s = _settings.value
+            val pendingIds = repo.pendingIds().toSet()
+            val current = _currentId.value?.let { id -> groupPhotos.firstOrNull { it.id == id } }
+            val currentValid = current != null && inScope(current, s) && current.id !in pendingIds
+            if (!currentValid) {
+                groupHistory.clear()
+                setCurrent(nextGroupPhotoLocked())
+            }
+            updateGroupStateLocked()
+            return
+        }
         val s = _settings.value
         val all = repo.getAllPhotos()
         val pendingIds = repo.pendingIds().toSet()
@@ -345,6 +434,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             streamMutex.withLock {
                 val currentId = _currentId.value ?: return@withLock
+                if (activeGroupInfo != null) {
+                    groupHistory.add(currentId)
+                    if (groupHistory.size > HISTORY_LIMIT) groupHistory.removeAt(0)
+                    val next = nextGroupPhotoLocked()
+                    setCurrent(next)
+                    updateGroupStateLocked()
+                    return@withLock
+                }
                 history.add(currentId)
                 if (history.size > HISTORY_LIMIT) history.removeAt(0)
                 val next = nextPhotoLocked()
@@ -358,6 +455,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun goPrev() {
         viewModelScope.launch {
             streamMutex.withLock {
+                if (activeGroupInfo != null) {
+                    if (groupHistory.isEmpty()) return@withLock
+                    val s = _settings.value
+                    val pendingIds = repo.pendingIds().toSet()
+                    val byId = groupPhotos.associateBy { it.id }
+                    while (groupHistory.isNotEmpty()) {
+                        val id = groupHistory.removeAt(groupHistory.size - 1)
+                        val item = byId[id] ?: continue
+                        if (!inScope(item, s) || id in pendingIds) continue
+                        setCurrent(item)
+                        updateGroupStateLocked()
+                        break
+                    }
+                    return@withLock
+                }
                 if (history.isEmpty()) return@withLock
                 val s = _settings.value
                 val pendingIds = repo.pendingIds().toSet()
@@ -383,6 +495,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun shuffle() {
         viewModelScope.launch {
             streamMutex.withLock {
+                if (activeGroupInfo != null) return@withLock
                 val s = _settings.value
                 val pendingIds = repo.pendingIds().toSet()
                 val available = repo.getAllPhotos().filter {
@@ -410,21 +523,49 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             streamMutex.withLock {
                 if (_currentId.value != photoId) return@withLock
+                if (activeGroupInfo != null) {
+                    val historyBefore = groupHistory.toList()
+                    repo.addPending(photoId)
+                    val next = nextGroupPhotoLocked()
+                    setCurrent(next)
+                    registerUndoLocked(photoId, historyBefore)
+                    if (next != null) {
+                        showToastLocked("已移到待删除", actionLabel = "撤销", durationMs = UNDO_MILLIS)
+                    } else {
+                        clearToastLocked()
+                    }
+                    updateGroupStateLocked()
+                    return@withLock
+                }
                 val historyBefore = history.toList()
                 repo.addPending(photoId)
                 val next = nextPhotoLocked()
                 setCurrent(next)
                 _roundEmpty.value = next == null && hasScopedPhotosLocked()
-                _undo.value = UndoState(photoId, historyBefore)
-                undoJob?.cancel()
-                undoJob = viewModelScope.launch {
-                    delay(UNDO_MILLIS)
-                    _undo.value = null
+                registerUndoLocked(photoId, historyBefore)
+                if (next != null) {
+                    showToastLocked("已移到待删除", actionLabel = "撤销", durationMs = UNDO_MILLIS)
+                } else {
+                    clearToastLocked()
                 }
-                showToastLocked("已移到待删除", actionLabel = "撤销", durationMs = UNDO_MILLIS)
                 persistSessionLocked()
             }
         }
+    }
+
+    private fun registerUndoLocked(photoId: Long, historyBefore: List<Long>) {
+        _undo.value = UndoState(photoId, historyBefore)
+        undoJob?.cancel()
+        undoJob = viewModelScope.launch {
+            delay(UNDO_MILLIS)
+            _undo.value = null
+        }
+    }
+
+    private fun clearToastLocked() {
+        toastJob?.cancel()
+        toastJob = null
+        _toast.value = null
     }
 
     fun undoLastMark() {
@@ -433,10 +574,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val undo = _undo.value ?: return@withLock
                 undoJob?.cancel()
                 _undo.value = null
-                toastJob?.cancel()
-                _toast.value = null
+                clearToastLocked()
                 repo.removePending(undo.photoId)
                 val item = repo.getAllPhotos().firstOrNull { it.id == undo.photoId }
+                val group = activeGroupInfo
+                if (group != null) {
+                    groupHistory.clear()
+                    groupHistory.addAll(undo.historyBefore.takeLast(HISTORY_LIMIT))
+                    if (item != null && item.id in group.photoIdSet && inScope(item, _settings.value)) {
+                        setCurrent(item)
+                    } else {
+                        setCurrent(nextGroupPhotoLocked())
+                    }
+                    updateGroupStateLocked()
+                    return@withLock
+                }
                 history.clear()
                 history.addAll(undo.historyBefore.takeLast(HISTORY_LIMIT))
                 if (item != null && inScope(item, _settings.value)) {
@@ -456,6 +608,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             streamMutex.withLock {
                 repo.removePending(photoId)
+                val group = activeGroupInfo
+                if (group != null) {
+                    if (_currentId.value == null) {
+                        val item = repo.getAllPhotos().firstOrNull { it.id == photoId }
+                        if (item != null && item.id in group.photoIdSet && inScope(item, _settings.value)) {
+                            setCurrent(item)
+                        }
+                    }
+                    updateGroupStateLocked()
+                    return@withLock
+                }
                 if (_currentId.value == null) {
                     val scope = scopeParams(_settings.value)
                     if (repo.countInScope(scope.allScope, scope.buckets) > 0) {
@@ -474,26 +637,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             streamMutex.withLock {
                 repo.deleteTrashedRecords(ids)
+                if (activeGroupInfo != null) {
+                    groupPhotos = groupPhotos.filter { it.id !in ids }
+                }
                 if (_currentId.value in ids) {
                     setCurrent(null)
-                    history.clear()
+                    if (activeGroupInfo != null) groupHistory.clear() else history.clear()
                     prefetchQueue.clear()
                 }
                 if (_currentId.value == null) {
-                    val s = _settings.value
-                    val scope = scopeParams(s)
-                    if (repo.countInScope(scope.allScope, scope.buckets) > 0) {
-                        val next = nextPhotoLocked()
-                        setCurrent(next)
-                        _roundEmpty.value = next == null
+                    if (activeGroupInfo != null) {
+                        setCurrent(nextGroupPhotoLocked())
+                        updateGroupStateLocked()
                     } else {
-                        _roundEmpty.value = false
+                        val s = _settings.value
+                        val scope = scopeParams(s)
+                        if (repo.countInScope(scope.allScope, scope.buckets) > 0) {
+                            val next = nextPhotoLocked()
+                            setCurrent(next)
+                            _roundEmpty.value = next == null
+                        } else {
+                            _roundEmpty.value = false
+                        }
                     }
                 }
                 if (allDone) {
                     showToastLocked("已移到系统最近删除", durationMs = 2200L)
                 }
-                persistSessionLocked()
+                if (activeGroupInfo == null) persistSessionLocked()
             }
         }
     }
@@ -510,6 +681,122 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             delay(durationMs)
             if (_toast.value?.serial == serial) _toast.value = null
         }
+    }
+
+    // ---- 回忆组浏览 ----
+
+    fun openGroup(title: String, photoIds: List<Long>) {
+        viewModelScope.launch {
+            streamMutex.withLock {
+                if (activeGroupInfo == null) {
+                    savedMixedCurrentId = _currentId.value
+                    savedMixedHistory = history.toList()
+                }
+                val group = ActiveGroupInfo(title, photoIds, photoIds.toSet())
+                activeGroupInfo = group
+                groupPhotos = repo.getAllPhotos().filter { it.id in group.photoIdSet }
+                groupHistory.clear()
+                prefetchQueue.clear()
+                _upcoming.value = emptyList()
+                undoJob?.cancel()
+                undoJob = null
+                _undo.value = null
+                clearToastLocked()
+                setCurrent(nextGroupPhotoLocked())
+                updateGroupStateLocked()
+            }
+        }
+    }
+
+    fun closeGroup() {
+        viewModelScope.launch {
+            streamMutex.withLock {
+                if (activeGroupInfo == null) return@withLock
+                activeGroupInfo = null
+                groupPhotos = emptyList()
+                groupHistory.clear()
+                _activeGroup.value = null
+                _upcoming.value = emptyList()
+                undoJob?.cancel()
+                undoJob = null
+                _undo.value = null
+                clearToastLocked()
+                restoreMixedAfterGroupLocked()
+            }
+        }
+    }
+
+    private suspend fun restoreMixedAfterGroupLocked() {
+        val s = _settings.value
+        val all = repo.getAllPhotos()
+        val pendingIds = repo.pendingIds().toSet()
+        val byId = all.associateBy { it.id }
+        val restored = savedMixedCurrentId
+            ?.let { byId[it] }
+            ?.takeIf { inScope(it, s) && it.id !in pendingIds }
+        history.clear()
+        prefetchQueue.clear()
+        if (restored != null) {
+            val validHistory = savedMixedHistory.filter { id ->
+                val item = byId[id]
+                item != null && inScope(item, s) && id !in pendingIds
+            }
+            history.addAll(validHistory.takeLast(HISTORY_LIMIT))
+            setCurrent(restored)
+            _roundEmpty.value = false
+            primeUpcomingLocked(restored.id)
+            persistSessionLocked()
+        } else {
+            val scope = scopeParams(s)
+            val total = repo.countInScope(scope.allScope, scope.buckets)
+            if (all.isEmpty() || total == 0) {
+                setCurrent(null)
+                _roundEmpty.value = false
+                updateUpcomingLocked(pendingIds)
+            } else {
+                val next = nextPhotoLocked()
+                setCurrent(next)
+                _roundEmpty.value = next == null
+            }
+            persistSessionLocked()
+        }
+    }
+
+    private suspend fun nextGroupPhotoLocked(): PhotoEntity? {
+        val group = activeGroupInfo ?: return null
+        val s = _settings.value
+        val pendingIds = repo.pendingIds().toSet()
+        val available = groupPhotos.filter {
+            it.id in group.photoIdSet && inScope(it, s) && it.id !in pendingIds
+        }
+        if (available.isEmpty()) return null
+        val seen = repo.recentSeenIds()
+        var candidates = available.filter { it.id !in seen }
+        if (candidates.isEmpty()) {
+            repo.clearRecentSeenForIds(available.map { it.id })
+            candidates = available
+        }
+        val picked = candidates.random()
+        val scope = scopeParams(s)
+        val capacity = RecentSeenRules.capacity(repo.countInScope(scope.allScope, scope.buckets))
+        repo.markSeen(picked.id, capacity)
+        return picked
+    }
+
+    private suspend fun updateGroupStateLocked() {
+        val group = activeGroupInfo ?: return
+        val s = _settings.value
+        val pendingIds = repo.pendingIds().toSet()
+        val available = groupPhotos.filter {
+            it.id in group.photoIdSet && inScope(it, s) && it.id !in pendingIds
+        }
+        val seen = repo.recentSeenIds()
+        val seenCount = available.count { it.id in seen }.coerceAtMost(available.size)
+        _activeGroup.value = ActiveGroupUiState(
+            title = group.title,
+            seen = seenCount,
+            total = available.size,
+        )
     }
 
     // ---- 设置 ----

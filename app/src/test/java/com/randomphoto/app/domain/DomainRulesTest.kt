@@ -126,6 +126,39 @@ class GroupingRulesTest {
     fun emptyInputProducesNoGroups() {
         assertEquals(emptyList<PhotoGroup>(), GroupingRules.group(emptyList(), zone))
     }
+
+    @Test
+    fun unknownCityUnderThresholdFallsIntoOther() {
+        val photos = listOf(
+            GroupPhoto(1, null, at(2023, 9, 3)),
+            GroupPhoto(2, null, at(2023, 9, 10)),
+            GroupPhoto(3, "杭州", at(2023, 8, 1)),
+            GroupPhoto(4, "杭州", at(2023, 8, 2)),
+            GroupPhoto(5, "杭州", at(2023, 8, 3)),
+        )
+        val groups = GroupingRules.group(photos, zone)
+        assertEquals(2, groups.size)
+        assertEquals("2023年8月 · 杭州", groups[0].title)
+        assertEquals("其他回忆", groups[1].title)
+        assertEquals(listOf(2L, 1L), groups[1].photoIds)
+    }
+
+    @Test
+    fun groupsSortedByMonthDescending() {
+        val photos = listOf(
+            GroupPhoto(1, "杭州", at(2023, 1, 5)),
+            GroupPhoto(2, "杭州", at(2023, 1, 6)),
+            GroupPhoto(3, "杭州", at(2023, 1, 7)),
+            GroupPhoto(4, "上海", at(2024, 3, 1)),
+            GroupPhoto(5, "上海", at(2024, 3, 2)),
+            GroupPhoto(6, "上海", at(2024, 3, 3)),
+            GroupPhoto(7, "成都", at(2023, 12, 1)),
+            GroupPhoto(8, "成都", at(2023, 12, 2)),
+            GroupPhoto(9, "成都", at(2023, 12, 3)),
+        )
+        val titles = GroupingRules.group(photos, zone).map { it.title }
+        assertEquals(listOf("2024年3月 · 上海", "2023年12月 · 成都", "2023年1月 · 杭州"), titles)
+    }
 }
 
 class PhotoFormatTest {

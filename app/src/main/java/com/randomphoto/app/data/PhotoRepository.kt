@@ -239,6 +239,11 @@ class PhotoRepository(context: Context) {
                         }
                     }
                 }
+            val city = if (lat != null && lng != null) {
+                CityDatabase.cityAt(appContext, lat, lng)
+            } else {
+                photo.city
+            }
             val (ultraHdr, motion) = detectFlags(photo)
             photoDao.updateExif(
                 id = id,
@@ -246,6 +251,7 @@ class PhotoRepository(context: Context) {
                 exifIndexed = true,
                 lat = lat,
                 lng = lng,
+                city = city,
                 focalLengthMm = focalRaw.takeIf { it > 0.0 },
                 aperture = apertureRaw.takeIf { it > 0.0 },
                 exposureTimeSec = exposureRaw.takeIf { it > 0.0 },
@@ -264,6 +270,7 @@ class PhotoRepository(context: Context) {
                     exifIndexed = true,
                     lat = photo.lat,
                     lng = photo.lng,
+                    city = photo.city,
                     focalLengthMm = photo.focalLengthMm,
                     aperture = photo.aperture,
                     exposureTimeSec = photo.exposureTimeSec,
@@ -351,6 +358,12 @@ class PhotoRepository(context: Context) {
         val entries = recentSeenDao.getAll().map { SeenEntry(it.photoId, it.seq) }
         val toTrim = RecentSeenRules.idsToTrim(entries, capacity)
         if (toTrim.isNotEmpty()) recentSeenDao.deleteByIds(toTrim)
+    }
+
+    suspend fun recentSeenIds(): Set<Long> = recentSeenDao.getAll().map { it.photoId }.toSet()
+
+    suspend fun clearRecentSeenForIds(ids: List<Long>) {
+        ids.chunked(500).forEach { chunk -> recentSeenDao.deleteByIds(chunk) }
     }
 
     suspend fun clearAllRecentSeen() = recentSeenDao.deleteAll()

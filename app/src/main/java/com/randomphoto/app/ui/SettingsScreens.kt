@@ -49,7 +49,7 @@ import com.randomphoto.app.data.PhotoEntity
 import com.randomphoto.app.data.effectiveTimeMs
 
 @Composable
-private fun PageHeader(
+internal fun PageHeader(
     title: String,
     onBack: (() -> Unit)? = null,
     actions: @Composable () -> Unit = {},
@@ -600,49 +600,18 @@ fun AboutScreen(onBack: () -> Unit) {
                     fontFeatureSettings = "tnum",
                 ),
             )
-        }
-    }
-}
-
-@Composable
-fun GroupsPlaceholderScreen(
-    onBack: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    BackHandler(onBack = onBack)
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AppColors.Background),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
-                .height(48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RoundIconButton(
-                iconRes = R.drawable.ic_back,
-                contentDescription = "返回",
-                onClick = onBack,
-                background = Color(0xFF18181A),
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "离线城市数据：GeoNames · CC BY 4.0",
+                style = TextStyle(
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = AppColors.TextMeta,
+                ),
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(bottom = 28.dp),
             )
-            Spacer(Modifier.width(8.dp))
-            Text(text = "回忆组", style = AppTextStyles.PageTitle, modifier = Modifier.weight(1f))
-            RoundIconButton(
-                iconRes = R.drawable.ic_settings,
-                contentDescription = "设置",
-                onClick = onOpenSettings,
-                background = Color(0xFF18181A),
-            )
-        }
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(text = "整理中", style = AppTextStyles.Secondary)
         }
     }
 }

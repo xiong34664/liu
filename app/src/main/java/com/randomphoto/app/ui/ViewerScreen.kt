@@ -1,5 +1,6 @@
 package com.randomphoto.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
@@ -58,7 +59,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -136,7 +139,10 @@ fun ViewerScreen(
     onRecheck: () -> Unit,
     showGuide: Boolean,
     onGuideDismissed: () -> Unit,
+    inGroup: Boolean = false,
+    onBackGroups: (() -> Unit)? = null,
 ) {
+    BackHandler(enabled = inGroup) { onBackGroups?.invoke() }
     val context = LocalContext.current
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
@@ -152,6 +158,8 @@ fun ViewerScreen(
     val roundEmpty by vm.roundEmpty.collectAsState()
     val upcoming by vm.upcoming.collectAsState()
     val toast by vm.toast.collectAsState()
+    val groupsState by vm.groupsState.collectAsState()
+    val activeGroup by vm.activeGroup.collectAsState()
 
     val pendingIds = remember(pendingPhotos) { pendingPhotos.map { it.id }.toSet() }
     val scopedPhotos = remember(photos, settings.scopeConfigured, settings.selectedFolders) {
@@ -200,7 +208,21 @@ fun ViewerScreen(
                 onMessage = { msg -> vm.showMessage(msg) },
                 screenWidthPx = screenWidthPx,
                 screenHeightPx = screenHeightPx,
+                groupMode = inGroup,
+                groupTitle = activeGroup?.title,
+                groupProgress = activeGroup?.let { "${it.seen} / ${it.total}" },
+                onBackGroups = onBackGroups,
+                groupsReady = !groupsState.indexing,
             )
+
+            inGroup -> EmptyState(
+                iconRes = R.drawable.ic_image,
+                title = "这一组看完了",
+            ) {
+                if (onBackGroups != null) {
+                    PrimaryButton(text = "返回回忆组", onClick = onBackGroups)
+                }
+            }
 
             photos.isEmpty() -> EmptyState(
                 iconRes = R.drawable.ic_image,
@@ -227,20 +249,7 @@ fun ViewerScreen(
                 MutedTextButton(text = "调整浏览范围", onClick = onOpenFolders)
             }
         }
-        if (current == null) {
-            val emptyToast = toast
-            if (emptyToast != null) {
-                ToastBar(
-                    toast = emptyToast,
-                    onAction = { vm.undoLastMark() },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 22.dp),
-                )
-            }
-        }
-        if (showGuide) {
+        if (showGuide && !inGroup) {
             GuideOverlay(pinned = false, onDismiss = onGuideDismissed)
         }
     }
@@ -264,9 +273,31 @@ private fun ViewerContent(
     onMessage: (String) -> Unit,
     screenWidthPx: Int,
     screenHeightPx: Int,
+    groupMode: Boolean = false,
+    groupTitle: String? = null,
+    groupProgress: String? = null,
+    onBackGroups: (() -> Unit)? = null,
+    groupsReady: Boolean = true,
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val photoDescription = remember(
+        photo.id,
+        photo.dateTakenMs,
+        photo.dateAddedMs,
+        photo.dateModifiedMs,
+        photo.city,
+        photo.lat,
+        photo.lng,
+    ) {
+        buildString {
+            append("照片")
+            val time = TimeRules.formatDateTime(photo.effectiveTimeMs)
+            if (time.isNotEmpty()) append("，").append(time)
+            val address = photo.addressLabel
+            if (address != null) append("，").append(address)
+        }
+    }
 
     var chromeVisible by remember(photo.id) { mutableStateOf(true) }
     var zoom by remember(photo.id) { mutableFloatStateOf(1f) }
@@ -358,6 +389,19 @@ private fun ViewerContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .semantics {
+                    contentDescription = photoDescription
+                    customActions = listOf(
+                        CustomAccessibilityAction("标记待删除") {
+                            if (!isFlying && !livePlaying && !showInfoSheet && zoom <= 1.01f) {
+                                onMarkPending(photo.id)
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    )
+                }
                 .pointerInput(photo.id) {
                     awaitEachGesture {
                         if (isFlying) return@awaitEachGesture
@@ -676,16 +720,57 @@ private fun ViewerContent(
                     .height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RoundIconButton(
-                    iconRes = R.drawable.ic_shuffle,
-                    contentDescription = "换一批",
-                    onClick = onShuffle,
-                    background = AppColors.Surface,
-                    size = 48.dp,
-                    iconSize = 20.dp,
-                )
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    ModeSwitch(onGroups = onOpenGroups)
+                if (groupMode) {
+                    RoundIconButton(
+                        iconRes = R.drawable.ic_back,
+                        contentDescription = "返回回忆组",
+                        onClick = { onBackGroups?.invoke() },
+                        background = AppColors.Surface,
+                        size = 48.dp,
+                        iconSize = 20.dp,
+                    )
+                    Box(
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = groupTitle.orEmpty(),
+                                style = TextStyle(
+                                    fontSize = 14.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight(650),
+                                    color = Color.White,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (groupProgress != null) {
+                                Text(
+                                    text = groupProgress,
+                                    style = TextStyle(
+                                        fontSize = 12.sp,
+                                        lineHeight = 15.sp,
+                                        color = Color(0xFFC5C5C8),
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    RoundIconButton(
+                        iconRes = R.drawable.ic_shuffle,
+                        contentDescription = "换一批",
+                        onClick = onShuffle,
+                        background = AppColors.Surface,
+                        size = 48.dp,
+                        iconSize = 20.dp,
+                    )
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        ModeSwitch(groupsReady = groupsReady, onGroups = onOpenGroups)
+                    }
                 }
                 QueuePill(count = pendingCount, onClick = onOpenPending)
             }
@@ -862,7 +947,7 @@ private fun ViewerContent(
 }
 
 @Composable
-private fun ModeSwitch(onGroups: () -> Unit) {
+private fun ModeSwitch(groupsReady: Boolean, onGroups: () -> Unit) {
     Row(
         modifier = Modifier
             .height(46.dp)
@@ -890,11 +975,11 @@ private fun ModeSwitch(onGroups: () -> Unit) {
                 .height(40.dp)
                 .widthIn(min = 68.dp)
                 .clip(CircleShape)
-                .clickable(onClick = onGroups),
+                .clickable(enabled = groupsReady, onClick = onGroups),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "回忆组",
+                text = if (groupsReady) "回忆组" else "整理中",
                 style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(600), color = AppColors.TextSecondary),
             )
         }

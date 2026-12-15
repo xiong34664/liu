@@ -306,6 +306,12 @@ private fun PendingPhotoViewer(
     var showInfo by remember(photo.id) { mutableStateOf(false) }
     BackHandler(enabled = showInfo) { showInfo = false }
     val address = photo.addressLabel
+    val photoDescription = buildString {
+        append("照片")
+        val time = TimeRules.formatDateTime(photo.effectiveTimeMs)
+        if (time.isNotEmpty()) append("，").append(time)
+        if (address != null) append("，").append(address)
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(AppColors.Background)) {
         PhotoImageView(
@@ -313,6 +319,7 @@ private fun PendingPhotoViewer(
             widthPx = screenWidthPx,
             heightPx = screenHeightPx,
             modifier = Modifier.fillMaxSize(),
+            contentDescription = photoDescription,
         )
         Box(
             modifier = Modifier

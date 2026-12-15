@@ -92,7 +92,7 @@ interface PhotoDao {
     suspend fun upsertAll(photos: List<PhotoEntity>)
 
     @Query(
-        "UPDATE photo SET dateTakenMs = :dateTakenMs, exifIndexed = :exifIndexed, lat = :lat, lng = :lng, " +
+        "UPDATE photo SET dateTakenMs = :dateTakenMs, exifIndexed = :exifIndexed, lat = :lat, lng = :lng, city = :city, " +
             "focalLengthMm = :focalLengthMm, aperture = :aperture, exposureTimeSec = :exposureTimeSec, iso = :iso, " +
             "isUltraHdr = :isUltraHdr, isMotionPhoto = :isMotionPhoto WHERE id = :id"
     )
@@ -102,6 +102,7 @@ interface PhotoDao {
         exifIndexed: Boolean,
         lat: Double?,
         lng: Double?,
+        city: String?,
         focalLengthMm: Double?,
         aperture: Double?,
         exposureTimeSec: Double?,

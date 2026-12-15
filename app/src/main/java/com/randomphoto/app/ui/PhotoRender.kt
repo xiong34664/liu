@@ -53,6 +53,7 @@ fun PhotoImageView(
     heightPx: Int,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    contentDescription: String? = null,
 ) {
     val context = LocalContext.current
     if (PhotoHdrDecoder.isHdrCandidate(photo)) {
@@ -69,7 +70,7 @@ fun PhotoImageView(
         if (current != null) {
             Image(
                 bitmap = current.asImageBitmap(),
-                contentDescription = null,
+                contentDescription = contentDescription,
                 modifier = modifier,
                 contentScale = contentScale,
             )
@@ -78,7 +79,7 @@ fun PhotoImageView(
     }
     AsyncImage(
         model = photoImageRequest(context, photo, widthPx, heightPx),
-        contentDescription = null,
+        contentDescription = contentDescription,
         modifier = modifier,
         contentScale = contentScale,
     )
