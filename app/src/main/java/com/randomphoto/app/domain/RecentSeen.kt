@@ -23,3 +23,48 @@ object RecentSeenRules {
 }
 
 data class SeenEntry(val photoId: Long, val seq: Long)
+
+/**
+ * 浏览流内存队列：保存预取候选与待删除集合；标记待删除只需从队列剔除并推进下一张，不查库。
+ */
+class StreamQueue<T>(private val idOf: (T) -> Long) {
+    private val items = ArrayDeque<T>()
+    private val pending = HashSet<Long>()
+
+    fun reset(next: List<T>, pendingIds: Set<Long> = emptySet()) {
+        items.clear()
+        items.addAll(next)
+        pending.clear()
+        pending.addAll(pendingIds)
+    }
+
+    fun clear() = items.clear()
+
+    fun setPending(pendingIds: Set<Long>) {
+        pending.clear()
+        pending.addAll(pendingIds)
+    }
+
+    fun markPending(id: Long) {
+        pending.add(id)
+        items.removeAll { idOf(it) == id }
+    }
+
+    fun restorePending(id: Long) {
+        pending.remove(id)
+    }
+
+    fun upcoming(limit: Int = 3): List<T> =
+        items.asSequence().filter { idOf(it) !in pending }.take(limit).toList()
+
+    /** 取出下一张可用照片；跳过待删除、excludeId 与 allowed 拒绝项。 */
+    fun next(excludeId: Long? = null, allowed: (T) -> Boolean = { true }): T? {
+        while (items.isNotEmpty()) {
+            val item = items.removeFirst()
+            val id = idOf(item)
+            if (id == excludeId || id in pending || !allowed(item)) continue
+            return item
+        }
+        return null
+    }
+}

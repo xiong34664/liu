@@ -1,11 +1,9 @@
 package com.randomphoto.app.domain
-
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
 /**
  * 文件名、路径、文件信息、拍摄参数等纯展示规则。
  */
@@ -18,12 +16,10 @@ object PhotoFormat {
         if (kb >= 1.0) return String.format(Locale.US, "%.0f KB", kb)
         return "$bytes B"
     }
-
     fun formatDimensions(width: Int, height: Int): String {
         if (width <= 0 || height <= 0) return ""
         return "$width × $height"
     }
-
     fun formatKind(
         mime: String?,
         displayName: String,
@@ -39,7 +35,6 @@ object PhotoFormat {
         }
         return base
     }
-
     private fun baseKind(mime: String?, displayName: String): String {
         val m = mime?.lowercase(Locale.US).orEmpty()
         val ext = displayName.substringAfterLast('.', "").lowercase(Locale.US)
@@ -54,7 +49,6 @@ object PhotoFormat {
             else -> "未知格式"
         }
     }
-
     fun formatFileInfo(
         width: Int,
         height: Int,
@@ -70,7 +64,6 @@ object PhotoFormat {
         parts.add(formatKind(mime, displayName, isUltraHdr, isMotionPhoto))
         return parts.joinToString(" · ")
     }
-
     /** 缺失项省略；全部缺失返回 null（界面显示「未记录拍摄参数」）。 */
     fun formatCameraParams(
         focalLengthMm: Double?,
@@ -105,12 +98,10 @@ object PhotoFormat {
         }
         return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
-
     private fun trimDecimal(value: Double): String {
         val one = String.format(Locale.US, "%.1f", value)
         return if (one.endsWith(".0")) one.dropLast(2) + ".0" else one
     }
-
     /** 解析 EXIF 的 "yyyy:MM:dd HH:mm:ss"（按本地时区）。 */
     fun parseExifDateTime(raw: String?): Long? {
         if (raw.isNullOrBlank()) return null
@@ -123,29 +114,23 @@ object PhotoFormat {
             null
         }
     }
-
     /** 规范化相对目录，如 "DCIM/Camera/" -> "/DCIM/Camera/"。 */
     fun normalizeRelativePath(relativePath: String?): String {
         val trimmed = relativePath?.trim().orEmpty().trim('/')
         return if (trimmed.isEmpty()) "/" else "/$trimmed/"
     }
-
     fun fullPath(relativePath: String?, displayName: String, storageRoot: String = "/storage/emulated/0"): String {
         val dir = normalizeRelativePath(relativePath)
         return storageRoot.trimEnd('/') + dir + displayName
     }
-
     fun folderDisplayName(relativePath: String?, displayName: String): String {
         val dir = normalizeRelativePath(relativePath)
         return if (dir == "/") "" else dir.trim('/').substringAfterLast('/')
     }
-
     /** 主画面地址行：有城市用城市；有 GPS 但尚无城市库时归「未知地点」；无 GPS 返回 null（只显示时间）。 */
     fun addressLabel(city: String?, lat: Double?, lng: Double?): String? {
         city?.takeIf { it.isNotBlank() }?.let { return it }
         if (lat != null && lng != null) return "未知地点"
         return null
     }
-
-    fun formatMimeOrName(mime: String?, displayName: String): String = mime ?: displayName
 }

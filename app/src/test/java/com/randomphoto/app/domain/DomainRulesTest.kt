@@ -228,3 +228,21 @@ class PhotoFormatTest {
         assertNull(PhotoFormat.addressLabel(null, null, null))
     }
 }
+
+class StreamQueueTest {
+    @Test
+    fun markPendingRemovesFromQueueAndAdvanceSkipsPending() {
+        val queue = StreamQueue<Long> { it }
+        queue.reset(listOf(1L, 2L, 3L, 4L), pendingIds = setOf(2L))
+        assertEquals(listOf(1L, 3L, 4L), queue.upcoming(3))
+        assertEquals(1L, queue.next())
+        assertEquals(3L, queue.next())
+        queue.markPending(4L)
+        assertEquals(emptyList<Long>(), queue.upcoming())
+        assertNull(queue.next())
+        queue.restorePending(4L)
+        queue.reset(listOf(1L, 4L, 5L), pendingIds = setOf(4L))
+        assertEquals(5L, queue.next(excludeId = 1L))
+        assertNull(queue.next())
+    }
+}
