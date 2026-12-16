@@ -48,6 +48,7 @@ private class GestureTracker {
     var pan by mutableStateOf(Offset.Zero)
     var dragOffset by mutableStateOf(Offset.Zero)
     var rotation by mutableFloatStateOf(0f)
+    var deleteIntentProgress by mutableFloatStateOf(0f)
     var enterY by mutableFloatStateOf(0f); var enterAlpha by mutableFloatStateOf(1f)
     var enterScale by mutableFloatStateOf(1f); var alphaScale by mutableFloatStateOf(1f)
     var enterJob: Job? = null; var zoomJob: Job? = null; var settleJob: Job? = null
@@ -58,7 +59,7 @@ private class GestureTracker {
     var imageSize by mutableStateOf(if (photo.width > 0 && photo.height > 0) IntSize(photo.width, photo.height) else IntSize.Zero)
     var lastTap by mutableStateOf<TapRecord?>(null)
     var singleTapJob by mutableStateOf<Job?>(null)
-    fun resetVisuals() { dragOffset = Offset.Zero; rotation = 0f; enterY = 0f; enterAlpha = 1f; enterScale = 1f; alphaScale = 1f }
+    fun resetVisuals() { dragOffset = Offset.Zero; rotation = 0f; deleteIntentProgress = 0f; enterY = 0f; enterAlpha = 1f; enterScale = 1f; alphaScale = 1f }
 }
 private data class FitBox(val width: Float, val height: Float)
 private fun fitSize(viewW: Float, viewH: Float, intrinsic: IntSize): FitBox {
@@ -148,6 +149,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
         PhotoNav.NONE -> Unit
     } } }
     var liveVisible by remember(photo.id) { mutableStateOf(false) }; var liveReady by remember(photo.id) { mutableStateOf(false) }
+    LaunchedEffect(ui.showInfoSheet) { if (ui.showInfoSheet) ui.deleteIntentProgress = 0f }
     val tracker = remember(photo.id) { GestureTracker() }
     LaunchedEffect(photo.id) {
         if (nav == PhotoNav.NONE) return@LaunchedEffect
@@ -229,7 +231,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                         var pinchInfo: PinchInfo? = null; var pinchActive = false; var ignoreUntilUp = false
                         tracker.release()
                         if (!zoomedAtDown && photo.isMotionPhoto) tracker.begin(scope, 460L) { if (ui.zoom <= 1.01f) { ui.livePlaying = true; liveVisible = true; liveReady = false } }
-                        while (true) {
+                        try { while (true) {
                             val event = awaitPointerEvent()
                             for (change in event.changes) { if (change.pressed) points[change.id] = change.position else points.remove(change.id) }
                             val pressedCount = points.size
@@ -268,6 +270,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                             }
                             val activeChange = event.changes.firstOrNull { it.id == activeId }
                             if (activeChange == null || !activeChange.pressed) {
+                                ui.deleteIntentProgress = 0f
                                 val finalPos = activeChange?.position ?: startPos; val upTime = activeChange?.uptimeMillis ?: downTime
                                 val wasHeld = tracker.release()
                                 if (wasHeld || ui.livePlaying) endLive()
@@ -333,14 +336,16 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                             if (axis == 1) {
                                 val x = dragBase.x + delta.x; ui.dragOffset = Offset(x, dragBase.y)
                                 ui.rotation = if (reduced) 0f else (baseRot + delta.x / width * 6f).coerceIn(-8f, 8f)
+                                ui.deleteIntentProgress = (0.55f + 0.45f * abs(x) / (width * 0.22f)).coerceIn(0.55f, 1f)
                             } else if (delta.y > 0f && !bounds.first) {
                                 ui.dragOffset = Offset(dragBase.x, dragBase.y + rubberLimit * (1f - exp(-abs(delta.y) / rubberDamp))); ui.rotation = 0f
+                                ui.deleteIntentProgress = 0f
                             } else {
                                 ui.dragOffset = Offset(dragBase.x, dragBase.y + delta.y); ui.rotation = 0f
+                                ui.deleteIntentProgress = 0f
                             }
                             activeChange.consume()
-                        }
-                        tracker.release()
+                        } } finally { tracker.release(); ui.deleteIntentProgress = 0f }
                     }
                 }, ) {
             Box(modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -366,6 +371,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient( 0f to Color(0xA6000000), 0.24f to Color.Transparent, 0.62f to Color.Transparent, 1f to Color(0xD1000000), )))
             }
         }
+        DeleteIntentBadge(ui.deleteIntentProgress, ui.showInfoSheet, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 104.dp))
         ChromeFade(ui.chromeVisible && !ui.showInfoSheet, Modifier.align(Alignment.TopCenter), true) {
             if (groupMode) {
                 Row( Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically, ) {
@@ -417,6 +423,13 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
         ToastHost(toast, { vm.undoLastMark(view.lightTickLater()) }, Modifier.align(Alignment.BottomCenter), 22.dp)
         PhotoInfoSheet(photo = photo, visible = ui.showInfoSheet, onDismiss = { ui.showInfoSheet = false }, onMessage = { vm.showMessage(it) })
     }
+}
+@Composable private fun DeleteIntentBadge(progress: Float, sheetOpen: Boolean, modifier: Modifier = Modifier) {
+    val reduced = rememberReducedMotion()
+    val active = progress > 0f && !sheetOpen
+    val fade = animateFloatAsState(if (active) progress else 0f, tween(if (active) 0 else 100, easing = Motion.EaseInOut), label = "badgeA")
+    val scale = animateFloatAsState(if (active) 1f else 0.86f, tween(if (reduced) 0 else 100, easing = Motion.EaseOut), label = "badgeS")
+    Box( modifier = modifier.size(46.dp).clip(CircleShape).background(AppColors.Surface).graphicsLayer { alpha = if (active) progress else fade.value; scaleX = if (reduced) 1f else scale.value; scaleY = if (reduced) 1f else scale.value }, contentAlignment = Alignment.Center, ) { Icon(painterResource(R.drawable.ic_x), null, Modifier.size(20.dp), tint = AppColors.DeleteSignal) }
 }
 /** 漫游页与拾忆列表页共用的顶栏：流 brand + 居中模式切换 + 右侧设置齿轮与待删除区入口（各 48dp）。 */
 @Composable internal fun ModeTopBar( groupsSelected: Boolean, pendingCount: Int, onSelectRoving: () -> Unit, onSelectGroups: () -> Unit,
