@@ -45,7 +45,7 @@ fun GroupsScreen(
     BackHandler(onBack = onBack)
     Column(modifier = Modifier.fillMaxSize().background(AppColors.Background)) {
         PageHeader(
-            title = "回忆组",
+            title = "拾忆",
             onBack = onBack,
             actions = {
                 RoundIconButton(R.drawable.ic_settings, "设置", onOpenSettings, background = Color(0xFF18181A))
@@ -56,7 +56,7 @@ fun GroupsScreen(
                 Text("整理中", style = AppTextStyles.Secondary)
             }
             state.groups.isEmpty() -> EmptyState(
-                R.drawable.ic_image, "还没有回忆组", "至少 3 张带有相同月份与地点的照片，才会组成一组回忆。",
+                R.drawable.ic_image, "还没有拾忆", "至少 3 张带有相同月份与地点的照片，才会组成一组回忆。",
             ) {}
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),

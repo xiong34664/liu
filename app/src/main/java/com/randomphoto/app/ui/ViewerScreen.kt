@@ -104,6 +104,7 @@ fun ViewerScreen(
     onOpenGroups: () -> Unit,
     onOpenPending: () -> Unit,
     onOpenFolders: () -> Unit,
+    onOpenSettings: () -> Unit,
     onRecheck: () -> Unit,
     showGuide: Boolean,
     onGuideDismissed: () -> Unit,
@@ -169,6 +170,7 @@ fun ViewerScreen(
                 onExpandPermission = onExpandPermission,
                 onOpenGroups = onOpenGroups,
                 onOpenPending = onOpenPending,
+                onOpenSettings = onOpenSettings,
                 onNext = { vm.goNext() },
                 onPrev = { vm.goPrev() },
                 onMarkPending = { id -> vm.markPending(id) },
@@ -183,7 +185,7 @@ fun ViewerScreen(
                 groupsReady = !indexing,
             )
             inGroup -> EmptyState(R.drawable.ic_image, "这一组看完了") {
-                if (onBackGroups != null) PrimaryButton("返回回忆组", onClick = onBackGroups)
+                if (onBackGroups != null) PrimaryButton("返回拾忆", onClick = onBackGroups)
             }
             !hasPhotos -> EmptyState(R.drawable.ic_image, "相册里还没有照片", "拍下照片后再回来。") {
                 SecondaryButton("重新检查", onClick = onRecheck)
@@ -210,6 +212,7 @@ private fun ViewerContent(
     onExpandPermission: () -> Unit,
     onOpenGroups: () -> Unit,
     onOpenPending: () -> Unit,
+    onOpenSettings: () -> Unit,
     onNext: () -> Unit,
     onPrev: () -> Unit,
     onMarkPending: (Long) -> Unit,
@@ -566,7 +569,7 @@ private fun ViewerContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (groupMode) {
-                    RoundIconButton(R.drawable.ic_back, "返回回忆组", { onBackGroups?.invoke() }, size = 48.dp, iconSize = 20.dp)
+                    RoundIconButton(R.drawable.ic_back, "返回拾忆", { onBackGroups?.invoke() }, size = 48.dp, iconSize = 20.dp)
                     Box(modifier = Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
@@ -591,6 +594,8 @@ private fun ViewerContent(
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         ModeSwitch(groupsReady = groupsReady, onGroups = onOpenGroups)
                     }
+                    RoundIconButton(R.drawable.ic_settings, "设置", onOpenSettings, size = 48.dp, iconSize = 21.dp)
+                    Spacer(Modifier.width(6.dp))
                 }
                 QueuePill(count = pendingCount, onClick = onOpenPending)
             }
@@ -691,14 +696,14 @@ private fun ModeSwitch(groupsReady: Boolean, onGroups: () -> Unit) {
             modifier = Modifier.height(40.dp).widthIn(min = 68.dp).clip(CircleShape).background(Color.White).clickable { },
             contentAlignment = Alignment.Center,
         ) {
-            Text("随机组", style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(600), color = Color(0xFF090909)))
+            Text("漫游", style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(600), color = Color(0xFF090909)))
         }
         Box(
             modifier = Modifier.height(40.dp).widthIn(min = 68.dp).clip(CircleShape).clickable(enabled = groupsReady, onClick = onGroups),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (groupsReady) "回忆组" else "整理中",
+                if (groupsReady) "拾忆" else "整理中",
                 style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(600), color = AppColors.TextSecondary),
             )
         }

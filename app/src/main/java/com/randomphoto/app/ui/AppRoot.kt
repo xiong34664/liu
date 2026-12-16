@@ -75,6 +75,7 @@ fun AppRoot(vm: AppViewModel) {
                         onOpenGroups = { push(Screen.GROUPS) },
                         onOpenPending = { push(Screen.PENDING) },
                         onOpenFolders = { push(Screen.FOLDERS) },
+                        onOpenSettings = { push(Screen.SETTINGS) },
                         onRecheck = { syncFromPermission() },
                         showGuide = current == Screen.HOME && !settings.guideSeen,
                         onGuideDismissed = { vm.markGuideSeen() },
