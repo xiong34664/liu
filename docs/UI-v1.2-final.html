@@ -1,0 +1,1652 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>流 · UI v1.2 交互原型</title>
+  <style>
+    :root { --review-gap: 24px; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--background, #fff); color: var(--foreground, #171717); }
+    body { font-family: var(--font-sans, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif); }
+    button { font: inherit; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+    .review-head { display: flex; align-items: center; gap: 16px; padding: 22px 24px 18px; border-bottom: 1px solid var(--border, #e5e5e5); background: var(--background, #fff); }
+    .review-mark { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--foreground, #171717); color: var(--background, #fff); flex: none; }
+    .review-mark svg { width: 20px; height: 20px; }
+    .review-title { min-width: 0; flex: 1; }
+    .review-title h1 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 650; letter-spacing: 0; }
+    .review-title p { margin: 3px 0 0; color: var(--muted-foreground, #606060); font-size: 14px; line-height: 20px; }
+    .review-version { flex: none; padding: 7px 10px; border-radius: 999px; background: var(--secondary, #f1f1f1); color: var(--secondary-foreground, #333); font-size: 12px; line-height: 16px; }
+    .review-layout { display: grid; grid-template-columns: minmax(440px, .9fr) minmax(330px, 1.1fr); gap: 32px; padding: 22px 24px 28px; align-items: start; }
+    .stage-column { min-width: 0; }
+    .screen-nav { display: flex; gap: 6px; overflow-x: auto; padding: 3px; margin-bottom: 14px; background: var(--secondary, #f1f1f1); border-radius: 12px; scrollbar-width: none; }
+    .screen-nav::-webkit-scrollbar { display: none; }
+    .screen-tab { flex: none; height: 38px; min-width: 48px; padding: 0 12px; border: 0; border-radius: 9px; cursor: pointer; background: transparent; color: var(--muted-foreground, #606060); font-size: 14px; font-weight: 550; white-space: nowrap; }
+    .screen-tab:hover { color: var(--foreground, #171717); }
+    .screen-tab[aria-selected="true"] { background: var(--background, #fff); color: var(--foreground, #171717); box-shadow: 0 1px 4px rgba(0,0,0,.09); }
+    .stage { min-height: 900px; padding: 24px; display: grid; place-items: center; background: var(--secondary, #f1f1f1); border-radius: var(--radius, 14px); overflow: hidden; }
+    .device-wrap { width: 410px; height: 860px; position: relative; flex: none; }
+    .device { position: absolute; inset: 0; width: 410px; height: 860px; padding: 8px; border-radius: 49px; background: #18181a; transform-origin: top center; box-shadow: inset 0 0 0 1px #343438; }
+    .device::before { content: ""; position: absolute; z-index: 20; top: 15px; left: 50%; width: 74px; height: 20px; transform: translateX(-50%); border-radius: 999px; background: #050505; pointer-events: none; }
+    .phone { width: 394px; height: 844px; border-radius: 41px; overflow: hidden; background: #000; position: relative; color: #fff; isolation: isolate; font-family: "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; }
+    .interaction-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; color: var(--muted-foreground, #606060); font-size: 12px; line-height: 18px; }
+    .interaction-foot kbd { font: inherit; color: var(--foreground, #171717); background: var(--secondary, #eee); padding: 1px 5px; border-radius: 4px; }
+    .spec-column { position: sticky; top: 16px; min-width: 0; background: var(--background, #fff); }
+    .spec-tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--border, #e5e5e5); margin-bottom: 20px; }
+    .spec-tab { position: relative; border: 0; background: transparent; padding: 6px 0 14px; min-height: 48px; cursor: pointer; color: var(--muted-foreground, #606060); font-size: 14px; font-weight: 550; }
+    .spec-tab[aria-selected="true"] { color: var(--foreground, #171717); }
+    .spec-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: currentColor; }
+    .spec-content h2 { margin: 0; font-size: 25px; line-height: 32px; font-weight: 650; letter-spacing: 0; }
+    .spec-question { margin: 7px 0 22px; color: var(--muted-foreground, #606060); font-size: 15px; line-height: 23px; }
+    .note-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+    .note-box { background: var(--secondary, #f4f4f4); border-radius: 10px; padding: 14px; min-height: 92px; }
+    .note-box strong { display: block; margin-bottom: 6px; font-size: 13px; line-height: 18px; font-weight: 650; }
+    .note-box p { margin: 0; color: var(--muted-foreground, #606060); font-size: 14px; line-height: 21px; }
+    .decision-list { display: grid; gap: 0; border-top: 1px solid var(--border, #e5e5e5); }
+    .decision-row { display: grid; grid-template-columns: 80px 1fr; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--border, #e5e5e5); }
+    .decision-row dt { color: var(--muted-foreground, #606060); font-size: 13px; line-height: 20px; }
+    .decision-row dd { margin: 0; font-size: 14px; line-height: 21px; }
+    .token-section { margin: 0 0 24px; }
+    .token-section h3 { margin: 0 0 11px; font-size: 14px; line-height: 20px; font-weight: 650; }
+    .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .swatch i { display: block; height: 54px; border-radius: 8px; margin-bottom: 7px; border: 1px solid var(--border, #d8d8d8); }
+    .swatch b { display: block; font-size: 13px; line-height: 17px; font-weight: 600; }
+    .swatch span { display: block; color: var(--muted-foreground, #666); font-size: 13px; line-height: 17px; font-variant-numeric: tabular-nums; }
+    .token-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .token-table td { padding: 8px 0; border-top: 1px solid var(--border, #e5e5e5); vertical-align: top; }
+    .token-table td:first-child { width: 112px; color: var(--muted-foreground, #666); }
+    .token-table .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+    .gesture-map { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 22px; }
+    .gesture-card { padding: 13px; background: var(--secondary, #f4f4f4); border-radius: 8px; }
+    .gesture-card strong { display: block; font-size: 14px; margin-bottom: 4px; }
+    .gesture-card span { color: var(--muted-foreground, #666); font-size: 13px; line-height: 19px; }
+    .state-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border, #e5e5e5); }
+    .state-list li { display: grid; grid-template-columns: 104px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border, #e5e5e5); font-size: 14px; line-height: 21px; }
+    .state-list b { font-weight: 600; }
+    .state-list span { color: var(--muted-foreground, #666); }
+    .credit-note { margin: 28px 16px 0; padding-top: 14px; border-top: 1px solid var(--border, #e5e5e5); color: var(--muted-foreground, #666); font-size: 12px; line-height: 18px; }
+    .credit-note summary { cursor: pointer; color: var(--foreground, #171717); font-weight: 600; }
+    .credit-note p { margin: 8px 0 0; }
+
+    /* Product UI. The fixed palette is scoped to the phone. */
+    .phone, .phone * { color-scheme: dark; }
+    .phone button { color: #fff; }
+    .phone .primary-btn { color: #080808; }
+    .phone .primary-btn.danger { color: #fff; }
+    .phone .mode-btn[aria-pressed="true"] { color: #090909; }
+    .phone .text-btn.muted { color: #b8b8bd; }
+    .phone .sheet .text-btn { color: #b8b8bd; }
+    .app { position: absolute; inset: 0; background: #000; overflow: hidden; }
+    .status-bar { position: absolute; z-index: 30; top: 0; left: 0; right: 0; height: 40px; padding: 10px 22px 0; display: flex; align-items: center; justify-content: space-between; pointer-events: none; font-size: 12px; font-weight: 650; color: #fff; }
+    .status-icons { display: flex; align-items: center; gap: 6px; }
+    .status-icons svg { height: 13px; width: auto; }
+    .viewer { position: absolute; inset: 0; background: #000; overflow: hidden; touch-action: none; user-select: none; }
+    .photo-card { position: absolute; inset: 0; z-index: 1; will-change: transform, opacity; transform-origin: 50% 58%; backface-visibility: hidden; }
+    .photo-card img { width: 100%; height: 100%; display: block; object-fit: contain; background: #000; pointer-events: none; }
+    .photo-card::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to bottom, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 23%, rgba(0,0,0,0) 64%, rgba(0,0,0,.78) 100%); /* taste-skill-ignore gradient: neutral scrim over photo */ }
+    .photo-card.enter-next { animation: enter-next 260ms cubic-bezier(.2,.72,.25,1) both; }
+    .photo-card.enter-prev { animation: enter-prev 260ms cubic-bezier(.2,.72,.25,1) both; }
+    .photo-card.fly-left { animation: fly-left 220ms cubic-bezier(.22,.56,.35,1) both; }
+    .photo-card.fly-right { animation: fly-right 220ms cubic-bezier(.22,.56,.35,1) both; }
+    .photo-card.restore-in { animation: restore-in 200ms ease-out both; }
+    @keyframes enter-next { from { transform: translateY(14%); opacity: .72; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes enter-prev { from { transform: translateY(-14%); opacity: .72; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes fly-left { to { transform: translateX(-115%) rotate(-4deg); opacity: .2; } }
+    @keyframes fly-right { to { transform: translateX(115%) rotate(4deg); opacity: .2; } }
+    @keyframes restore-in { from { transform: scale(.97); opacity: .5; } to { transform: scale(1); opacity: 1; } }
+    .photo-viewport { position: absolute; inset: 0; z-index: 2; touch-action: none; }
+    .viewer-top { position: absolute; z-index: 8; top: 44px; left: 16px; right: 16px; height: 48px; display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 8px; }
+    .icon-btn { width: 48px; height: 48px; min-width: 48px; border: 0; border-radius: 999px; padding: 0; display: grid; place-items: center; background: #111; color: #fff; cursor: pointer; flex: none; transition: transform 100ms ease, background 140ms ease; }
+    .icon-btn:hover { background: #242426; }
+    .icon-btn:active { transform: scale(.94); }
+    .icon-btn svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .mode-switch { justify-self: center; height: 44px; padding: 3px; display: flex; border-radius: 999px; background: #111; box-shadow: 0 2px 14px rgba(0,0,0,.23); }
+    .mode-btn { border: 0; min-width: 68px; height: 46px; padding: 0 15px; border-radius: 999px; background: transparent; color: #b8b8bd; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .phone .mode-btn { color: #b8b8bd; }
+    .mode-btn[aria-pressed="true"] { background: #fff; color: #090909; }
+    .queue-pill { height: 44px; color: #fff; padding: 0 13px 0 11px; border: 0; border-radius: 999px; display: flex; align-items: center; gap: 7px; background: #111; color: #fff; cursor: pointer; font-size: 13px; font-weight: 600; white-space: nowrap; }
+    .queue-pill svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .queue-count { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #ff625b; color: #170302; display: grid; place-items: center; font-size: 12px; font-weight: 700; line-height: 20px; font-variant-numeric: tabular-nums; }
+    .group-title-wrap { justify-self: center; text-align: center; max-width: 206px; }
+    .group-title { margin: 0; font-size: 14px; line-height: 18px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .group-progress { display: block; margin-top: 2px; color: #c5c5c8; font-size: 12px; line-height: 15px; font-variant-numeric: tabular-nums; }
+    .viewer-meta { position: absolute; z-index: 7; left: 20px; right: 20px; bottom: 116px; pointer-events: none; }
+    .viewer-date { margin: 0; font-size: 20px; line-height: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .viewer-place { margin: 3px 0 0; color: #dedee1; font-size: 13px; line-height: 19px; }
+    .viewer-info { position: absolute; z-index: 9; left: 20px; right: 112px; bottom: 72px; display: grid; gap: 5px; pointer-events: none; }
+    .info-row { display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: baseline; gap: 8px; }
+    .info-label { color: #c5c5c8; font-size: 12px; line-height: 18px; }
+    .info-value { min-width: 0; color: #fff; font-size: 14px; line-height: 20px; }
+    .info-row.primary .info-value { font-size: 18px; line-height: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .info-row.primary .info-label { font-size: 12px; line-height: 18px; }
+    .info-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .info-row.path .info-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .media-badges { position: absolute; z-index: 9; right: 16px; top: 104px; display: grid; justify-items: end; gap: 6px; pointer-events: none; }
+    .media-badge { height: 28px; padding: 0 9px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; background: #111; color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0; }
+    .media-badge.live { color: #ff8a84; }
+    .media-badge i { width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 50%; box-shadow: 0 0 0 3px rgba(255,138,132,.16); }
+    .zoom-badge { position: absolute; z-index: 14; left: 50%; top: 102px; transform: translateX(-50%); height: 34px; min-width: 52px; padding: 0 11px; border-radius: 999px; display: grid; place-items: center; background: #111; color: #fff; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
+    .playback-layer { position: absolute; z-index: 15; left: 50%; top: 102px; transform: translateX(-50%); min-width: 220px; padding: 10px 14px; border-radius: 14px; background: #111; color: #fff; text-align: center; opacity: 0; visibility: hidden; pointer-events: none; }
+    .playback-layer.show { opacity: 1; visibility: visible; }
+    .playback-layer strong { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; line-height: 18px; }
+    .playback-layer strong i { width: 8px; height: 8px; border-radius: 50%; background: #ff625b; }
+    .playback-layer span { display: block; margin-top: 3px; color: #b8b8bd; font-size: 12px; line-height: 17px; }
+    .playback-layer b { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: #ff625b; }
+    .playback-layer.show b { animation: live-progress 3s linear both; }
+    .photo-card.playing img { animation: live-preview 3s ease-in-out both; }
+    @keyframes live-preview { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.04); } }
+    @keyframes live-progress { to { width: 100%; } }
+    .delete-button { position: absolute; z-index: 9; left: 50%; bottom: 24px; transform: translateX(-50%); height: 56px; padding: 0 22px 0 16px; border: 0; border-radius: 999px; display: flex; align-items: center; gap: 10px; background: #111; color: #fff; font-size: 15px; font-weight: 650; cursor: pointer; transition: transform 90ms ease, background 140ms ease; white-space: nowrap; }
+    .delete-button:hover { background: #222224; }
+    .delete-button:active { transform: translateX(-50%) scale(.96); }
+    .delete-button svg { width: 22px; height: 22px; fill: none; stroke: #ff625b; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .viewer-pager { position: absolute; z-index: 11; left: 50%; bottom: 82px; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 9px; border-radius: 999px; background: rgba(0,0,0,.78); pointer-events: none; }
+    .viewer-pager span { height: 5px; min-width: 5px; border-radius: 999px; background: #77777e; }
+    .viewer-pager span[aria-current="true"] { background: #fff; }
+    .gesture-intent { position: absolute; z-index: 14; left: 50%; top: 112px; transform: translateX(-50%) translateY(-6px); height: 40px; padding: 0 15px; border-radius: 999px; display: flex; align-items: center; gap: 8px; background: #111; color: #fff; font-size: 14px; font-weight: 650; opacity: 0; pointer-events: none; transition: opacity 100ms ease, transform 100ms ease; white-space: nowrap; }
+    .gesture-intent.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .gesture-intent.danger { color: #ff625b; }
+    .gesture-intent svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .toast { position: absolute; z-index: 16; left: 16px; right: 16px; bottom: 22px; min-height: 56px; padding: 0 8px 0 18px; border-radius: 18px; background: #111; display: flex; align-items: center; justify-content: space-between; gap: 12px; box-shadow: 0 6px 26px rgba(0,0,0,.34); overflow: hidden; }
+    .toast-copy { font-size: 14px; line-height: 20px; font-weight: 550; min-width: 0; }
+    .toast-copy span { color: #b8b8bd; margin-left: 6px; font-variant-numeric: tabular-nums; }
+    .toast-action { min-width: 72px; height: 48px; padding: 0 14px; border: 0; border-radius: 12px; background: transparent; color: #fff; font-size: 14px; font-weight: 650; cursor: pointer; }
+    .toast-progress { position: absolute; left: 0; bottom: 0; height: 2px; background: #ff625b; animation: toast-progress var(--toast-ms) linear forwards; }
+    @keyframes toast-progress { from { width: 100%; } to { width: 0; } }
+
+    .guide { position: absolute; z-index: 20; inset: 0; background: rgba(0,0,0,.84); display: grid; place-items: center; padding: 46px 24px 30px; text-align: center; }
+    .guide-compass { position: relative; width: 280px; height: 276px; margin: 0 auto 16px; }
+    .guide-center { position: absolute; left: 50%; top: 50%; width: 126px; height: 126px; transform: translate(-50%,-50%); border: 1px solid #4a4a4f; border-radius: 24px; display: grid; place-items: center; background: #0c0c0d; color: #fff; }
+    .guide-center svg { width: 45px; height: 45px; fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    .guide-axis { position: absolute; color: #fff; display: grid; justify-items: center; gap: 5px; font-size: 14px; font-weight: 650; }
+    .guide-axis svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .guide-axis.top { left: 50%; top: 0; transform: translateX(-50%); }
+    .guide-axis.bottom { left: 50%; bottom: 0; transform: translateX(-50%); }
+    .guide-axis.left { left: 0; top: 50%; transform: translateY(-50%); color: #ff625b; }
+    .guide-axis.right { right: 0; top: 50%; transform: translateY(-50%); color: #ff625b; }
+    .guide h2 { margin: 0; font-size: 25px; line-height: 32px; font-weight: 680; }
+    .guide p { margin: 9px auto 0; max-width: 300px; color: #b8b8bd; font-size: 14px; line-height: 21px; }
+    .guide-note { margin-top: 18px; color: #94949b; font-size: 12px; line-height: 18px; }
+    .guide-extra { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px auto 0; max-width: 310px; }
+    .guide-extra div { padding: 10px; border-radius: 8px; background: #111; color: #fff; text-align: left; }
+    .guide-extra strong { display: block; font-size: 13px; line-height: 18px; }
+    .guide-extra span { display: block; margin-top: 2px; color: #b8b8bd; font-size: 12px; line-height: 17px; }
+    .guide-dismiss { position: absolute; top: 50px; right: 18px; height: 48px; padding: 0 14px; border: 0; border-radius: 999px; background: #1d1d20; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; }
+
+    .page-screen { position: absolute; inset: 0; background: #000; color: #fff; overflow: hidden; }
+    .page-scroll { position: absolute; inset: 0; padding: 42px 0 0; overflow-y: auto; scrollbar-width: none; }
+    .page-scroll::-webkit-scrollbar { display: none; }
+    .page-head { padding: 20px 20px 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+    .page-head h1 { margin: 0; font-size: 28px; line-height: 34px; font-weight: 680; letter-spacing: 0; }
+    .page-head p { margin: 5px 0 0; color: #b8b8bd; font-size: 13px; line-height: 19px; font-variant-numeric: tabular-nums; }
+    .page-head .icon-btn { margin-top: -6px; background: #18181a; color: #fff; }
+    .page-head-inline { align-items: center; }
+    .page-head-inline .icon-btn { margin-top: 0; }
+
+    .group-list { padding: 0 16px 26px; display: grid; gap: 10px; }
+    .group-card { position: relative; width: 100%; height: 166px; border: 0; padding: 0; border-radius: 8px; overflow: hidden; background: #111; color: #fff; text-align: left; cursor: pointer; display: block; transition: transform 140ms ease; }
+    .group-card:active { transform: scale(.985); }
+    .group-card img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 400ms cubic-bezier(.2,.7,.2,1); }
+    .group-card:hover img { transform: scale(1.025); }
+    .group-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.76), rgba(0,0,0,0) 66%); /* taste-skill-ignore gradient: neutral scrim over photo */ }
+    .group-card-copy { position: absolute; z-index: 1; left: 15px; right: 15px; bottom: 13px; display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+    .group-card h2 { margin: 0; font-size: 19px; line-height: 25px; font-weight: 680; }
+    .group-card p { margin: 2px 0 0; color: #d2d2d6; font-size: 12px; line-height: 17px; }
+    .group-card .count { flex: none; padding: 5px 8px; border-radius: 999px; background: rgba(0,0,0,.7); color: #fff; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+    .pending-layout { position: absolute; inset: 0; display: flex; flex-direction: column; background: #000; }
+    .pending-head { padding: 42px 0 0; }
+    .pending-summary { padding: 0 20px 18px; }
+    .pending-summary strong { display: block; font-size: 28px; line-height: 34px; font-weight: 680; font-variant-numeric: tabular-nums; }
+    .pending-summary span { display: block; margin-top: 6px; color: #b8b8bd; font-size: 13px; line-height: 19px; }
+    .pending-head h1 span { margin-left: 7px; color: #94949b; font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .width-48 { width: 48px; flex: none; }
+    .compact-text { min-width: 58px; height: 48px; padding: 0 8px; color: #fff; font-size: 14px; font-weight: 600; }
+    .restore-panel { padding-bottom: 0; }
+    .pending-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); align-content: start; gap: 2px; padding: 0 2px 84px; scrollbar-width: none; }
+    .pending-grid::-webkit-scrollbar { display: none; }
+    .pending-tile { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 3px; overflow: hidden; background: #141416; cursor: pointer; }
+    .pending-tile img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 180ms ease; }
+    .pending-tile:hover img { transform: scale(1.035); }
+    .pending-tile:focus-visible { outline: 2px solid #fff; outline-offset: -3px; z-index: 1; }
+    .pending-bar { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; padding: 12px 16px 24px; background: #000; }
+    .primary-btn, .secondary-btn, .text-btn { border: 0; cursor: pointer; font-weight: 650; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+    .primary-btn { width: 100%; height: 54px; border-radius: 999px; background: #fff; color: #080808; font-size: 15px; }
+    .primary-btn:hover { background: #e8e8ea; }
+    .primary-btn.danger { background: #c93640; color: #fff; }
+    .primary-btn.danger:hover { background: #b93039; }
+    .primary-btn[disabled] { opacity: .36; cursor: not-allowed; }
+    .secondary-btn { min-height: 48px; min-width: 132px; padding: 0 20px; border-radius: 999px; background: #1a1a1c; color: #fff; font-size: 14px; }
+    .text-btn { min-height: 48px; min-width: 112px; padding: 0 18px; background: transparent; color: #fff; font-size: 14px; }
+    .text-btn.muted { color: #b8b8bd; }
+    .empty-state { position: absolute; inset: 0; display: grid; place-items: center; padding: 40px 32px; text-align: center; background: #000; }
+    .empty-inner { max-width: 310px; }
+    .empty-icon { width: 74px; height: 74px; margin: 0 auto 22px; border-radius: 22px; background: #151517; display: grid; place-items: center; }
+    .empty-icon svg { width: 31px; height: 31px; fill: none; stroke: #fff; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
+    .empty-icon.signal svg { stroke: #ff625b; }
+    .empty-state h2 { margin: 0; font-size: 25px; line-height: 32px; font-weight: 680; }
+    .empty-state p { margin: 10px 0 24px; color: #b8b8bd; font-size: 14px; line-height: 22px; }
+    .empty-actions { display: grid; gap: 6px; }
+
+    .pending-viewer { position: absolute; inset: 0; z-index: 40; background: #000; }
+    .pending-viewer .photo-card::after { background: linear-gradient(to bottom, rgba(0,0,0,.65), rgba(0,0,0,0) 24%, rgba(0,0,0,0) 62%, rgba(0,0,0,.82)); /* taste-skill-ignore gradient: neutral scrim over photo */ }
+    .viewer-top.compact { grid-template-columns: 48px 1fr 48px; }
+    .viewer-top.compact .queue-pill { display: none; }
+    .pending-viewer .viewer-meta { bottom: 110px; }
+    .restore-panel { position: absolute; z-index: 12; left: 16px; right: 16px; bottom: 22px; display: grid; gap: 4px; }
+    .restore-panel .primary-btn { box-shadow: 0 4px 18px rgba(0,0,0,.3); }
+    .restore-hint { margin: 5px 0 0; text-align: center; color: #b8b8bd; font-size: 12px; line-height: 17px; }
+
+    .modal-backdrop { position: absolute; z-index: 70; inset: 0; background: rgba(0,0,0,.72); display: flex; align-items: flex-end; }
+    .sheet { width: 100%; background: #111; border-radius: 20px 20px 0 0; padding: 22px 20px 26px; box-shadow: 0 -12px 36px rgba(0,0,0,.3); }
+    .sheet h2 { margin: 0; font-size: 23px; line-height: 30px; font-weight: 680; }
+    .sheet p { margin: 10px 0 22px; color: #b8b8bd; font-size: 14px; line-height: 22px; }
+    .sheet-actions { display: grid; gap: 5px; }
+    .sheet .primary-btn.danger { background: #c93640; }
+    .system-backdrop { position: absolute; z-index: 80; inset: 0; background: rgba(0,0,0,.78); display: grid; place-items: center; padding: 28px; }
+    .system-dialog { width: 100%; border-radius: 20px; padding: 24px 22px 12px; background: #18181a; box-shadow: 0 14px 38px rgba(0,0,0,.4); }
+    .system-dialog h2 { margin: 0; font-size: 21px; line-height: 28px; font-weight: 650; }
+    .system-dialog p { margin: 10px 0 22px; color: #b8b8bd; font-size: 14px; line-height: 21px; }
+    .system-actions { display: flex; justify-content: flex-end; gap: 4px; }
+    .system-actions button { min-width: 76px; height: 46px; border: 0; border-radius: 12px; background: transparent; color: #fff; font-size: 14px; font-weight: 650; cursor: pointer; }
+    .system-actions button.confirm { color: #ff625b; }
+    .system-actions button:hover { background: #252527; }
+
+    .settings-groups { padding: 2px 20px 34px; }
+    .settings-group { margin-top: 26px; }
+    .settings-group:first-child { margin-top: 0; }
+    .settings-group h2 { margin: 0 0 9px; color: #94949b; font-size: 12px; line-height: 17px; font-weight: 600; }
+    .settings-surface { background: #111; border-radius: 8px; overflow: hidden; }
+    .settings-row { width: 100%; min-height: 68px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; background: transparent; border: 0; color: #fff; text-align: left; cursor: pointer; }
+    button.settings-row:hover { background: #19191b; }
+    .settings-row + .settings-row { border-top: 1px solid #1c1c1f; }
+    .settings-row-icon { width: 34px; height: 34px; flex: none; display: grid; place-items: center; background: #202023; border-radius: 7px; }
+    .settings-row-icon svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .settings-copy { flex: 1; min-width: 0; }
+    .settings-copy strong { display: block; font-size: 15px; line-height: 21px; font-weight: 580; }
+    .settings-copy span { display: block; margin-top: 2px; color: #94949b; font-size: 12px; line-height: 17px; }
+    .settings-chevron { color: #94949b; font-size: 20px; line-height: 20px; }
+    .settings-value { color: #b8b8bd; font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+    .version-foot { margin: 32px 0 0; text-align: center; color: #94949b; font-size: 12px; line-height: 18px; }
+
+    .privacy-body { padding: 4px 20px 32px; }
+    .privacy-hero { padding: 18px 0 22px; }
+    .privacy-hero .big-icon { width: 62px; height: 62px; display: grid; place-items: center; border-radius: 16px; background: #171719; margin-bottom: 20px; }
+    .privacy-hero .big-icon svg { width: 29px; height: 29px; fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .privacy-hero h2 { margin: 0; font-size: 25px; line-height: 32px; font-weight: 680; }
+    .privacy-hero p { margin: 10px 0 0; color: #b8b8bd; font-size: 14px; line-height: 22px; }
+    .privacy-list { margin: 12px 0 0; padding: 0; list-style: none; background: #111; border-radius: 8px; overflow: hidden; }
+    .privacy-list li { min-height: 58px; display: flex; align-items: center; gap: 11px; padding: 11px 14px; font-size: 14px; line-height: 20px; }
+    .privacy-list li + li { border-top: 1px solid #1d1d20; }
+    .privacy-list svg { width: 18px; height: 18px; flex: none; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .privacy-list .yes svg { stroke: #fff; }
+    .privacy-list .no svg { stroke: #ff625b; }
+    .privacy-foot { margin: 16px 0 0; color: #94949b; font-size: 12px; line-height: 18px; }
+
+    .folder-summary { padding: 0 20px 14px; color: #b8b8bd; font-size: 13px; line-height: 19px; font-variant-numeric: tabular-nums; }
+    .folder-list { padding: 0 16px 120px; display: grid; gap: 7px; }
+    .folder-row { width: 100%; min-height: 68px; border: 0; padding: 8px 12px 8px 8px; border-radius: 8px; background: #111; color: #fff; display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; }
+    .folder-row:hover { background: #19191b; }
+    .folder-thumb { width: 50px; height: 50px; border-radius: 5px; object-fit: cover; flex: none; }
+    .folder-copy { min-width: 0; flex: 1; }
+    .folder-copy strong { display: block; font-size: 15px; line-height: 21px; font-weight: 580; }
+    .folder-copy span { display: block; margin-top: 2px; color: #94949b; font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; }
+    .check-box { width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid #505056; display: grid; place-items: center; flex: none; }
+    .folder-row[aria-checked="true"] .check-box { background: #fff; border-color: #fff; }
+    .check-box svg { width: 15px; height: 15px; fill: none; stroke: #080808; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+    .folder-row[aria-checked="true"] .check-box svg { opacity: 1; }
+    .folder-warning { margin: 0 20px 12px; padding: 12px 14px; border-radius: 8px; background: #271618; color: #ff8a84; font-size: 13px; line-height: 19px; }
+    .folder-foot { position: absolute; z-index: 7; left: 0; right: 0; bottom: 0; padding: 12px 16px 24px; background: #000; }
+    .immediate-note { margin: 8px 0 0; text-align: center; color: #94949b; font-size: 12px; line-height: 17px; }
+
+    .info-options { padding: 2px 20px 34px; }
+    .info-options-head { margin: 0 0 14px; color: #b8b8bd; font-size: 13px; line-height: 20px; }
+    .info-options-surface { background: #111; border-radius: 8px; overflow: hidden; }
+    .info-option { width: 100%; min-height: 72px; padding: 12px 14px; border: 0; background: transparent; color: #fff; display: flex; align-items: center; gap: 14px; text-align: left; cursor: pointer; }
+    .info-option:hover { background: #19191b; }
+    .info-option + .info-option { border-top: 1px solid #1c1c1f; }
+    .info-option-copy { flex: 1; min-width: 0; }
+    .info-option-copy strong { display: block; font-size: 15px; line-height: 21px; font-weight: 580; }
+    .info-option-copy span { display: block; margin-top: 3px; color: #94949b; font-size: 12px; line-height: 17px; }
+    .toggle { width: 46px; height: 28px; border-radius: 999px; background: #343438; padding: 3px; flex: none; transition: background 140ms ease; }
+    .toggle i { display: block; width: 22px; height: 22px; border-radius: 50%; background: #a7a7ad; transition: transform 140ms ease, background 140ms ease; }
+    .info-option[aria-checked="true"] .toggle { background: #fff; }
+    .info-option[aria-checked="true"] .toggle i { transform: translateX(18px); background: #090909; }
+    .info-option-foot { margin: 14px 0 0; color: #94949b; font-size: 12px; line-height: 18px; }
+
+    .welcome { position: absolute; inset: 0; padding: 58px 26px 34px; display: flex; flex-direction: column; background: #000; color: #fff; }
+    .welcome-mark { width: 60px; height: 60px; border-radius: 15px; background: #171719; display: grid; place-items: center; margin-bottom: 34px; }
+    .welcome-mark svg { width: 29px; height: 29px; fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .welcome h2 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spacing: 0; }
+    .welcome > p { margin: 14px 0 30px; color: #b8b8bd; font-size: 16px; line-height: 25px; }
+    .permission-points { margin: 0; padding: 0; list-style: none; display: grid; gap: 0; border-top: 1px solid #242427; }
+    .permission-points li { padding: 17px 0; border-bottom: 1px solid #242427; display: flex; align-items: center; gap: 13px; font-size: 15px; line-height: 22px; }
+    .permission-points svg { width: 21px; height: 21px; flex: none; fill: none; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .welcome-actions { margin-top: auto; display: grid; gap: 5px; }
+
+    .modal-inline { position: absolute; z-index: 80; inset: 0; background: rgba(0,0,0,.78); display: grid; place-items: center; padding: 28px; }
+
+    /* v0.3: photo-first viewer. The older rules above remain only for non-viewer controls. */
+    .viewer .viewer-top, .viewer .status-bar, .viewer .viewer-info, .viewer .live-tag { transition: opacity 160ms ease, transform 160ms ease; }
+    .viewer .viewer-info-button { transition: opacity 160ms ease, transform 160ms ease; }
+    .viewer.chrome-hidden .viewer-top { opacity: 0; transform: translateY(-8px); pointer-events: none; }
+    .viewer.chrome-hidden .status-bar { opacity: 0; }
+    .viewer.chrome-hidden .viewer-info { opacity: 0; transform: translateY(8px); }
+    .viewer.chrome-hidden .live-tag { opacity: 0; }
+    .viewer.chrome-hidden .viewer-info-button { opacity: 0; transform: translateY(8px); pointer-events: none; }
+    .viewer-info { left: 20px; right: 84px; bottom: 28px; gap: 3px; }
+    .viewer-info-button { position: absolute; z-index: 10; right: 16px; bottom: 20px; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: #111; color: #fff; display: grid; place-items: center; cursor: pointer; }
+    .viewer-info-button svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .info-row { display: block; }
+    .info-label { display: none; }
+    .info-value { font-size: 13px; line-height: 18px; color: #d8d8dc; }
+    .info-row.primary .info-value { font-size: 18px; line-height: 24px; color: #fff; }
+    .info-row.path .info-value { max-width: 100%; }
+    .media-badges, .zoom-badge, .playback-layer { display: none !important; }
+    .live-tag { position: absolute; z-index: 9; left: 22px; top: 104px; color: #fff; font-size: 12px; line-height: 16px; font-weight: 700; pointer-events: none; }
+    .live-tag::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
+    .photo-card.playing img { animation: live-preview 2.8s ease-in-out both; }
+    .gesture-intent { left: 50%; top: 108px; width: 46px; height: 46px; padding: 0; border-radius: 50%; justify-content: center; opacity: 0; transform: translateX(-50%) scale(.86); background: #111; box-shadow: none; }
+    .gesture-intent.show { opacity: 1; transform: translateX(-50%) scale(1); }
+    .gesture-intent span { display: none; }
+    .gesture-intent svg { width: 20px; height: 20px; }
+    .queue-pill { width: 56px; height: 48px; padding: 0; justify-content: center; position: relative; }
+    .queue-pill .queue-label { display: none; }
+    .queue-pill svg { transform: translate(-4px, 3px); }
+    .queue-count { position: absolute; right: 2px; top: 2px; min-width: 20px; height: 20px; padding: 0 4px; line-height: 16px; border: 2px solid #000; font-size: 12px; box-sizing: border-box; }
+    .toast { border-radius: 8px; min-height: 52px; box-shadow: none; background: #242426; }
+    .toast-progress { display: none; }
+    .guide { background: rgba(0,0,0,.76); padding: 44px 26px 30px; }
+    .guide-compass { width: 290px; height: 310px; margin-bottom: 0; }
+    .guide-center { width: 118px; height: 176px; border-radius: 12px; }
+    .guide-center svg { width: 34px; height: 34px; color: #8b8b90; stroke: #8b8b90; }
+    .guide-axis { font-size: 13px; gap: 4px; }
+    .guide-axis.left, .guide-axis.right { color: #ff625b; }
+    .guide-axis svg { width: 22px; height: 22px; }
+    .guide h2 { font-size: 18px; line-height: 26px; font-weight: 600; }
+    .guide-extra, .guide-note, .guide-dismiss { display: none; }
+    .guide p { display: none; }
+    .info-options-head { margin-bottom: 10px; }
+    .info-option { min-height: 58px; }
+    .info-option-copy span { display: none; }
+    .info-option-foot { display: none; }
+    .info-options { padding-bottom: 24px; }
+    .folder-list { padding-bottom: 26px; }
+    .brand-mark { width: 48px; height: 48px; display: grid; place-items: center; color: #fff; font-size: 22px; line-height: 1; font-weight: 700; }
+    .summary-screen { position: absolute; inset: 0; background: #000; color: #fff; }
+    .summary-stats { position: absolute; left: 28px; right: 28px; top: 30%; display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+    .summary-stat strong { display: block; font-size: 38px; line-height: 44px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .summary-stat span { display: block; margin-top: 5px; color: #94949b; font-size: 13px; line-height: 18px; }
+    .summary-action { position: absolute; left: 16px; right: 16px; bottom: 24px; }
+    .summary-screen .toast { bottom: 92px; }
+    .choice-list { padding: 0 20px; }
+    .choice-group { margin: 0; padding: 0; border: 0; background: #111; border-radius: 8px; overflow: hidden; }
+    .choice-row { width: 100%; min-height: 58px; padding: 0 16px; border: 0; background: transparent; color: #fff; display: flex; align-items: center; gap: 14px; text-align: left; font-size: 15px; cursor: pointer; }
+    .choice-row + .choice-row { border-top: 1px solid #1c1c1f; }
+    .choice-row:hover { background: #19191b; }
+    .choice-row .radio { width: 22px; height: 22px; border: 1.5px solid #55555b; border-radius: 50%; display: grid; place-items: center; flex: none; }
+    .choice-row .radio i { width: 12px; height: 12px; border-radius: 50%; background: #fff; opacity: 0; }
+    .choice-row[aria-checked="true"] .radio { border-color: #fff; }
+    .choice-row[aria-checked="true"] .radio i { opacity: 1; }
+    .choice-row .count { margin-left: auto; color: #94949b; font-size: 13px; }
+    .info-path-button { min-height: 48px; }
+
+    .info-overlay { position: absolute; z-index: 100; inset: 0; }
+    .info-scrim { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: rgba(0,0,0,.66); cursor: default; }
+    .info-sheet { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; max-height: 78%; overflow-y: auto; padding: 8px 20px 28px; border-radius: 20px 20px 0 0; background: #141416; color: #fff; box-shadow: 0 -14px 36px rgba(0,0,0,.32); scrollbar-width: none; }
+    .info-sheet::-webkit-scrollbar { display: none; }
+    .info-sheet-header { min-height: 58px; display: flex; align-items: center; justify-content: space-between; }
+    .info-sheet-header h2 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 650; }
+    .info-close { width: 48px; height: 48px; margin-right: -10px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #fff; display: grid; place-items: center; cursor: pointer; }
+    .info-close svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+    .info-details { margin: 0; }
+    .info-detail-row { padding: 14px 0; border-top: 1px solid #252528; }
+    .info-detail-row dt { margin: 0 0 4px; color: #94949b; font-size: 13px; line-height: 18px; font-weight: 500; }
+    .info-detail-row dd { margin: 0; color: #fff; font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
+    .info-path-button { width: 100%; padding: 0; border: 0; background: transparent; color: inherit; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; cursor: pointer; }
+    .info-path-copy { min-width: 0; flex: 1; }
+    .info-path-copy span { display: block; }
+    .info-path-label { margin-bottom: 4px; color: #94949b; font-size: 13px; line-height: 18px; font-weight: 500; }
+    .info-path-value { color: #b8b8bd; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+    .info-path-button svg { width: 20px; height: 20px; flex: none; fill: none; stroke: #b8b8bd; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .path-choice-scrim { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: rgba(0,0,0,.56); }
+    .path-choice { position: absolute; z-index: 3; left: 14px; right: 14px; bottom: 18px; padding: 18px 14px 10px; border-radius: 20px; background: #242426; color: #fff; box-shadow: 0 14px 40px rgba(0,0,0,.42); }
+    .path-choice h3 { margin: 0 8px 10px; font-size: 17px; line-height: 24px; font-weight: 650; }
+    .path-choice-option { width: 100%; min-height: 58px; padding: 0 10px; border: 0; background: transparent; color: #fff; display: flex; align-items: center; gap: 13px; text-align: left; font-size: 15px; font-weight: 550; cursor: pointer; }
+    .path-choice-option:hover { background: #2f2f32; border-radius: 10px; }
+    .path-choice-option + .path-choice-option { border-top: 1px solid #343438; }
+    .path-choice-option svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .path-choice-cancel { width: 100%; min-height: 50px; margin-top: 4px; border: 0; background: transparent; color: #b8b8bd; font-size: 15px; cursor: pointer; }
+
+    .review-layout { grid-template-columns: minmax(0, 760px); justify-content: center; gap: 0; }
+    .spec-column { display: none; }
+    .screen-nav { justify-content: center; }
+    .interaction-foot { padding: 0 6px; }
+
+    :is(button, [tabindex]):focus-visible { outline: 2px solid var(--ring, #1a73e8); outline-offset: 2px; }
+    .phone :is(button, [tabindex]):focus-visible { outline-color: #fff; }
+    @media (max-width: 980px) {
+      .review-layout { grid-template-columns: 1fr; }
+      .spec-column { position: static; padding-top: 2px; }
+      .stage { min-height: 900px; }
+    }
+    @media (max-width: 560px) {
+      .review-head { padding: 16px; align-items: flex-start; }
+      .review-mark { width: 34px; height: 34px; border-radius: 9px; }
+      .review-title h1 { font-size: 21px; line-height: 27px; }
+      .review-title p { font-size: 12px; }
+      .review-version { display: none; }
+      .review-layout { padding: 14px 0 24px; gap: 24px; }
+      .screen-nav, .interaction-foot, .spec-tabs, .spec-content { margin-left: 16px; margin-right: 16px; }
+      .stage { min-height: 0; padding: 12px 0 18px; border-radius: 0; overflow: visible; }
+      .device-wrap { width: min(410px, calc(100vw - 16px)); }
+      .spec-content { margin-left: 0; margin-right: 0; padding: 0 16px; }
+      .spec-tabs { margin-left: 16px; margin-right: 16px; }
+      .note-grid { grid-template-columns: 1fr; }
+      .swatches { grid-template-columns: repeat(4, 1fr); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="review" id="review">
+    <header class="review-head">
+      <div class="review-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 3-3 5 4"/></svg>
+      </div>
+      <div class="review-title">
+        <h1>流</h1>
+        <p>照片优先 · 手势优先 · Android 交互原型</p>
+      </div>
+      <div class="review-version">PRD v0.5.2 → UI v1.2</div>
+    </header>
+    <div class="review-layout">
+      <section class="stage-column" aria-label="可点击原型">
+        <nav class="screen-nav" id="screenNav" aria-label="原型页面"></nav>
+        <div class="stage" id="stage">
+          <div class="device-wrap" id="deviceWrap">
+            <div class="device" id="device">
+              <div class="phone" id="phone" data-ui></div>
+            </div>
+          </div>
+        </div>
+        <div class="interaction-foot">
+          <span>可直接拖拽、双击或长按照片</span>
+          <span><kbd>↑</kbd><kbd>↓</kbd> 切换 · <kbd>←</kbd><kbd>→</kbd> 待删除</span>
+        </div>
+      </section>
+      <aside class="spec-column" aria-label="设计说明">
+        <div class="spec-tabs" role="tablist" aria-label="设计说明">
+          <button class="spec-tab" data-spec="screen" role="tab" aria-selected="true">屏幕说明</button>
+          <button class="spec-tab" data-spec="tokens" role="tab" aria-selected="false">设计规范</button>
+          <button class="spec-tab" data-spec="gesture" role="tab" aria-selected="false">手势与状态</button>
+        </div>
+        <div class="spec-content" id="specContent"></div>
+        <details class="credit-note">
+          <summary>示例照片来源</summary>
+          <p>演示照片来自 Lorem Picsum / Unsplash，作者包括 Aleks Dorohovich、Go Wild、Luke Chesser、Nicholas Swanson、Rula Sibai、Kenneth Thewissen、Charlie Foster、Vladimir Kramer、Elias Carlsson、Martyn Seddon、Nicola Perantoni、Wojtek Witkowski、Dominik Martin、Steven Lewis、Carli Jean、Thomas Lefebvre、Joshua Earle、Gonzalo Poblete。</p>
+        </details>
+      </aside>
+    </div>
+  </main>
+  <script>
+    const $ = (selector, root = document) => root.querySelector(selector);
+    const phone = $('#phone');
+    const stage = $('#stage');
+    const device = $('#device');
+
+    const photos = [
+      { id: '29', file: 'photo-29.jpg', date: '2024-01-03', place: '吉林 · 长白山', folder: 'camera', alt: '雪山与湖泊' },
+      { id: '110', file: 'photo-110.jpg', date: '2024-01-05', place: '吉林 · 长白山', folder: 'camera', alt: '夕阳下安静的草地' },
+      { id: '453', file: 'photo-453.jpg', date: '2024-01-06', place: '吉林 · 长白山', folder: 'camera', alt: '室内弹吉他的演出' },
+      { id: '326', file: 'photo-326.jpg', date: '2023-11-18', place: '四川 · 成都', folder: 'camera', alt: '一碗热汤和配菜' },
+      { id: '42', file: 'photo-42.jpg', date: '2023-11-19', place: '四川 · 成都', folder: 'camera', alt: '桌上的咖啡与点心' },
+      { id: '129', file: 'photo-129.jpg', date: '2023-11-20', place: '四川 · 成都', folder: 'downloads', alt: '木屋前聊天的人' },
+      { id: '274', file: 'photo-274.jpg', date: '2024-08-24', place: '上海', folder: 'camera', alt: '夜晚街头的人群与灯牌' },
+      { id: '219', file: 'photo-219.jpg', date: '2024-08-25', place: '上海', folder: 'camera', alt: '动物园里的花豹' },
+      { id: '447', file: 'photo-447.jpg', date: '2024-08-26', place: '上海', folder: 'camera', alt: '水边远望的人' },
+      { id: '342', file: 'photo-342.jpg', date: '2024-09-01', place: '', folder: 'downloads', alt: '街上并肩走的人群' },
+      { id: '20', file: 'photo-20.jpg', date: '2022-08-29', place: '北京', folder: 'screenshots', alt: '桌上摊开的笔记本和文具' },
+      { id: '250', file: 'photo-250.jpg', date: '2023-02-14', place: '福建 · 厦门', folder: 'screenshots', alt: '一台相机' },
+      { id: '137', file: 'photo-137.jpg', date: '2022-12-02', place: '重庆', folder: 'screenshots', alt: '昏暗通道里的光' },
+      { id: '365', file: 'photo-365.jpg', date: '2024-06-22', place: '江苏 · 苏州', folder: 'wechat', alt: '桌上的茶杯餐具' },
+      { id: '433', file: 'photo-433.jpg', date: '2023-09-10', place: '四川 · 成都', folder: 'wechat', alt: '草地上休息的熊' },
+      { id: '200', file: 'photo-200.jpg', date: '2024-04-06', place: '江苏 · 南京', folder: 'wechat', alt: '坐在户外的狗' },
+      { id: '57', file: 'photo-57.jpg', date: '2022-11-20', place: '云南 · 昆明', folder: 'wechat', alt: '向远处延伸的街道' },
+      { id: '82', file: 'photo-82.jpg', date: '2023-04-15', place: '浙江 · 杭州', folder: 'downloads', alt: '一簇盛开的花' }
+    ];
+
+    for (const id of ['29', '326', '453', '42']) photos.find((photo) => photo.id === id).live = true;
+    for (const id of ['29', '110', '274', '447']) photos.find((photo) => photo.id === id).hdr = true;
+
+    const folders = [
+      { id: 'camera', name: '相机', cover: 'photo-29.jpg' },
+      { id: 'screenshots', name: '截图', cover: 'photo-20.jpg' },
+      { id: 'wechat', name: '微信保存', cover: 'photo-365.jpg' },
+      { id: 'downloads', name: '下载', cover: 'photo-82.jpg' }
+    ];
+
+    const state = {
+      screen: 'home', specTab: 'screen', mode: 'mixed', currentId: '29', history: [],
+      pending: new Set(['20', '137', '365', '57']),
+      removed: new Set(),
+      selectedFolders: new Set(['camera', 'screenshots', 'wechat', 'downloads']),
+      pendingBack: 'home', settingsBack: 'groups', guideReturn: 'home', guidePinned: false, guideTimer: null,
+      group: null, pendingView: null, confirmOpen: false, systemOpen: false,
+      toast: null, toastTimer: null, undo: null, undoTimeout: null, toastSerial: 0,
+      animating: false, drag: null, enterClass: '', zoom: 1, panX: 0, panY: 0, playing: false, lastTap: null,
+      tapTimer: null, chromeVisible: true, pinch: null, activePointers: new Map(),
+      photoInfoId: null,
+      groupSizeSetting: 10, deckIds: [], groupStart: 0, currentGroupIds: [], viewed: new Set(),
+      nextGroup: null, summary: null, lastViewedPhotoId: null,
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches
+    };
+
+    const iconPaths = {
+      shuffle: '<path d=\"M16 3h5v5\"/><path d=\"m21 3-8.5 8.5\"/><path d=\"M4 20v-1a4 4 0 0 1 4-4h4\"/><path d=\"m21 16-4 4-4-4\"/><path d=\"M16 21h5v-5\"/>',
+      archive: '<rect x=\"3\" y=\"4\" width=\"18\" height=\"5\" rx=\"1\"/><path d=\"M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9\"/><path d=\"M10 13h4\"/>',
+      trash: '<path d=\"M3 6h18\"/><path d=\"M8 6V4h8v2\"/><path d=\"m19 6-1 14H6L5 6\"/><path d=\"M10 11v5M14 11v5\"/>',
+      back: '<path d=\"m15 18-6-6 6-6\"/>',
+      settings: '<path d=\"M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z\"/><path d=\"M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.96 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.52-1.03H3v-4h.08A1.7 1.7 0 0 0 4.6 8.96a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 8.96 4.6 1.7 1.7 0 0 0 10 3.08V3h4v.08a1.7 1.7 0 0 0 1.03 1.52 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 8.96 1.7 1.7 0 0 0 20.92 10H21v4h-.08A1.7 1.7 0 0 0 19.4 15Z\"/>',
+      folder: '<path d=\"M3 6a1 1 0 0 1 1-1h6l2 2h8a1 1 0 0 1 1 1v10H3Z\"/>',
+      shield: '<path d=\"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z\"/><path d=\"m9 12 2 2 4-4\"/>',
+      hand: '<path d=\"M8 13V5a2 2 0 0 1 4 0v6\"/><path d=\"M12 11V4a2 2 0 0 1 4 0v7\"/><path d=\"M16 11V6a2 2 0 0 1 4 0v9a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3l-3-4a2 2 0 0 1 3-2l2 2\"/>',
+      info: '<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v6M12 7h.01\"/>',
+      lock: '<rect x=\"5\" y=\"10\" width=\"14\" height=\"11\" rx=\"2\"/><path d=\"M8 10V7a4 4 0 0 1 8 0v3\"/>',
+      phone: '<rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2\"/><path d=\"M10 5h4M12 18h.01\"/>',
+      check: '<path d=\"m5 12 4 4L19 6\"/>', x: '<path d=\"m6 6 12 12M18 6 6 18\"/>',
+      image: '<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><circle cx=\"8\" cy=\"9\" r=\"1.5\"/><path d=\"m4 17 5-4 3 2 3-3 5 4\"/>',
+      arrowUp: '<path d=\"M12 19V5M6 11l6-6 6 6\"/>', arrowDown: '<path d=\"M12 5v14M6 13l6 6 6-6\"/>',
+      arrowLeft: '<path d=\"M19 12H5M11 6l-6 6 6 6\"/>', arrowRight: '<path d=\"M5 12h14M13 6l6 6-6 6\"/>',
+      chevron: '<path d=\"m9 18 6-6-6-6\"/>',
+      spark: '<path d=\"M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>'
+    };
+
+    function icon(name) {
+      return `<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\">${iconPaths[name] || iconPaths.image}</svg>`;
+    }
+
+    function statusBar() {
+      return `<div class=\"status-bar\" aria-hidden=\"true\"><span>21:37</span><span class=\"status-icons\"><svg viewBox=\"0 0 22 14\"><path d=\"M2 11h2v2H2zm4-3h2v5H6zm4-3h2v8h-2zm4-3h2v11h-2z\" fill=\"#fff\"/></svg><svg viewBox=\"0 0 22 14\"><path d=\"M2 5.5a13 13 0 0 1 18 0M5 8a8.5 8.5 0 0 1 12 0M8 10.5a4 4 0 0 1 6 0\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\"/><circle cx=\"11\" cy=\"12.5\" r=\"1\" fill=\"#fff\"/></svg><svg viewBox=\"0 0 26 14\"><rect x=\"2\" y=\"2\" width=\"20\" height=\"10\" rx=\"2\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.4\"/><rect x=\"4\" y=\"4\" width=\"16\" height=\"6\" rx=\"1\" fill=\"#fff\"/><path d=\"M24 5v4\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\"/></svg></span></div>`;
+    }
+
+    function formatDate(value) {
+      const [year, month, day] = value.split('-').map(Number);
+      return `${year}年${month}月${day}日`;
+    }
+
+    function monthLabel(value) {
+      const [year, month] = value.split('-').map(Number);
+      return `${year}年${month}月`;
+    }
+
+    function cityOf(photo) { return photo.place ? photo.place.split(' · ').pop() : ''; }
+    function photoById(id) { return photos.find((photo) => photo.id === id); }
+    function clockOf(photo) {
+      const minutes = (Number(photo.id) * 17 + 360) % 1440;
+      return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+    }
+    function fileInfoOf(photo) {
+      const size = (2.4 + (Number(photo.id) % 47) / 10).toFixed(1);
+      if (photo.folder === 'screenshots') return `1080 × 2400 · ${size} MB · PNG`;
+      const format = photo.live ? 'Motion Photo · JPEG' : photo.hdr ? 'Ultra HDR JPEG' : 'JPEG';
+      return `4032 × 3024 · ${size} MB · ${format}`;
+    }
+    function cameraParamsOf(photo) {
+      if (photo.folder !== 'camera') return '未记录拍摄参数';
+      const lens = ['24 mm', '26 mm', '28 mm', '35 mm'][Number(photo.id) % 4];
+      const aperture = ['f/1.8', 'f/2.0', 'f/2.2'][Number(photo.id) % 3];
+      const shutter = ['1/125 s', '1/250 s', '1/60 s'][Number(photo.id) % 3];
+      const iso = [64, 100, 200, 400][Number(photo.id) % 4];
+      return `${lens} · ${aperture} · ${shutter} · ISO ${iso}`;
+    }
+    function pathOf(photo) {
+      const stamp = `${photo.date.replaceAll('-', '')}_${clockOf(photo).replace(':', '')}`;
+      if (photo.folder === 'screenshots') return `/Pictures/Screenshots/Screenshot_${stamp}.png`;
+      if (photo.folder === 'wechat') return `/Pictures/WeiXin/mmexport${photo.id}_${stamp}.jpg`;
+      if (photo.folder === 'downloads') return `/Download/photo_${photo.id}.jpg`;
+      return `/DCIM/Camera/IMG_${stamp}.jpg`;
+    }
+    const infoLabels = { time: '时间', address: '地址', file: '文件', camera: '参数', path: '路径' };
+    const infoOrder = ['time', 'address', 'file', 'camera', 'path'];
+    function infoValue(photo, key) {
+      if (key === 'time') return `${formatDate(photo.date)} ${clockOf(photo)}`;
+      if (key === 'address') return photo.place || '地点未知';
+      if (key === 'file') return fileInfoOf(photo);
+      if (key === 'camera') return cameraParamsOf(photo);
+      return pathOf(photo);
+    }
+    function viewerInfoMarkup(photo) {
+      return `<div class="viewer-info" aria-label="图片信息"><div class="info-row primary"><span class="info-value">${infoValue(photo, 'time')}</span></div>${photo.place ? `<div class="info-row"><span class="info-value">${photo.place}</span></div>` : ''}</div>`;
+    }
+    function activeAlbum() { return photos.filter((photo) => !state.removed.has(photo.id)); }
+    function availablePhotos() {
+      return activeAlbum().filter((photo) => !state.pending.has(photo.id) && state.selectedFolders.has(photo.folder));
+    }
+
+    function getGroups() {
+      const buckets = new Map();
+      for (const photo of availablePhotos()) {
+        if (!photo.place) continue;
+        const title = `${monthLabel(photo.date)} · ${cityOf(photo)}`;
+        if (!buckets.has(title)) buckets.set(title, []);
+        buckets.get(title).push(photo);
+      }
+      const strong = [];
+      let leftover = availablePhotos().filter((photo) => !photo.place);
+      for (const [title, items] of buckets) {
+        if (items.length >= 3) strong.push({ title, photos: items });
+        else leftover = leftover.concat(items);
+      }
+      strong.sort((a, b) => b.photos[0].date.localeCompare(a.photos[0].date));
+      if (leftover.length) {
+        leftover.sort((a, b) => b.date.localeCompare(a.date));
+        strong.push({ title: '其他回忆', photos: leftover, other: true });
+      }
+      return strong;
+    }
+
+    function viewerPool() {
+      if (state.screen === 'group' && state.group) {
+        return state.group.photoIds.map(photoById).filter((photo) => photo && !state.removed.has(photo.id) && !state.pending.has(photo.id) && state.selectedFolders.has(photo.folder));
+      }
+      return state.currentGroupIds.map(photoById).filter((photo) => photo && !state.removed.has(photo.id) && !state.pending.has(photo.id) && state.selectedFolders.has(photo.folder));
+    }
+
+    function shuffledDeckIds(boundary = null) {
+      const ids = availablePhotos().map((photo) => photo.id);
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+      }
+      if (ids.length > 1 && ids[0] === boundary) {
+        const j = 1 + Math.floor(Math.random() * (ids.length - 1));
+        [ids[0], ids[j]] = [ids[j], ids[0]];
+      }
+      return ids;
+    }
+
+    function rebuildRandomGroups() {
+      const ids = shuffledDeckIds();
+      state.deckIds = ids.slice();
+      state.groupStart = 0;
+      state.currentGroupIds = ids.slice(0, Math.min(state.groupSizeSetting, ids.length));
+      state.currentId = state.currentGroupIds[0] || null;
+      state.viewed = new Set(state.currentId ? [state.currentId] : []);
+      state.history = [];
+      state.summary = null;
+      prepareNextGroup();
+    }
+
+    function prepareNextGroup() {
+      if (!state.deckIds.length) { state.nextGroup = null; return; }
+      let deck = state.deckIds.slice();
+      let start = state.groupStart + state.currentGroupIds.length;
+      if (start >= deck.length) {
+        const boundary = state.currentGroupIds.at(-1);
+        deck = shuffledDeckIds(boundary);
+        start = 0;
+      }
+      const count = Math.min(state.groupSizeSetting, deck.length - start);
+      state.nextGroup = { deckIds: deck, start, ids: deck.slice(start, start + count) };
+    }
+
+    function showSummary() {
+      state.lastViewedPhotoId = state.currentId;
+      if (state.currentId) state.viewed.add(state.currentId);
+      prepareNextGroup();
+      state.summary = {
+        total: state.currentGroupIds.length,
+        viewed: state.viewed.size,
+        pending: state.currentGroupIds.filter((id) => state.pending.has(id)).length
+      };
+      const nextPhoto = state.nextGroup?.ids?.[0] ? photoById(state.nextGroup.ids[0]) : null;
+      if (nextPhoto) { const preload = new Image(); preload.src = nextPhoto.file; }
+      state.screen = 'summary';
+      render();
+    }
+
+    function startNextGroup() {
+      if (!state.nextGroup?.ids?.length) rebuildRandomGroups();
+      const next = state.nextGroup;
+      if (!next?.ids?.length) return;
+      clearTimeout(state.toastTimer);
+      state.toast = null;
+      clearUndo();
+      clearViewerTransform();
+      state.deckIds = next.deckIds.slice();
+      state.groupStart = next.start;
+      state.currentGroupIds = next.ids.slice();
+      state.currentId = state.currentGroupIds[0];
+      state.viewed = new Set([state.currentId]);
+      state.history = [];
+      state.summary = null;
+      state.screen = 'home';
+      prepareNextGroup();
+      state.enterClass = wrapsClass('enter-next');
+      render();
+    }
+
+    function ensureCurrent(pool) {
+      if (!pool.length) { state.currentId = null; return; }
+      if (!pool.some((photo) => photo.id === state.currentId)) state.currentId = pool[0].id;
+    }
+
+    function toastMarkup() {
+      if (!state.toast) return '';
+      const toast = state.toast;
+      return `<div class="toast" role="status" aria-live="polite"><div class="toast-copy">${toast.message}</div>${toast.actionLabel ? `<button class="toast-action" data-action="${toast.action}">${toast.actionLabel}</button>` : ''}</div>`;
+    }
+
+    function photoCard(photo, extraClass = '') {
+      return `<div class=\"photo-card ${extraClass}\" id=\"photoCard\"><img src=\"${photo.file}\" alt=\"${photo.alt}\" draggable=\"false\"></div>`;
+    }
+
+    function photoInfoOverlayMarkup(photo) {
+      const detail = (label, value) => `<div class="info-detail-row"><dt>${label}</dt><dd>${value}</dd></div>`;
+      return `<div class="info-overlay" role="presentation"><button class="info-scrim" data-action="close-photo-info" aria-label="关闭信息"></button><section class="info-sheet" role="dialog" aria-modal="true" aria-labelledby="infoTitle"><header class="info-sheet-header"><h2 id="infoTitle">信息</h2><button class="info-close" data-action="close-photo-info" aria-label="关闭">${icon('x')}</button></header><dl class="info-details">${detail('时间', infoValue(photo, 'time'))}${detail('地址', photo.place || '未记录')}${detail('文件信息', fileInfoOf(photo))}${detail('拍摄参数', cameraParamsOf(photo))}<div class="info-detail-row"><dt>文件路径</dt><dd><button class="info-path-button" data-action="open-with-gallery" aria-label="在相册中打开当前照片"><span class="info-path-copy"><span class="info-path-value">${pathOf(photo)}</span></span>${icon('chevron')}</button></dd></div></dl></section></div>`;
+    }
+
+    function viewerMarkup(groupMode = false) {
+      let pool = viewerPool();
+      ensureCurrent(pool);
+      if (!pool.length) {
+        if (state.screen === 'group') return groupFinishedMarkup();
+        if (!state.selectedFolders.size) return scopeEmptyMarkup();
+        return roundEmptyMarkup();
+      }
+      const current = photoById(state.currentId);
+      const index = pool.findIndex((photo) => photo.id === state.currentId);
+      const queue = `<button class="queue-pill" data-action="open-pending" aria-label="待删除区，${state.pending.size} 张"><span class="queue-label">待删除</span>${icon('archive')}<span class="queue-count">${state.pending.size}</span></button>`;
+      const top = groupMode
+        ? `<header class="viewer-top"><button class="icon-btn" data-action="back-groups" aria-label="返回回忆组">${icon('back')}</button><div class="group-title-wrap"><h2 class="group-title">${state.group.title}</h2><span class="group-progress">${index + 1} / ${pool.length}</span></div>${queue}</header>`
+        : `<header class="viewer-top"><span class="brand-mark" aria-hidden="true">流</span><div class="mode-switch" role="group" aria-label="浏览模式"><button class="mode-btn" data-action="mode-home" aria-pressed="true">随机组</button><button class="mode-btn" data-action="open-groups" aria-pressed="false">回忆组</button></div>${queue}</header>`;
+      const guide = state.screen === 'guide' ? guideMarkup() : '';
+      const live = current.live ? '<span class="live-tag">LIVE</span>' : '';
+      return `<section class="viewer ${state.chromeVisible ? '' : 'chrome-hidden'}" aria-label="流，照片浏览">${statusBar()}<div class="photo-viewport" id="photoViewport" aria-label="照片区域"></div>${photoCard(current, state.enterClass)}${top}${live}<div class="gesture-intent" id="gestureIntent" aria-hidden="true"></div>${viewerInfoMarkup(current)}<button class="viewer-info-button" data-action="open-photo-info" data-id="${current.id}" aria-label="照片信息">${icon('info')}</button>${toastMarkup()}${guide}</section>`;
+    }
+
+    function guideMarkup() {
+      return `<section class="guide" aria-label="手势说明"><div><div class="guide-compass"><div class="guide-center">${icon('image')}</div><div class="guide-axis top">${icon('arrowUp')}<span>下一张</span></div><div class="guide-axis bottom">${icon('arrowDown')}<span>上一张</span></div><div class="guide-axis left">${icon('arrowLeft')}<span>待删除</span></div><div class="guide-axis right">${icon('arrowRight')}<span>待删除</span></div></div><h2>上下切换，左右待删除</h2></div></section>`;
+    }
+
+    function groupsMarkup() {
+      const groups = getGroups();
+      const cards = groups.map((group, index) => {
+        return `<button class="group-card" data-action="open-group" data-group="${index}"><img src="${group.photos[0].file}" alt="${group.photos[0].alt}"><div class="group-card-copy"><h2>${group.title}</h2><span class="count">${group.photos.length} 张</span></div></button>`;
+      }).join('');
+      const content = groups.length ? `<div class="group-list">${cards}</div>` : `<div class="empty-state" style="position:absolute;top:120px"><div class="empty-inner"><div class="empty-icon">${icon('image')}</div><h2>还没有回忆组</h2><p>至少 3 张带有相同月份与地点的照片，才会组成一组回忆。</p></div></div>`;
+      return `<section class="page-screen">${statusBar()}<div class="page-scroll"><header class="page-head page-head-inline"><div><h1>回忆组</h1></div><button class="icon-btn" data-action="open-settings" aria-label="设置">${icon('settings')}</button></header>${content}</div></section>`;
+    }
+
+    function pendingMarkup() {
+      const items = photos.filter((photo) => state.pending.has(photo.id) && !state.removed.has(photo.id));
+      const body = items.length
+        ? `<div class="pending-grid">${items.map((photo) => `<button class="pending-tile" data-action="view-pending" data-id="${photo.id}" aria-label="查看 ${formatDate(photo.date)} 的照片"><img src="${photo.file}" alt="${photo.alt}"></button>`).join('')}</div><div class="pending-bar"><button class="primary-btn danger" data-action="open-confirm">确认删除 ${items.length} 张</button></div>`
+        : `<div class="empty-state" style="inset:104px 0 0"><div class="empty-inner"><div class="empty-icon">${icon('archive')}</div><h2>待删除区是空的</h2><div class="empty-actions"><button class="primary-btn" data-action="continue-browse">继续浏览</button></div></div></div>`;
+      const confirm = state.confirmOpen ? `<div class="modal-backdrop" role="presentation"><section class="sheet" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"><h2 id="confirmTitle">删除 ${items.length} 张照片？</h2><p>会移到系统「最近删除」，30 天内可恢复。</p><div class="sheet-actions"><button class="primary-btn danger" data-action="system-preview">确认删除</button><button class="text-btn muted" data-action="close-confirm">取消</button></div></section></div>` : '';
+      const system = state.systemOpen ? `<div class="system-backdrop"><section class="system-dialog" role="dialog" aria-modal="true" aria-labelledby="systemTitle"><h2 id="systemTitle">允许“流”将这些照片移到回收站吗？</h2><p>将 ${items.length} 张照片移到回收站，30 天内可以恢复。</p><div class="system-actions"><button data-action="close-system">取消</button><button class="confirm" data-action="system-confirm">允许</button></div></section></div>` : '';
+      return `<section class="pending-layout">${statusBar()}<header class="page-head page-head-inline pending-head"><button class="icon-btn" data-action="pending-back" aria-label="返回">${icon('back')}</button><div><h1>待删除 <span>${items.length}</span></h1></div><span style="width:48px"></span></header>${body}${toastMarkup()}${confirm}${system}</section>`;
+    }
+
+    function pendingViewerMarkup() {
+      const photo = photoById(state.pendingView);
+      if (!photo) return pendingMarkup();
+      const items = [...state.pending].map(photoById).filter(Boolean);
+      const index = items.findIndex((item) => item.id === photo.id);
+      return `<section class="pending-viewer">${statusBar()}<div class="photo-card"><img src="${photo.file}" alt="${photo.alt}" draggable="false"></div><header class="viewer-top compact"><button class="icon-btn" data-action="pending-view-back" aria-label="返回待删除区">${icon('back')}</button><div class="group-title-wrap"><span class="group-progress">${index + 1} / ${items.length}</span></div><button class="icon-btn" data-action="open-photo-info" data-id="${photo.id}" aria-label="照片信息">${icon('info')}</button></header><div class="viewer-meta"><p class="viewer-date">${formatDate(photo.date)}</p>${photo.place ? `<p class="viewer-place">${photo.place}</p>` : ''}</div><div class="restore-panel"><button class="primary-btn" data-action="restore-photo" data-id="${photo.id}">移出待删除</button></div></section>`;
+    }
+
+    function settingsMarkup() {
+      return `<section class="page-screen">${statusBar()}<div class="page-scroll"><header class="page-head page-head-inline"><button class="icon-btn" data-action="settings-back" aria-label="返回">${icon('back')}</button><div><h1>设置</h1></div><span style="width:48px"></span></header><div class="settings-groups"><section class="settings-group"><h2>浏览</h2><div class="settings-surface"><button class="settings-row" data-action="open-group-size"><span class="settings-row-icon">${icon('image')}</span><span class="settings-copy"><strong>每组张数</strong></span><span class="settings-value">${state.groupSizeSetting} 张</span><span class="settings-chevron">›</span></button><button class="settings-row" data-action="open-folders"><span class="settings-row-icon">${icon('folder')}</span><span class="settings-copy"><strong>文件夹</strong></span><span class="settings-value">${state.selectedFolders.size} / ${folders.length}</span><span class="settings-chevron">›</span></button><button class="settings-row" data-action="replay-guide"><span class="settings-row-icon">${icon('hand')}</span><span class="settings-copy"><strong>手势说明</strong></span><span class="settings-chevron">›</span></button></div></section><section class="settings-group"><h2>其他</h2><div class="settings-surface"><button class="settings-row" data-action="open-privacy"><span class="settings-row-icon">${icon('shield')}</span><span class="settings-copy"><strong>隐私</strong></span><span class="settings-chevron">›</span></button><div class="settings-row"><span class="settings-row-icon">${icon('info')}</span><span class="settings-copy"><strong>关于</strong></span><span class="settings-value">流 1.2</span></div></div></section></div></div></section>`;
+    }
+
+    function groupSizeMarkup() {
+      const rows = [10, 30, 50, 100].map((size) => `<button class="choice-row" data-action="set-group-size" data-size="${size}" role="radio" aria-checked="${state.groupSizeSetting === size}"><span class="radio" aria-hidden="true"><i></i></span><span>${size} 张</span></button>`).join('');
+      return `<section class="page-screen">${statusBar()}<div class="page-scroll"><header class="page-head page-head-inline"><button class="icon-btn" data-action="group-size-back" aria-label="返回设置">${icon('back')}</button><div><h1>每组张数</h1></div><span class="width-48"></span></header><div class="choice-list"><div class="choice-group" role="radiogroup" aria-label="每组张数">${rows}</div></div></div></section>`;
+    }
+
+    function summaryMarkup() {
+      const s = state.summary || { total: 0, viewed: 0, pending: 0 };
+      return `<section class="summary-screen">${statusBar()}<div class="summary-stats"><div class="summary-stat"><strong>${s.total}</strong><span>本组</span></div><div class="summary-stat"><strong>${s.viewed}</strong><span>已看</span></div><div class="summary-stat"><strong>${s.pending}</strong><span>待删除</span></div></div><div class="summary-action"><button class="primary-btn" data-action="next-group">下一组</button></div>${toastMarkup()}</section>`;
+    }
+
+
+    function foldersMarkup() {
+      const album = activeAlbum();
+      const rows = folders.map((folder) => {
+        const items = album.filter((photo) => photo.folder === folder.id);
+        return `<button class="folder-row" data-action="toggle-folder" data-folder="${folder.id}" role="checkbox" aria-checked="${state.selectedFolders.has(folder.id)}"><img class="folder-thumb" src="${folder.cover}" alt=""><span class="folder-copy"><strong>${folder.name}</strong><span>${items.length} 张照片</span></span><span class="check-box">${icon('check')}</span></button>`;
+      }).join('');
+      const selectAll = state.selectedFolders.size < folders.length ? `<button class="text-btn compact-text" data-action="select-all-folders">全选</button>` : '<span class="width-48"></span>';
+      return `<section class="page-screen">${statusBar()}<div class="page-scroll"><header class="page-head page-head-inline"><button class="icon-btn" data-action="folders-back" aria-label="返回设置">${icon('back')}</button><div><h1>文件夹</h1></div>${selectAll}</header><div class="folder-list">${rows}</div></div></section>`;
+    }
+
+    function privacyMarkup() {
+      return `<section class="page-screen">${statusBar()}<div class="page-scroll"><header class="page-head page-head-inline"><button class="icon-btn" data-action="privacy-back" aria-label="返回设置">${icon('back')}</button><div><h1>隐私</h1></div><span class="width-48"></span></header><div class="privacy-body"><div class="privacy-hero"><div class="big-icon">${icon('shield')}</div><h2>照片只在本机处理</h2></div><h2 style="font-size:14px;line-height:20px;margin:0 0 7px">会读取</h2><ul class="privacy-list"><li class="yes">${icon('image')}照片与文件夹</li><li class="yes">${icon('info')}拍摄时间、位置</li></ul><h2 style="font-size:14px;line-height:20px;margin:24px 0 7px">不会申请</h2><ul class="privacy-list"><li class="no">${icon('x')}网络访问权限</li></ul><p class="privacy-foot">地点索引使用 GeoNames。</p></div></div></section>`;
+    }
+
+    function permissionMarkup() {
+      return `<section class="welcome">${statusBar()}<div class="welcome-mark">${icon('image')}</div><h2>访问相册</h2><p>照片只在本机读取，不会上传。位置权限用于按城市归类，拒绝后仍可浏览。</p><div class="welcome-actions"><button class="primary-btn" data-action="allow-permission">继续</button><button class="text-btn muted" data-action="deny-permission">暂不</button></div></section>`;
+    }
+
+
+    function deniedMarkup() {
+      return `<section class="page-screen">${statusBar()}<div class="empty-state"><div class="empty-inner"><div class="empty-icon">${icon('lock')}</div><h2>没有相册权限</h2><p>请在系统设置中允许访问。</p><div class="empty-actions"><button class="primary-btn" data-action="allow-permission">去系统设置</button><button class="text-btn muted" data-action="recheck-denied">重新检查</button></div></div></div></section>`;
+    }
+
+    function emptyMarkup() {
+      return `<section class="page-screen">${statusBar()}<div class="empty-state"><div class="empty-inner"><div class="empty-icon">${icon('image')}</div><h2>相册里还没有照片</h2><p>拍下照片后再回来。</p><div class="empty-actions"><button class="secondary-btn" data-action="recheck-empty">重新检查</button></div></div></div></section>`;
+    }
+
+    function scopeEmptyMarkup() {
+      return `<section class="page-screen">${statusBar()}<div class="empty-state"><div class="empty-inner"><div class="empty-icon">${icon('folder')}</div><h2>没有可浏览的照片</h2><p>请选择至少一个文件夹。</p><div class="empty-actions"><button class="primary-btn" data-action="continue-folders">选择文件夹</button></div></div></div></section>`;
+    }
+
+    function roundEmptyMarkup() {
+      return `<section class="page-screen">${statusBar()}<div class="empty-state"><div class="empty-inner"><div class="empty-icon">${icon('image')}</div><h2>这一轮看完了</h2><p>从待删除区恢复照片，或调整文件夹。</p><div class="empty-actions"><button class="primary-btn" data-action="open-pending">查看待删除</button><button class="text-btn muted" data-action="open-folders">调整浏览范围</button></div></div></div></section>`;
+    }
+
+    function groupFinishedMarkup() {
+      return `<section class="page-screen">${statusBar()}<div class="empty-state"><div class="empty-inner"><div class="empty-icon">${icon('image')}</div><h2>这一组看完了</h2><div class="empty-actions"><button class="primary-btn" data-action="back-groups">返回回忆组</button></div></div></div></section>`;
+    }
+
+    function phoneMarkup() {
+      switch (state.screen) {
+        case 'groups': return groupsMarkup();
+        case 'group': return viewerMarkup(true);
+        case 'pending': return state.pendingView ? pendingViewerMarkup() : pendingMarkup();
+        case 'settings': return settingsMarkup();
+        case 'group-size': return groupSizeMarkup();
+        case 'summary': return summaryMarkup();
+        case 'folders': return foldersMarkup();
+        case 'privacy': return privacyMarkup();
+        case 'permission': return permissionMarkup();
+        case 'denied': return deniedMarkup();
+        case 'empty': return emptyMarkup();
+        case 'guide': return viewerMarkup(false);
+        default: return viewerMarkup(false);
+      }
+    }
+
+    const screenNotes = {
+      home: {
+        title: '混合随机流', question: '打开后，第一眼看到什么？',
+        boxes: [['主要区域', '照片占满屏，底部不再放动作按钮或轮播小点。'], ['信息层', '左下角只显示设置中开启的图片信息。']],
+        rows: [['手势', '上下切换、左右待删除、双击缩放、长按预览动态照片。'], ['撤销', '标记后 3 秒内可撤销；撤销会回到刚才那张照片。'], ['格式', 'LIVE 可长按预览；HDR 在正常浏览时生效，不伪造播放。']]
+      },
+      guide: {
+        title: '首次手势引导', question: '怎样让新增手势仍能被发现？',
+        boxes: [['方向语义', '上下切换与左右待删除保持主次；缩放和长按作为补充。'], ['出现时机', '首次授权后显示 3 秒；设置内始终可以重播。']],
+        rows: [['双击', '围绕点按位置放大到 2 倍；再次双击还原。'], ['长按', '静止按住 460 ms 播放动态照片，松手停止。'], ['缩放后', '单指拖拽平移照片，不触发切换或删除。']]
+      },
+      groups: {
+        title: '回忆组', question: '哪些过去值得现在重看？',
+        boxes: [['成组规则', '同城同月至少 3 张；不足 3 张或无地点归入“其他回忆”。'], ['列表密度', '一屏先看到两到三组，封面和组名是识别主体。']],
+        rows: [['排序', '按该组最近的照片时间倒序，不做额外筛选控件。'], ['准备中', '后台仍在解析位置时保留入口并显示真实进度；混合流不被阻塞。']]
+      },
+      group: {
+        title: '组内浏览', question: '现在看到的是哪一段回忆？',
+        boxes: [['延续', '复用同一张照片卡与手势，只把顶部改成组名和组内进度。'], ['边界', '这一组看完就停，不自动滑进另一组，避免语境突然变化。']],
+        rows: [['返回', '左上返回回忆组；位置与浏览历史保留在当前会话。'], ['待删除', '组内标记同样进入全局待删除区，并从其他浏览流中移除。']]
+      },
+      pending: {
+        title: '待删除区', question: '哪些照片我准备删除，还能不能反悔？',
+        boxes: [['数量先行', '大标题直接报出张数，副标题承诺照片仍在原相册。'], ['网格密度', '三列无卡片边框，缩略图保持 1:1，方便快速扫图。']],
+        rows: [['逐张恢复', '点开大图后“移出待删除”，照片立即回到相册与随机流。'], ['确认删除', '先由 App 说明去向与恢复期限，再交给 Android 系统确认框。']]
+      },
+      settings: {
+        title: '设置', question: '哪些设置会改变我看到的照片？',
+        boxes: [['直接入口', '浏览范围与图片信息都放在第一组。'], ['保存方式', '所有设置即改即生效，不出现“保存”按钮。']],
+        rows: [['图片信息', '时间、地址、文件信息、拍摄参数、文件路径逐项开关。'], ['手势说明', '再次打开方向图与新增手势说明。'], ['隐私', '单独成页，明确展示会读取什么、不会申请什么。']]
+      },
+      info: {
+        title: '图片信息显示', question: '用户想在看照片时看到多少信息？',
+        boxes: [['默认', '只显示时间与地址，照片仍然是第一视觉。'], ['扩展', '文件信息、拍摄参数、文件路径可按需追加。']],
+        rows: [['即时生效', '每个开关立即保存并改变浏览页左下角内容。'], ['长路径', '浏览页省略尾部，完整路径仍交给无障碍朗读。'], ['全部关闭', '允许隐藏整个信息层，画面回到只有照片与顶部控件。']]
+      },
+      folders: {
+        title: '文件夹选择', question: '哪些文件夹参与随机浏览？',
+        boxes: [['识别方式', '文件夹缩略图、名称、张数和复选框放在同一行。'], ['即时生效', '每次勾选立即更新范围；没有底部保存按钮。']],
+        rows: [['空选择', '全部取消时正文出现明确警告，主按钮改为“全选文件夹”。'], ['返回后', '若范围仍为空，首页显示范围空态，不进入空白流。']]
+      },
+      privacy: {
+        title: '隐私', question: '我的照片和位置去了哪里？',
+        boxes: [['核心定义', '用大图标和一句完整陈述说明“只在本机处理”。'], ['可验证', '列出会读取的数据，以及“不会申请网络权限”。']],
+        rows: [['位置', '只用于城市级回忆分组，不展示街道级坐标。'], ['删除', '删除由用户确认后交给 Android 系统回收站处理。']]
+      },
+      permission: {
+        title: '权限说明', question: '为什么现在需要访问相册？',
+        boxes: [['先解释', '先说明用途和边界，再出现系统权限请求。'], ['不施压', '“暂不授权”与主操作同屏可见，拒绝后仍可以重新进入。']],
+        rows: [['视觉', '纯黑底与一张图标，不使用插画或催促文案。'], ['结果', '允许后进入混合流并显示手势引导；拒绝后展示权限空态。']]
+      },
+      denied: {
+        title: '权限被拒绝', question: '没有权限时，下一步去哪里？',
+        boxes: [['单一去向', '说明原因，只提供一个明确的主操作“去系统设置”。'], ['保留退路', '“重新检查”留在次级操作，返回后不丢失设置状态。']],
+        rows: [['文案', '避免“授权失败”的责备语气，说明缺少权限即可。'], ['空态', '属于整屏边界状态，中心构图与大标题保持一致。']]
+      },
+      empty: {
+        title: '相册为空', question: '照片为零时，用户该做什么？',
+        boxes: [['真实零态', '显示“相册里还没有照片”，不伪造示例照片或进度。'], ['克制出口', '没有可浏览内容时只提供“重新检查”。']],
+        rows: [['后续', '新照片同步后自动进入候选；不要求用户重新授权。'], ['无障碍', '状态由语义标题与说明构成，不只依赖图标。']]
+      }
+    };
+
+    function currentNoteKey() {
+      if (state.screen === 'group') return 'group';
+      return screenNotes[state.screen] ? state.screen : 'home';
+    }
+
+    function renderScreenNote() {
+      const note = screenNotes[currentNoteKey()] || screenNotes.home;
+      $('#specContent').innerHTML = `<h2>${note.title}</h2><p class=\"spec-question\">${note.question}</p><div class=\"note-grid\">${note.boxes.map(([title, text]) => `<div class=\"note-box\"><strong>${title}</strong><p>${text}</p></div>`).join('')}</div><dl class=\"decision-list\">${note.rows.map(([term, text]) => `<div class=\"decision-row\"><dt>${term}</dt><dd>${text}</dd></div>`).join('')}</dl>`;
+    }
+
+    function renderTokens() {
+      $('#specContent').innerHTML = `<div class=\"token-section\"><h3>颜色</h3><div class=\"swatches\"><div class=\"swatch\"><i style=\"background:#000\"></i><b>浏览底色</b><span>#000000</span></div><div class=\"swatch\"><i style=\"background:#111\"></i><b>控件表面</b><span>#111111</span></div><div class=\"swatch\"><i style=\"background:#fff\"></i><b>主文字</b><span>#FFFFFF</span></div><div class=\"swatch\"><i style=\"background:#ff625b\"></i><b>删除信号</b><span>#FF625B</span></div></div><p class=\"spec-question\" style=\"margin:10px 0 0;font-size:12px;line-height:18px\">#B8B8BD 用于次级文字；#94949B 用于元信息；确认删除按钮为 #C93640。红色不用于普通导航或选中态。</p></div><div class=\"token-section\"><h3>字号与行高</h3><table class=\"token-table\"><tr><td>页面标题</td><td>28 / 34 · 680</td><td class=\"num\">02—05 字</td></tr><tr><td>图片时间</td><td>18 / 24 · 650</td><td class=\"num\">年月日</td></tr><tr><td>正文</td><td>16 / 24 · 400</td><td class=\"num\">14—22 字</td></tr><tr><td>控件</td><td>15 / 20 · 650</td><td class=\"num\">≥ 48 dp</td></tr><tr><td>元信息</td><td>12 / 17 · 400</td><td class=\"num\">≥ 4.5:1</td></tr></table><p class=\"spec-question\" style=\"margin:10px 0 0;font-size:12px;line-height:18px\">主要用一款中文无衬线字体（Noto Sans SC / 系统字体回退）；日期与计数使用等宽数字。</p></div><div class=\"token-section\"><h3>间距、形状与触达</h3><table class=\"token-table\"><tr><td>间距</td><td>4 / 8 / 12 / 16 / 20 / 24 / 32</td><td class=\"num\">dp</td></tr><tr><td>圆角</td><td>3 缩略图 · 8 卡片 · 999 胶囊</td><td class=\"num\">20 仅底部弹层</td></tr><tr><td>点击区域</td><td>任何控件不小于 48 × 48</td><td class=\"num\">dp</td></tr><tr><td>屏幕边距</td><td>左右一致，正文 20，列表卡 16</td><td class=\"num\">dp</td></tr></table></div><div class=\"token-section\"><h3>动效与触感</h3><table class=\"token-table\"><tr><td>按压反馈</td><td>90—120 ms，缩放至 0.94—0.97</td><td class=\"num\">轻触</td></tr><tr><td>滑动吸附</td><td>260 ms，cubic-bezier(.2,.72,.25,1)</td><td class=\"num\">无回弹</td></tr><tr><td>删除飞出</td><td>220 ms；先有轻触觉，再有视觉</td><td class=\"num\">系统可关</td></tr><tr><td>减少动态效果</td><td>取消旋转与位移，只保留 120 ms 淡入淡出</td><td class=\"num\">无障碍</td></tr></table></div><div class=\"token-section\"><h3>图标与语气</h3><p class=\"spec-question\" style=\"margin:0;font-size:13px;line-height:20px\">线性图标统一 1.7—1.9 px 描边，常规 20—24 px；不用彩色图标底。界面用语短、具体、可撤回，不写“AI 整理”“智能优化”之类无法验证的承诺。</p></div>`;
+    }
+
+    function renderGestures() {
+      $('#specContent').innerHTML = `<h2>手势与状态</h2><p class=\"spec-question\">浏览手势固定，缩放状态下暂停导航与删除手势。</p><div class=\"gesture-map\"><div class=\"gesture-card\"><strong>上 / 下滑</strong><span>切换下一张 / 上一张 · 0.15×屏高</span></div><div class=\"gesture-card\"><strong>左 / 右滑</strong><span>移入待删除 · 0.22×屏宽</span></div><div class=\"gesture-card\"><strong>双击</strong><span>1× ↔ 2×，围绕点按位置放大</span></div><div class=\"gesture-card\"><strong>长按</strong><span>460 ms 播放 LIVE，松手回到封面</span></div><div class=\"gesture-card\"><strong>缩放后拖拽</strong><span>单指平移，限制在照片边缘内</span></div><div class=\"gesture-card\"><strong>HDR</strong><span>正常浏览即按 HDR 渲染，无播放状态</span></div></div><ul class=\"state-list\"><li><b>边缘保护</b><span>从左右边缘约 24 dp 内开始的触摸不进入浏览手势，留给 Android 返回。</span></li><li><b>轴向锁定</b><span>手指移动超过 8 dp 才判定方向；长按计时会在移动后取消。</span></li><li><b>缩放模式</b><span>2× 时，拖拽只平移照片；再次双击回 1× 后才恢复切换与待删除。</span></li><li><b>动态照片</b><span>LIVE 隐藏无动作时给轻提示；HDR 只做高动态显示，不把静态照片伪装成视频。</span></li><li><b>撤销状态</b><span>最近一次标记保留 3 秒；新标记替换旧撤销。撤销后回到原照片，历史位置回滚。</span></li><li><b>无障碍</b><span>TalkBack 为“待删除”提供自定义操作；手势说明可在设置中重播。</span></li><li><b>边界空态</b><span>范围空、相册空、待删除空、组内看完各有不同出口，不共用“暂无数据”。</span></li></ul>`;
+    }
+
+    function renderSpec() {
+      if (state.specTab === 'tokens') renderTokens();
+      else if (state.specTab === 'gesture') renderGestures();
+      else renderScreenNote();
+      document.querySelectorAll('.spec-tab').forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.spec === state.specTab)));
+    }
+
+    const navScreens = [
+      ['home', '浏览'], ['guide', '首次引导'], ['groups', '回忆组'], ['pending', '待删除'],
+      ['summary', '总结'], ['settings', '设置'], ['permission', '权限'], ['empty', '空相册']
+    ];
+
+    function navActive(screen) {
+      if (['group', 'groups'].includes(state.screen)) return state.screen.startsWith('group') ? 'groups' : 'home';
+      if (['settings'].includes(state.screen)) return 'settings';
+      if (state.screen === 'group-size') return 'settings';
+      if (state.screen === 'summary') return 'summary';
+      if (['folders'].includes(state.screen)) return 'folders';
+      if (['info'].includes(state.screen)) return 'info';
+      if (['privacy'].includes(state.screen)) return 'privacy';
+      if (['guide'].includes(state.screen)) return 'guide';
+      if (['pending'].includes(state.screen)) return 'pending';
+      if (['permission', 'denied'].includes(state.screen)) return 'permission';
+      if (state.screen === 'empty') return 'empty';
+      return screen;
+    }
+
+    function renderNav() {
+      $('#screenNav').innerHTML = navScreens.map(([screen, label]) => `<button class=\"screen-tab\" data-screen=\"${screen}\" aria-selected=\"${navActive(state.screen) === screen}\">${label}</button>`).join('');
+    }
+
+    function fitDevice() {
+      const available = Math.max(290, stage.clientWidth - 24);
+      const scale = Math.min(1, available / 410);
+      device.style.transform = `scale(${scale})`;
+      $('#deviceWrap').style.height = `${860 * scale}px`;
+      $('#deviceWrap').style.width = `${410 * scale}px`;
+      device.style.left = '50%';
+      device.style.marginLeft = `${-205}px`;
+    }
+
+    function applyZoomTransform(animate = false) {
+      const card = $('#photoCard');
+      if (!card) return;
+      card.style.transformOrigin = '50% 50%';
+      card.style.transition = animate && !state.reducedMotion ? 'transform 220ms cubic-bezier(.2,.72,.25,1)' : 'none';
+      card.style.transform = `translate3d(${state.panX}px, ${state.panY}px, 0) scale(${state.zoom})`;
+    }
+
+    function stopPlayback() {
+      state.playing = false;
+      $('#photoCard')?.classList.remove('playing');
+    }
+
+    function clearViewerTransform() {
+      if (state.drag?.holdTimer) clearTimeout(state.drag.holdTimer);
+      if (state.tapTimer) clearTimeout(state.tapTimer);
+      stopPlayback();
+      state.zoom = 1;
+      state.panX = 0;
+      state.panY = 0;
+      state.lastTap = null;
+      state.tapTimer = null;
+      state.pinch = null;
+      state.activePointers.clear();
+      state.chromeVisible = true;
+      state.photoInfoId = null;
+      const card = $('#photoCard');
+      if (card) {
+        card.style.transition = '';
+        card.style.transform = '';
+        card.style.transformOrigin = '';
+      }
+    }
+
+    function toggleZoom(clientX, clientY) {
+      if (!['home', 'group'].includes(state.screen) || state.animating) return;
+      if (state.zoom > 1) {
+        state.zoom = 1;
+        state.panX = 0;
+        state.panY = 0;
+        applyZoomTransform(true);
+        return;
+      }
+      const rect = phone.getBoundingClientRect();
+      const cssX = (clientX - rect.left) * (phone.clientWidth / rect.width);
+      const cssY = (clientY - rect.top) * (phone.clientHeight / rect.height);
+      state.zoom = 2;
+      state.panX = (cssX - phone.clientWidth / 2) * (1 - state.zoom);
+      state.panY = (cssY - phone.clientHeight / 2) * (1 - state.zoom);
+      state.panX = Math.max(-phone.clientWidth / 2, Math.min(phone.clientWidth / 2, state.panX));
+      state.panY = Math.max(-phone.clientHeight / 2, Math.min(phone.clientHeight / 2, state.panY));
+      applyZoomTransform(true);
+      setChrome(false);
+      setGestureIntent('none', '');
+    }
+
+    function startPlayback(photo) {
+      if (!photo) return;
+      if (!photo.live || state.zoom > 1) return;
+      state.playing = true;
+      $('#photoCard')?.classList.add('playing');
+      setGestureIntent('none', '');
+    }
+
+    function setChrome(visible) {
+      state.chromeVisible = visible;
+      const viewer = $('#phone .viewer');
+      if (viewer) viewer.classList.toggle('chrome-hidden', !visible);
+    }
+
+    function render() {
+      phone.innerHTML = phoneMarkup();
+      state.enterClass = '';
+      if (state.toast && !['home', 'group', 'guide'].includes(state.screen)) phone.insertAdjacentHTML('beforeend', toastMarkup());
+      if (state.zoom > 1 && ['home', 'group', 'guide'].includes(state.screen)) applyZoomTransform(false);
+      if (state.playing) $('#photoCard')?.classList.add('playing');
+      if (state.photoInfoId) {
+        const photo = photoById(state.photoInfoId);
+        if (photo) phone.insertAdjacentHTML('beforeend', photoInfoOverlayMarkup(photo));
+      }
+      renderNav();
+      renderSpec();
+      fitDevice();
+    }
+
+    function clearUndo() {
+      clearTimeout(state.undoTimeout);
+      state.undoTimeout = null;
+      state.undo = null;
+    }
+
+    function clearToast(token) {
+      if (!state.toast) return;
+      if (token != null && state.toast.serial !== token) return;
+      clearTimeout(state.toastTimer);
+      state.toastTimer = null;
+      state.toast = null;
+      if (state.animating) return;
+      render();
+    }
+
+    function showToast(message, options = {}) {
+      const token = ++state.toastSerial;
+      clearTimeout(state.toastTimer);
+      state.toast = {
+        serial: token,
+        message,
+        count: options.count,
+        action: options.action || null,
+        actionLabel: options.actionLabel || null,
+        duration: options.duration || 1600
+      };
+      state.toastTimer = setTimeout(() => clearToast(token), state.toast.duration);
+    }
+
+    function currentViewerPhoto() {
+      const pool = viewerPool();
+      ensureCurrent(pool);
+      return pool.find((photo) => photo.id === state.currentId) || null;
+    }
+
+    function finishMark(id, direction = 'left') {
+      const groupMode = state.screen === 'group';
+      const poolBefore = viewerPool();
+      const beforeIndex = Math.max(0, poolBefore.findIndex((photo) => photo.id === id));
+      const historyBefore = state.history.slice();
+      state.pending.add(id);
+      if (!groupMode) state.viewed.add(id);
+      state.history.push(id);
+      const poolAfter = viewerPool();
+      state.undo = { id, historyBefore };
+      state.animating = false;
+      clearTimeout(state.undoTimeout);
+      state.undoTimeout = setTimeout(() => {
+        state.undo = null;
+        state.undoTimeout = null;
+      }, 3000);
+      showToast('已移到待删除', { count: state.pending.size, action: 'undo', actionLabel: '撤销', duration: 3000 });
+      if (!groupMode && (!poolAfter.length || beforeIndex >= poolAfter.length)) {
+        state.currentId = id;
+        prepareNextGroup();
+        state.summary = {
+          total: state.currentGroupIds.length,
+          viewed: state.viewed.size,
+          pending: state.currentGroupIds.filter((photoId) => state.pending.has(photoId)).length
+        };
+        const firstNext = state.nextGroup?.ids?.[0] ? photoById(state.nextGroup.ids[0]) : null;
+        if (firstNext) { const preload = new Image(); preload.src = firstNext.file; }
+        state.screen = 'summary';
+        render();
+        return;
+      }
+      const next = groupMode
+        ? poolAfter[beforeIndex % Math.max(1, poolAfter.length)] || poolAfter[0] || null
+        : poolAfter[beforeIndex] || poolAfter[0] || null;
+      state.currentId = next ? next.id : null;
+      state.enterClass = next ? 'enter-next' : '';
+      if (!groupMode && next) state.viewed.add(next.id);
+      render();
+    }
+
+    function markPending(id, direction = 'left') {
+      if (!id || state.animating || state.pending.has(id)) return;
+      clearViewerTransform();
+      clearUndo();
+      state.animating = true;
+      const card = $('#photoCard');
+      if (state.reducedMotion) {
+        finishMark(id, direction);
+        return;
+      }
+      card?.classList.add(direction === 'right' ? 'fly-right' : 'fly-left');
+      setTimeout(() => finishMark(id, direction), 220);
+    }
+
+    function undoLast() {
+      if (!state.undo) return;
+      const { id, historyBefore } = state.undo;
+      const fromSummary = state.screen === 'summary';
+      clearUndo();
+      state.pending.delete(id);
+      state.history = historyBefore;
+      state.currentId = id;
+      clearViewerTransform();
+      if (fromSummary) { state.screen = 'home'; state.summary = null; }
+      state.enterClass = 'restore-in';
+      clearTimeout(state.toastTimer);
+      state.toast = null;
+      render();
+    }
+
+    function nextPhoto(direction) {
+      const pool = viewerPool();
+      if (!pool.length || state.animating) return;
+      clearViewerTransform();
+      ensureCurrent(pool);
+      const index = pool.findIndex((photo) => photo.id === state.currentId);
+      if (state.screen === 'group') {
+        if (direction > 0) {
+          if (state.currentId) state.history.push(state.currentId);
+          state.currentId = pool[(index + 1) % pool.length].id;
+          state.enterClass = wrapsClass('enter-next');
+        } else {
+          let previous = null;
+          while (state.history.length) {
+            const candidate = state.history.pop();
+            if (pool.some((photo) => photo.id === candidate)) { previous = candidate; break; }
+          }
+          if (previous) { state.currentId = previous; state.enterClass = 'enter-prev'; }
+        }
+        render();
+        return;
+      }
+      if (direction > 0) {
+        const current = pool[index];
+        if (current) state.viewed.add(current.id);
+        if (index >= pool.length - 1) { showSummary(); return; }
+        if (state.currentId) state.history.push(state.currentId);
+        state.currentId = pool[index + 1].id;
+        state.viewed.add(state.currentId);
+        state.enterClass = wrapsClass('enter-next');
+      } else {
+        let previous = null;
+        while (state.history.length) {
+          const candidate = state.history.pop();
+          if (pool.some((photo) => photo.id === candidate)) { previous = candidate; break; }
+        }
+        if (previous) {
+          state.currentId = previous;
+          state.viewed.add(previous);
+          state.enterClass = 'enter-prev';
+        }
+      }
+      render();
+    }
+
+    function wrapsClass(name) { return state.reducedMotion ? '' : name; }
+
+
+    function beginGuide(pinned, returnScreen = 'home') {
+      clearTimeout(state.guideTimer);
+      clearViewerTransform();
+      state.guidePinned = pinned;
+      state.guideReturn = returnScreen;
+      state.screen = 'guide';
+      render();
+      if (!pinned) {
+        state.guideTimer = setTimeout(() => {
+          if (state.screen === 'guide' && !state.guidePinned) {
+            state.screen = 'home';
+            render();
+          }
+        }, 3000);
+      }
+    }
+
+    function dismissGuide() {
+      clearTimeout(state.guideTimer);
+      const target = state.guidePinned ? state.guideReturn : 'home';
+      state.guidePinned = false;
+      state.screen = target;
+      render();
+    }
+
+    function setScreen(screen) {
+      clearTimeout(state.guideTimer);
+      clearViewerTransform();
+      state.guidePinned = false;
+      state.confirmOpen = false;
+      state.systemOpen = false;
+      state.pendingView = null;
+      if (screen === 'summary') {
+        if (!state.currentGroupIds.length) rebuildRandomGroups();
+        state.viewed = new Set(state.currentGroupIds);
+        state.currentId = state.currentGroupIds.at(-1) || null;
+        prepareNextGroup();
+        state.summary = {
+          total: state.currentGroupIds.length,
+          viewed: state.viewed.size,
+          pending: state.currentGroupIds.filter((id) => state.pending.has(id)).length
+        };
+        state.screen = 'summary';
+        render();
+        return;
+      }
+      if (screen === 'home') {
+        if (!state.currentGroupIds.length) rebuildRandomGroups();
+        ensureCurrent(viewerPool());
+      }
+      if (screen === 'pending') state.pendingBack = 'home';
+      if (screen === 'settings') state.settingsBack = 'groups';
+      state.screen = screen;
+      render();
+    }
+
+    function openGroup(index) {
+      const group = getGroups()[Number(index)];
+      if (!group) return;
+      clearViewerTransform();
+      state.group = { title: group.title, photoIds: group.photos.map((photo) => photo.id) };
+      state.currentId = group.photos[0].id;
+      state.history = [];
+      state.screen = 'group';
+      state.enterClass = '';
+      render();
+    }
+
+    function toggleFolder(folderId) {
+      const scrollTop = $('.page-scroll', phone)?.scrollTop || 0;
+      if (state.selectedFolders.has(folderId)) state.selectedFolders.delete(folderId);
+      else state.selectedFolders.add(folderId);
+      rebuildRandomGroups();
+      render();
+      const nextScroll = $('.page-scroll', phone);
+      if (nextScroll) nextScroll.scrollTop = scrollTop;
+    }
+
+    function systemConfirm() {
+      const ids = [...state.pending];
+      ids.forEach((id) => state.removed.add(id));
+      state.pending.clear();
+      state.systemOpen = false;
+      state.confirmOpen = false;
+      state.pendingView = null;
+      clearUndo();
+      showToast(`已移到系统最近删除`, { count: ids.length, duration: 2200 });
+      render();
+    }
+
+    function setGestureIntent(kind, text, progress = 1) {
+      const el = $('#gestureIntent');
+      if (!el) return;
+      el.classList.toggle('show', Boolean(text));
+      el.classList.toggle('danger', kind === 'delete');
+      if (!text) return;
+      const name = kind === 'up' ? 'arrowUp' : kind === 'down' ? 'arrowDown' : kind === 'left' ? 'arrowLeft' : kind === 'right' ? 'arrowRight' : kind === 'info' ? 'info' : 'trash';
+      el.innerHTML = `${icon(name)}<span>${text}</span>`;
+      el.style.opacity = String(Math.max(.55, Math.min(1, progress)));
+    }
+
+    function resetCard() {
+      const card = $('#photoCard');
+      if (card) {
+        card.style.transform = '';
+        card.style.opacity = '';
+      }
+      setGestureIntent('none', '');
+    }
+
+    function onPointerDown(event) {
+      if (!['home', 'group'].includes(state.screen) || state.animating) return;
+      const rect = phone.getBoundingClientRect();
+      const localX = event.clientX - rect.left;
+      const scale = rect.width / 394;
+      if (localX < 24 * scale || localX > rect.width - 24 * scale) return;
+      const drag = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startTime: performance.now(),
+        axis: null,
+        mode: state.zoom > 1 ? 'pan' : 'view',
+        moved: false,
+        held: false,
+        dx: 0,
+        dy: 0,
+        width: rect.width,
+        height: rect.height
+      };
+      if (drag.mode === 'pan') {
+        drag.startPanX = state.panX;
+        drag.startPanY = state.panY;
+      } else {
+        const photo = currentViewerPhoto();
+        drag.holdTimer = setTimeout(() => {
+          if (state.drag !== drag || drag.axis || drag.moved || state.zoom > 1) return;
+          drag.held = true;
+          startPlayback(photo);
+        }, 460);
+      }
+      state.drag = drag;
+      try { phone.setPointerCapture?.(event.pointerId); } catch {}
+    }
+
+    function onPointerMove(event) {
+      const drag = state.drag;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      drag.dx = event.clientX - drag.startX;
+      drag.dy = event.clientY - drag.startY;
+      const distance = Math.hypot(drag.dx, drag.dy);
+      if (drag.holdTimer && distance > 8) {
+        clearTimeout(drag.holdTimer);
+        drag.holdTimer = null;
+      }
+      if (state.zoom > 1 && drag.mode === 'pan') {
+        if (distance > 3) drag.moved = true;
+        if (!drag.moved) return;
+        const factorX = phone.clientWidth / drag.width;
+        const factorY = phone.clientHeight / drag.height;
+        const maxX = phone.clientWidth * (state.zoom - 1) / 2;
+        const maxY = phone.clientHeight * (state.zoom - 1) / 2;
+        state.panX = Math.max(-maxX, Math.min(maxX, drag.startPanX + drag.dx * factorX));
+        state.panY = Math.max(-maxY, Math.min(maxY, drag.startPanY + drag.dy * factorY));
+        applyZoomTransform(false);
+        return;
+      }
+      if (!drag.axis && distance > 8) drag.axis = Math.abs(drag.dx) > Math.abs(drag.dy) ? 'x' : 'y';
+      if (!drag.axis) return;
+      const card = $('#photoCard');
+      if (drag.axis === 'x') {
+        const progress = Math.abs(drag.dx) / (drag.width * .22);
+        card.style.transform = `translate3d(${drag.dx}px,0,0) rotate(${drag.dx / drag.width * 2.2}deg)`;
+        const enough = progress >= 1;
+        setGestureIntent('delete', enough ? '松手，移到待删除' : '继续滑动，标记待删除', progress);
+      } else {
+        const progress = Math.abs(drag.dy) / (drag.height * .15);
+        const direction = drag.dy < 0 ? 'up' : 'down';
+        card.style.transform = `translate3d(0,${drag.dy * .82}px,0)`;
+        card.style.opacity = String(Math.max(.48, 1 - Math.abs(drag.dy) / drag.height * 1.1));
+        const enough = progress >= 1;
+        setGestureIntent(direction, enough ? (direction === 'up' ? '松手，看下一张' : '松手，回到上一张') : (direction === 'up' ? '继续上滑' : '继续下滑'), progress);
+      }
+    }
+
+    function handleTap(clientX, clientY) {
+      const now = performance.now();
+      const last = state.lastTap;
+      const isDoubleTap = last && now - last.time <= 300 && Math.hypot(clientX - last.x, clientY - last.y) <= 28;
+      if (isDoubleTap) {
+        if (state.tapTimer) clearTimeout(state.tapTimer);
+        state.tapTimer = null;
+        state.lastTap = null;
+        toggleZoom(clientX, clientY);
+      } else {
+        state.lastTap = { x: clientX, y: clientY, time: now };
+        if (state.tapTimer) clearTimeout(state.tapTimer);
+        state.tapTimer = setTimeout(() => {
+          if (state.lastTap?.time === now) {
+            state.lastTap = null;
+            state.tapTimer = null;
+            setChrome(!state.chromeVisible);
+          }
+        }, 300);
+      }
+    }
+
+    function beginPinch() {
+      const points = [...state.activePointers.values()].slice(-2);
+      if (points.length < 2) return;
+      if (state.drag?.holdTimer) clearTimeout(state.drag.holdTimer);
+      if (state.tapTimer) clearTimeout(state.tapTimer);
+      state.tapTimer = null;
+      state.drag = null;
+      state.lastTap = null;
+      stopPlayback();
+      setGestureIntent('none', '');
+      const rect = phone.getBoundingClientRect();
+      const factorX = phone.clientWidth / rect.width;
+      const factorY = phone.clientHeight / rect.height;
+      const midX = (points[0].x + points[1].x) / 2;
+      const midY = (points[0].y + points[1].y) / 2;
+      state.pinch = {
+        startDistance: Math.max(1, Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y)),
+        startZoom: state.zoom,
+        startPanX: state.panX,
+        startPanY: state.panY,
+        startMidX: (midX - rect.left) * factorX,
+        startMidY: (midY - rect.top) * factorY
+      };
+      setChrome(false);
+      for (const pointerId of state.activePointers.keys()) {
+        try { phone.setPointerCapture?.(pointerId); } catch {}
+      }
+    }
+
+    function updatePinch() {
+      const pinch = state.pinch;
+      const points = [...state.activePointers.values()].slice(-2);
+      if (!pinch || points.length < 2) return;
+      const rect = phone.getBoundingClientRect();
+      const factorX = phone.clientWidth / rect.width;
+      const factorY = phone.clientHeight / rect.height;
+      const midX = ((points[0].x + points[1].x) / 2 - rect.left) * factorX;
+      const midY = ((points[0].y + points[1].y) / 2 - rect.top) * factorY;
+      const distance = Math.max(1, Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y));
+      const zoom = Math.max(1, Math.min(4, pinch.startZoom * distance / pinch.startDistance));
+      const width = phone.clientWidth;
+      const height = phone.clientHeight;
+      const originX = (pinch.startMidX - width / 2 - pinch.startPanX) / pinch.startZoom;
+      const originY = (pinch.startMidY - height / 2 - pinch.startPanY) / pinch.startZoom;
+      const panX = midX - width / 2 - zoom * originX;
+      const panY = midY - height / 2 - zoom * originY;
+      const maxX = width * (zoom - 1) / 2;
+      const maxY = height * (zoom - 1) / 2;
+      state.zoom = zoom;
+      state.panX = Math.max(-maxX, Math.min(maxX, panX));
+      state.panY = Math.max(-maxY, Math.min(maxY, panY));
+      applyZoomTransform(false);
+    }
+
+    function endPinch() {
+      if (!state.pinch) return;
+      state.pinch = null;
+      if (state.zoom <= 1.02) {
+        state.zoom = 1;
+        state.panX = 0;
+        state.panY = 0;
+        applyZoomTransform(true);
+        setChrome(true);
+      }
+    }
+
+    function onPointerUp(event) {
+      const drag = state.drag;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      if (drag.holdTimer) clearTimeout(drag.holdTimer);
+      state.drag = null;
+      if (event.type === 'pointercancel') {
+        stopPlayback();
+        setGestureIntent('none', '');
+        resetCard();
+        return;
+      }
+      if (drag.held) {
+        stopPlayback();
+        return;
+      }
+      if (state.zoom > 1 && drag.mode === 'pan') {
+        if (!drag.moved) handleTap(event.clientX, event.clientY);
+        return;
+      }
+      if (!drag.axis && Math.hypot(drag.dx, drag.dy) < 8) {
+        handleTap(event.clientX, event.clientY);
+        return;
+      }
+      const elapsed = Math.max(1, performance.now() - drag.startTime);
+      const vx = Math.abs(drag.dx) / elapsed;
+      const vy = Math.abs(drag.dy) / elapsed;
+      const photo = currentViewerPhoto();
+      if (!photo) { resetCard(); return; }
+      if (drag.axis === 'x' && (Math.abs(drag.dx) > drag.width * .22 || vx > .55)) {
+        const direction = drag.dx < 0 ? 'left' : 'right';
+        resetCard();
+        markPending(photo.id, direction);
+      } else if (drag.axis === 'y' && (Math.abs(drag.dy) > drag.height * .15 || vy > .55)) {
+        nextPhoto(drag.dy < 0 ? 1 : -1);
+      } else {
+        resetCard();
+      }
+    }
+
+    phone.addEventListener('pointerdown', (event) => {
+      if (!event.target.closest('#photoViewport')) return;
+      state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (state.activePointers.size === 1) onPointerDown(event);
+      else if (state.activePointers.size === 2) beginPinch();
+    });
+    phone.addEventListener('pointermove', (event) => {
+      if (!state.activePointers.has(event.pointerId)) return;
+      state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (state.pinch && state.activePointers.size >= 2) updatePinch();
+      else onPointerMove(event);
+    });
+    const finishPointer = (event) => {
+      if (!state.activePointers.has(event.pointerId)) return;
+      state.activePointers.delete(event.pointerId);
+      if (state.pinch) {
+        endPinch();
+        return;
+      }
+      onPointerUp(event);
+    };
+    phone.addEventListener('pointerup', finishPointer);
+    phone.addEventListener('pointercancel', finishPointer);
+
+    phone.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-action]');
+      if (!button) return;
+      const action = button.dataset.action;
+      if (action === 'next-group') startNextGroup();
+      else if (action === 'open-group-size') { state.screen = 'group-size'; render(); }
+      else if (action === 'group-size-back') { state.screen = 'settings'; render(); }
+      else if (action === 'set-group-size') { state.groupSizeSetting = Number(button.dataset.size); prepareNextGroup(); render(); }
+      else if (action === 'mark-delete') markPending(state.currentId, 'left');
+      else if (action === 'undo') undoLast();
+      else if (action === 'open-groups') { clearViewerTransform(); state.screen = 'groups'; render(); }
+      else if (action === 'mode-home') { const fromGroup = state.screen === 'group'; clearViewerTransform(); if (fromGroup) state.history = []; ensureCurrent(viewerPool()); state.screen = 'home'; render(); }
+      else if (action === 'open-pending') { clearViewerTransform(); state.pendingBack = state.screen === 'group' ? 'group' : 'home'; state.pendingView = null; state.screen = 'pending'; render(); }
+      else if (action === 'pending-back') { state.screen = state.pendingBack === 'group' && state.group ? 'group' : 'home'; render(); }
+      else if (action === 'view-pending') { state.pendingView = button.dataset.id; render(); }
+      else if (action === 'pending-view-back') { state.pendingView = null; render(); }
+      else if (action === 'restore-photo') { const id = button.dataset.id; clearUndo(); state.pending.delete(id); state.pendingView = null; render(); }
+      else if (action === 'open-confirm') { state.confirmOpen = true; render(); }
+      else if (action === 'close-confirm') { state.confirmOpen = false; render(); }
+      else if (action === 'system-preview') { state.confirmOpen = false; state.systemOpen = true; render(); }
+      else if (action === 'close-system') { state.systemOpen = false; render(); }
+      else if (action === 'system-confirm') systemConfirm();
+      else if (action === 'continue-browse') { state.screen = 'home'; ensureCurrent(viewerPool()); render(); }
+      else if (action === 'continue-folders' || action === 'open-folders') { state.screen = 'folders'; render(); }
+      else if (action === 'open-settings') { state.settingsBack = state.screen === 'groups' ? 'groups' : 'home'; state.screen = 'settings'; render(); }
+      else if (action === 'settings-back') { state.screen = state.settingsBack || 'home'; render(); }
+      else if (action === 'folders-back' || action === 'privacy-back') { state.screen = 'settings'; render(); }
+      else if (action === 'open-photo-info') { state.photoInfoId = button.dataset.id || state.currentId; render(); }
+      else if (action === 'close-photo-info') { state.photoInfoId = null; render(); }
+      else if (action === 'open-with-gallery') { state.photoInfoId = null; showToast('正在打开相册', { duration: 1200 }); render(); }
+      else if (action === 'open-privacy') { state.screen = 'privacy'; render(); }
+      else if (action === 'replay-guide') beginGuide(true, 'settings');
+      else if (action === 'toggle-folder') toggleFolder(button.dataset.folder);
+      else if (action === 'select-all-folders') { folders.forEach((folder) => state.selectedFolders.add(folder.id)); rebuildRandomGroups(); render(); }
+      else if (action === 'open-group') openGroup(button.dataset.group);
+      else if (action === 'back-groups') { clearViewerTransform(); state.screen = 'groups'; render(); }
+      else if (action === 'allow-permission') beginGuide(false, 'home');
+      else if (action === 'deny-permission') { state.screen = 'denied'; render(); }
+      else if (action === 'recheck-denied') beginGuide(false, 'home');
+      else if (action === 'recheck-empty') render();
+      else if (action === 'dismiss-guide') dismissGuide();
+    });
+
+    $('#screenNav').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-screen]');
+      if (button) setScreen(button.dataset.screen);
+    });
+
+    document.querySelectorAll('.spec-tab').forEach((tab) => {
+      tab.addEventListener('click', () => { state.specTab = tab.dataset.spec; renderSpec(); });
+    });
+
+    window.addEventListener('keydown', (event) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const tag = document.activeElement?.tagName;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
+      if (event.key === 'Escape') {
+        if (state.photoInfoId) { state.photoInfoId = null; render(); }
+        else if (state.systemOpen) { state.systemOpen = false; render(); }
+        else if (state.confirmOpen) { state.confirmOpen = false; render(); }
+        else if (state.pendingView) { state.pendingView = null; render(); }
+        else if (state.screen === 'guide') dismissGuide();
+        return;
+      }
+      if (!['home', 'group'].includes(state.screen)) return;
+      if (event.key === 'ArrowUp') { event.preventDefault(); nextPhoto(1); }
+      if (event.key === 'ArrowDown') { event.preventDefault(); nextPhoto(-1); }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); markPending(state.currentId, 'left'); }
+      if (event.key === 'ArrowRight') { event.preventDefault(); markPending(state.currentId, 'right'); }
+      if (event.key.toLowerCase() === 'z') { event.preventDefault(); undoLast(); }
+    });
+
+    window.addEventListener('resize', fitDevice);
+
+    rebuildRandomGroups();
+    state.enterClass = 'enter-next';
+    render();
+  </script>
+</body>
+</html>
