@@ -14,7 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,6 +77,7 @@ import com.randomphoto.app.data.PhotoImageSupport
 import com.randomphoto.app.data.addressLabel
 import com.randomphoto.app.data.effectiveTimeMs
 import com.randomphoto.app.domain.TimeRules
+import com.randomphoto.app.domain.awaitUsableDown
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -346,8 +346,9 @@ private fun ViewerContent(
                 }
                 .pointerInput(photo.id) {
                     awaitEachGesture {
-                        if (ui.isFlying) return@awaitEachGesture
-                        val first = awaitFirstDown(requireUnconsumed = false)
+                        // 必须先挂起等待按下事件，不能在手势块开头同步早退：
+                        // awaitEachGesture 在块返回后若当前事件已全部抬起会立即再次进入，导致主线程空转 ANR。
+                        val first = awaitUsableDown(ui.isFlying) ?: return@awaitEachGesture
                         val width = size.width.toFloat()
                         val height = size.height.toFloat()
                         if (width <= 0f || height <= 0f) return@awaitEachGesture
@@ -461,18 +462,21 @@ private fun ViewerContent(
                                             ui.isFlying = true
                                             ui.intent = null
                                             scope.launch {
-                                                val targetX = dir * width * 1.15f
-                                                val targetRot = dir * 12f
-                                                animate(0f, 1f, animationSpec = tween(220, easing = CubicBezierEasing(0.22f, 0.56f, 0.35f, 1f))) { t, _ ->
-                                                    ui.dragOffset = Offset(startOffset.x + (targetX - startOffset.x) * t, 0f)
-                                                    ui.rotation = startRot + (targetRot - startRot) * t
+                                                try {
+                                                    val targetX = dir * width * 1.15f
+                                                    val targetRot = dir * 12f
+                                                    animate(0f, 1f, animationSpec = tween(220, easing = CubicBezierEasing(0.22f, 0.56f, 0.35f, 1f))) { t, _ ->
+                                                        ui.dragOffset = Offset(startOffset.x + (targetX - startOffset.x) * t, 0f)
+                                                        ui.rotation = startRot + (targetRot - startRot) * t
+                                                    }
+                                                    onMarkPending(photo.id)
+                                                } finally {
+                                                    // ViewModel 未接受或动画被取消时恢复交互，避免画面停在飞出位置锁死
+                                                    ui.isFlying = false
+                                                    ui.dragOffset = Offset.Zero
+                                                    ui.rotation = 0f
+                                                    ui.intent = null
                                                 }
-                                                onMarkPending(photo.id)
-                                                // ViewModel 未接受时恢复交互，避免画面停在飞出位置锁死
-                                                ui.isFlying = false
-                                                ui.dragOffset = Offset.Zero
-                                                ui.rotation = 0f
-                                                ui.intent = null
                                             }
                                         } else if (finalAxis == 2 && (abs(delta.y) > height * 0.15f || vy > 0.55f)) {
                                             ui.intent = null

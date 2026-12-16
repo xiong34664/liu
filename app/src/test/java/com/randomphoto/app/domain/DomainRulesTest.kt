@@ -229,6 +229,14 @@ class PhotoFormatTest {
     }
 }
 
+class GestureDownActionTest {
+    @Test
+    fun flyingOnlyDrainsAndNeverHandlesNewGesture() {
+        assertEquals(GestureDownAction.DRAIN, gestureDownAction(isFlying = true))
+        assertEquals(GestureDownAction.HANDLE, gestureDownAction(isFlying = false))
+    }
+}
+
 class StreamQueueTest {
     @Test
     fun markPendingRemovesFromQueueAndAdvanceSkipsPending() {

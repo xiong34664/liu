@@ -1,4 +1,5 @@
 package com.randomphoto.app.ui
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.DocumentsContract
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -226,26 +228,51 @@ fun ToastBar(toast: ToastState, onAction: () -> Unit, modifier: Modifier = Modif
         }
     }
 }
-fun openWithGallery(context: Context, photo: PhotoEntity): Boolean = try {
-    context.startActivity(
-        Intent(Intent.ACTION_VIEW)
+private val galleryPackages = listOf(
+    "com.miui.gallery", "com.google.android.apps.photos", "com.android.gallery3d",
+    "com.sec.android.gallery3d", "com.samsung.android.gallery3d", "com.coloros.gallery3d",
+    "com.oplus.gallery", "com.vivo.gallery", "com.iqoo.gallery", "com.huawei.photos",
+    "com.hihonor.photos", "com.oneplus.gallery", "com.motorola.gallery",
+)
+private val fileManagerPackages = listOf(
+    "com.google.android.documentsui", "com.android.documentsui", "com.android.fileexplorer",
+    "com.miui.fileexplorer", "com.sec.android.app.myfiles",
+)
+/** 在系统应用中选择明确的处理组件，绕过包含第三方 App 的「打开方式」选择框。 */
+private fun resolveSystemComponent(
+    context: Context,
+    intent: Intent,
+    preferredPackages: List<String>,
+): ComponentName? {
+    val matches = context.packageManager.queryIntentActivities(intent, 0)
+    for (pkg in preferredPackages) {
+        val match = matches.firstOrNull { it.activityInfo.packageName == pkg } ?: continue
+        return ComponentName(match.activityInfo.packageName, match.activityInfo.name)
+    }
+    return null
+}
+fun openWithGallery(context: Context, photo: PhotoEntity): Boolean {
+    return try {
+        val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(photo.contentUri, photo.mime ?: "image/*")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    )
-    true
-} catch (_: Exception) {
-    false
+        val component = resolveSystemComponent(context, intent, galleryPackages) ?: return false
+        context.startActivity(Intent(intent).setComponent(component))
+        true
+    } catch (_: Exception) {
+        false
+    }
 }
 fun openWithFolder(context: Context, photo: PhotoEntity): Boolean {
     val rel = photo.relativePath.trim().trim('/').trimEnd('/')
     if (rel.isEmpty()) return false
     return try {
         val uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        )
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val component = resolveSystemComponent(context, intent, fileManagerPackages) ?: return false
+        context.startActivity(Intent(intent).setComponent(component))
         true
     } catch (_: Exception) {
         false
@@ -305,8 +332,8 @@ fun PhotoInfoSheet(
                 Spacer(Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .semantics { contentDescription = fullPath }
-                        .clickable { showPathChooser = true },
+                        .semantics(mergeDescendants = true) { contentDescription = fullPath }
+                        .clickable(role = Role.Button, onClickLabel = "打开文件位置") { showPathChooser = true },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
