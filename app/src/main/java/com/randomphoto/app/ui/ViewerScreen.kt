@@ -1,93 +1,38 @@
 package com.randomphoto.app.ui
-
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerId
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.*
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import com.randomphoto.app.R
-import com.randomphoto.app.data.PhotoEntity
-import com.randomphoto.app.data.PhotoHdrDecoder
-import com.randomphoto.app.data.PhotoImageSupport
-import com.randomphoto.app.data.addressLabel
-import com.randomphoto.app.data.effectiveTimeMs
-import com.randomphoto.app.domain.TimeRules
-import com.randomphoto.app.domain.awaitUsableDown
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
+import com.randomphoto.app.data.*
+import com.randomphoto.app.domain.*
+import kotlinx.coroutines.*
+import kotlin.math.*
 
 private data class GestureIntent(@DrawableRes val iconRes: Int, val danger: Boolean, val progress: Float)
 private data class TapRecord(val position: Offset, val timeMs: Long)
@@ -181,6 +126,16 @@ fun ViewerScreen(
     val toast by vm.toast.collectAsState()
     val indexing by vm.indexing.collectAsState()
     val activeGroup by vm.activeGroup.collectAsState()
+    val summary by vm.summary.collectAsState()
+    var wasSummary by remember { mutableStateOf(false) }
+    LaunchedEffect(summary != null) {
+        if (summary != null) wasSummary = true
+        else if (wasSummary) {
+            withFrameNanos { }
+            Log.i("FlowPerf", "first_frame_next_group")
+            wasSummary = false
+        }
+    }
 
     LaunchedEffect(current?.id, upcoming, screenWidthPx, screenHeightPx) {
         val shown = current ?: return@LaunchedEffect
@@ -200,6 +155,12 @@ fun ViewerScreen(
     Box(modifier = Modifier.fillMaxSize().background(AppColors.Background)) {
         when {
             !streamReady -> Unit
+            summary != null -> SummaryScreen(
+                summary = summary!!,
+                toast = toast,
+                onNextGroup = { vm.nextGroupFromSummary() },
+                onUndo = { vm.undoLastMark() },
+            )
             current != null -> ViewerContent(
                 photo = current!!,
                 pendingCount = pendingCount,
@@ -208,7 +169,6 @@ fun ViewerScreen(
                 onExpandPermission = onExpandPermission,
                 onOpenGroups = onOpenGroups,
                 onOpenPending = onOpenPending,
-                onShuffle = { vm.shuffle() },
                 onNext = { vm.goNext() },
                 onPrev = { vm.goPrev() },
                 onMarkPending = { id -> vm.markPending(id) },
@@ -236,7 +196,8 @@ fun ViewerScreen(
                 MutedTextButton("调整浏览范围", onClick = onOpenFolders)
             }
         }
-        if (showGuide && !inGroup) GuideOverlay(pinned = false, onDismiss = onGuideDismissed)
+        if (current == null && summary == null && toast != null) ToastBar(toast!!, { vm.undoLastMark() }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 22.dp))
+        if (showGuide && !inGroup && summary == null) GuideOverlay(pinned = false, onDismiss = onGuideDismissed)
     }
 }
 
@@ -249,7 +210,6 @@ private fun ViewerContent(
     onExpandPermission: () -> Unit,
     onOpenGroups: () -> Unit,
     onOpenPending: () -> Unit,
-    onShuffle: () -> Unit,
     onNext: () -> Unit,
     onPrev: () -> Unit,
     onMarkPending: (Long) -> Unit,
@@ -625,7 +585,9 @@ private fun ViewerContent(
                         }
                     }
                 } else {
-                    RoundIconButton(R.drawable.ic_shuffle, "换一批", onShuffle, size = 48.dp, iconSize = 20.dp)
+                    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        Text("流", style = TextStyle(fontSize = 22.sp, lineHeight = 24.sp, fontWeight = FontWeight(700), color = Color.White))
+                    }
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         ModeSwitch(groupsReady = groupsReady, onGroups = onOpenGroups)
                     }
@@ -729,7 +691,7 @@ private fun ModeSwitch(groupsReady: Boolean, onGroups: () -> Unit) {
             modifier = Modifier.height(40.dp).widthIn(min = 68.dp).clip(CircleShape).background(Color.White).clickable { },
             contentAlignment = Alignment.Center,
         ) {
-            Text("混合", style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(600), color = Color(0xFF090909)))
+            Text("随机组", style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(600), color = Color(0xFF090909)))
         }
         Box(
             modifier = Modifier.height(40.dp).widthIn(min = 68.dp).clip(CircleShape).clickable(enabled = groupsReady, onClick = onGroups),
@@ -763,5 +725,29 @@ private fun QueuePill(count: Int, onClick: () -> Unit) {
                 style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight(700), color = Color(0xFF170302), fontFeatureSettings = "tnum"),
             )
         }
+    }
+}
+
+@Composable
+private fun SummaryScreen(summary: GroupSummary, toast: ToastState?, onNextGroup: () -> Unit, onUndo: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize().background(AppColors.Background)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Spacer(Modifier.weight(0.30f))
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
+                SummaryStat("${summary.total}", "本组", Modifier.weight(1f))
+                SummaryStat("${summary.viewed}", "已看", Modifier.weight(1f))
+                SummaryStat("${summary.pending}", "待删除", Modifier.weight(1f))
+            }
+            Spacer(Modifier.weight(0.70f))
+        }
+        if (toast != null) ToastBar(toast, onUndo, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))
+        PrimaryButton("下一组", onClick = onNextGroup, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 0.dp).padding(bottom = 24.dp))
+    }
+}
+@Composable private fun SummaryStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = TextStyle(fontSize = 38.sp, lineHeight = 44.sp, fontWeight = FontWeight(600), color = Color.White, fontFeatureSettings = "tnum"))
+        Spacer(Modifier.height(5.dp))
+        Text(label, style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Color(0xFF94949B)))
     }
 }

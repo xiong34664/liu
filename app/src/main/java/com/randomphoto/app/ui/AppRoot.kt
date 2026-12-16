@@ -1,7 +1,6 @@
 package com.randomphoto.app.ui
 import android.Manifest
-import android.content.Context
-import android.content.Intent
+import android.content.*
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -11,22 +10,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+
 private enum class AccessLevel { NONE, PARTIAL, FULL }
-private enum class Screen { HOME, GROUPS, GROUP_VIEWER, PENDING, SETTINGS, FOLDERS, PRIVACY, ABOUT, GUIDE }
+private enum class Screen { HOME, GROUPS, GROUP_VIEWER, PENDING, SETTINGS, GROUP_SIZE, FOLDERS, PRIVACY, ABOUT, GUIDE }
 @Composable
 fun AppRoot(vm: AppViewModel) {
     val context = LocalContext.current
@@ -105,11 +98,13 @@ fun AppRoot(vm: AppViewModel) {
                 Screen.SETTINGS -> SettingsScreen(
                     vm = vm,
                     onBack = { pop() },
+                    onOpenGroupSize = { push(Screen.GROUP_SIZE) },
                     onOpenFolders = { push(Screen.FOLDERS) },
                     onOpenGuide = { push(Screen.GUIDE) },
                     onOpenPrivacy = { push(Screen.PRIVACY) },
                     onOpenAbout = { push(Screen.ABOUT) },
                 )
+                Screen.GROUP_SIZE -> GroupSizeScreen(vm = vm, onBack = { pop() })
                 Screen.FOLDERS -> FoldersScreen(vm = vm, onBack = { pop() })
                 Screen.PRIVACY -> PrivacyScreen(onBack = { pop() })
                 Screen.ABOUT -> AboutScreen(onBack = { pop() })

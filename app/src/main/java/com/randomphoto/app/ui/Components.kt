@@ -1,44 +1,17 @@
 package com.randomphoto.app.ui
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
+import android.content.*
 import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -46,25 +19,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import com.randomphoto.app.R
-import com.randomphoto.app.data.PhotoEntity
-import com.randomphoto.app.data.addressLabel
-import com.randomphoto.app.data.contentUri
-import com.randomphoto.app.data.effectiveTimeMs
-import com.randomphoto.app.data.fullPath
-import com.randomphoto.app.domain.PhotoFormat
-import com.randomphoto.app.domain.TimeRules
+import com.randomphoto.app.data.*
+import com.randomphoto.app.domain.*
 import kotlinx.coroutines.delay
+
 @Composable
 fun RoundIconButton(
     @DrawableRes iconRes: Int,
@@ -285,8 +250,7 @@ fun PhotoInfoSheet(
     onMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    var showPathChooser by remember(photo.id) { mutableStateOf(false) }
-    BackHandler { if (showPathChooser) showPathChooser = false else onDismiss() }
+    BackHandler(onBack = onDismiss)
     val timeText = TimeRules.formatDateTime(photo.effectiveTimeMs).ifEmpty { "未记录" }
     val address = photo.addressLabel ?: "未记录"
     val fileInfo = PhotoFormat.formatFileInfo(
@@ -330,67 +294,23 @@ fun PhotoInfoSheet(
                     style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight(500), color = AppColors.TextMeta),
                 )
                 Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .semantics(mergeDescendants = true) { contentDescription = fullPath }
-                        .clickable(role = Role.Button, onClickLabel = "打开文件位置") { showPathChooser = true },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        fullPath,
-                        style = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, color = AppColors.TextPrimary),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Icon(
-                        painterResource(R.drawable.ic_chevron),
-                        null,
-                        Modifier.size(20.dp),
-                        tint = AppColors.TextSecondary,
-                    )
-                }
-            }
-        }
-        if (showPathChooser) {
-            val choiceScrim = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier.fillMaxSize().background(Color(0x8F000000))
-                    .clickable(interactionSource = choiceScrim, indication = null) { showPathChooser = false },
-            )
-            Column(
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(start = 14.dp, end = 14.dp, bottom = 18.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(AppColors.SurfaceSheet)
-                    .navigationBarsPadding()
-                    .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 10.dp),
-            ) {
                 Text(
-                    "打开文件位置",
-                    style = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight(650), color = Color.White),
-                    modifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 10.dp),
+                    fullPath,
+                    style = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, color = AppColors.TextPrimary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = fullPath },
                 )
-                PathChoiceRow(R.drawable.ic_image, "相册") {
-                    showPathChooser = false
-                    val ok = openWithGallery(context, photo)
-                    onDismiss()
-                    if (!ok) onMessage("无法打开照片")
-                }
-                HorizontalDivider(color = Color(0xFF343438), thickness = 1.dp)
-                PathChoiceRow(R.drawable.ic_folder, "文件夹") {
-                    showPathChooser = false
-                    val ok = openWithFolder(context, photo)
-                    onDismiss()
-                    if (!ok) onMessage("无法打开文件夹")
-                }
-                Box(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable { showPathChooser = false },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("取消", style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = AppColors.TextSecondary))
+                Spacer(Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PathActionButton(R.drawable.ic_image, "相册", Modifier.weight(1f)) {
+                        val ok = openWithGallery(context, photo)
+                        if (ok) onDismiss() else onMessage("无法打开照片")
+                    }
+                    PathActionButton(R.drawable.ic_folder, "文件夹", Modifier.weight(1f)) {
+                        val ok = openWithFolder(context, photo)
+                        if (ok) onDismiss() else onMessage("无法打开文件夹")
+                    }
                 }
             }
         }
@@ -409,17 +329,15 @@ private fun InfoDetailRow(label: String, value: String) {
     }
 }
 @Composable
-private fun PathChoiceRow(@DrawableRes iconRes: Int, label: String, onClick: () -> Unit) {
+private fun PathActionButton(@DrawableRes iconRes: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick).padding(horizontal = 10.dp),
+        modifier = modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFF242426)).clickable(role = Role.Button, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(iconRes), null, Modifier.size(21.dp), tint = Color.White)
-        Spacer(Modifier.width(13.dp))
-        Text(
-            label,
-            style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight(550), color = Color.White),
-        )
+        Icon(painterResource(iconRes), null, Modifier.size(19.dp), tint = Color.White)
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(600), color = Color.White))
     }
 }

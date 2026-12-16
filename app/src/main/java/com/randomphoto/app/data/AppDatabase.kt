@@ -3,19 +3,13 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
-import androidx.room.ColumnInfo
-import androidx.room.Dao
-import androidx.room.Database
-import androidx.room.Entity
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.PrimaryKey
-import androidx.room.Query
-import androidx.room.Room
-import androidx.room.RoomDatabase
+import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.randomphoto.app.domain.PhotoFormat
 import com.randomphoto.app.domain.TimeRules
 import kotlinx.coroutines.flow.Flow
+
 @Entity(tableName = "photo")
 data class PhotoEntity(
     @PrimaryKey val id: Long,
@@ -49,8 +43,8 @@ val PhotoEntity.addressLabel: String?
     get() = PhotoFormat.addressLabel(city, lat, lng)
 val PhotoEntity.fullPath: String
     get() = PhotoFormat.fullPath(relativePath, displayName)
-@Entity(tableName = "recent_seen")
-data class RecentSeenEntity(@PrimaryKey val photoId: Long, val seq: Long)
+@Entity(tableName = "deck")
+data class DeckEntity(@PrimaryKey val pos: Int, val photoId: Long)
 @Entity(tableName = "pending_delete")
 data class PendingDeleteEntity(@PrimaryKey val photoId: Long, val markedAt: Long)
 data class PhotoSyncKey(
@@ -78,8 +72,6 @@ interface PhotoDao {
     suspend fun upsertAll(photos: List<PhotoEntity>)
     @Query("DELETE FROM photo WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
-    @Query("DELETE FROM recent_seen WHERE photoId IN (:ids)")
-    suspend fun deleteRecentSeen(ids: List<Long>)
     @Query("DELETE FROM pending_delete WHERE photoId IN (:ids)")
     suspend fun deletePending(ids: List<Long>)
     @Query("SELECT COUNT(*) FROM photo")
@@ -90,27 +82,17 @@ interface PhotoDao {
     fun observeCountInScope(allScope: Int, buckets: List<String>): Flow<Int>
     @Query("SELECT COUNT(*) FROM photo WHERE (:allScope = 1 OR bucketId IN (:buckets))")
     suspend fun countInScope(allScope: Int, buckets: List<String>): Int
-    @Query("SELECT COUNT(*) FROM photo WHERE (:allScope = 1 OR bucketId IN (:buckets)) AND id NOT IN (SELECT photoId FROM pending_delete)")
-    suspend fun countAvailableInScope(allScope: Int, buckets: List<String>): Int
-    @Query(
-        "SELECT * FROM photo WHERE (:allScope = 1 OR bucketId IN (:buckets)) " +
-            "AND id NOT IN (SELECT photoId FROM pending_delete) " +
-            "AND id NOT IN (SELECT photoId FROM recent_seen) ORDER BY RANDOM() LIMIT :limit"
-    )
-    suspend fun randomCandidates(allScope: Int, buckets: List<String>, limit: Int): List<PhotoEntity>
-    @Query("DELETE FROM recent_seen WHERE photoId IN (SELECT id FROM photo WHERE (:allScope = 1 OR bucketId IN (:buckets)))")
-    suspend fun clearRecentSeenInScope(allScope: Int, buckets: List<String>)
+    @Query("SELECT id FROM photo WHERE (:allScope = 1 OR bucketId IN (:buckets))")
+    suspend fun scopeIds(allScope: Int, buckets: List<String>): List<Long>
 }
 @Dao
-interface RecentSeenDao {
-    @Query("SELECT * FROM recent_seen")
-    suspend fun getAll(): List<RecentSeenEntity>
-    @Query("INSERT OR REPLACE INTO recent_seen(photoId, seq) SELECT :photoId, COALESCE(MAX(seq), 0) + 1 FROM recent_seen")
-    suspend fun insertNext(photoId: Long)
-    @Query("DELETE FROM recent_seen WHERE photoId NOT IN (SELECT photoId FROM recent_seen ORDER BY seq DESC LIMIT :capacity)")
-    suspend fun trimTo(capacity: Int)
-    @Query("DELETE FROM recent_seen WHERE photoId IN (:ids)")
-    suspend fun deleteByIds(ids: List<Long>)
+interface DeckDao {
+    @Query("DELETE FROM deck")
+    suspend fun clear()
+    @Insert
+    suspend fun insertAll(items: List<DeckEntity>)
+    @Query("SELECT photoId FROM deck ORDER BY pos")
+    suspend fun getAllIds(): List<Long>
 }
 @Dao
 interface PendingDeleteDao {
@@ -129,18 +111,24 @@ interface PendingDeleteDao {
     @Query("SELECT photo.* FROM photo INNER JOIN pending_delete ON photo.id = pending_delete.photoId ORDER BY pending_delete.markedAt DESC")
     fun observePendingPhotos(): Flow<List<PhotoEntity>>
 }
-@Database(entities = [PhotoEntity::class, RecentSeenEntity::class, PendingDeleteEntity::class], version = 1, exportSchema = false)
+@Database(entities = [PhotoEntity::class, PendingDeleteEntity::class, DeckEntity::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun photoDao(): PhotoDao
-    abstract fun recentSeenDao(): RecentSeenDao
     abstract fun pendingDeleteDao(): PendingDeleteDao
+    abstract fun deckDao(): DeckDao
     companion object {
         @Volatile
         private var instance: AppDatabase? = null
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `deck` (`pos` INTEGER NOT NULL, `photoId` INTEGER NOT NULL, PRIMARY KEY(`pos`))")
+                db.execSQL("DROP TABLE IF EXISTS `recent_seen`")
+            }
+        }
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "random_photo.db")
-                    .build().also { instance = it }
+                    .addMigrations(MIGRATION_1_2).build().also { instance = it }
             }
     }
 }

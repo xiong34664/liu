@@ -3,6 +3,7 @@ package com.randomphoto.app.domain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -46,38 +47,6 @@ class TimeRulesTest {
         assertEquals("2024年1月3日 14:13", TimeRules.formatDateTime(parsed!!))
         assertNull(PhotoFormat.parseExifDateTime("not a date"))
         assertNull(PhotoFormat.parseExifDateTime(null))
-    }
-}
-
-class RecentSeenRulesTest {
-    @Test
-    fun capacityIsMinOf300And80Percent() {
-        assertEquals(0, RecentSeenRules.capacity(0))
-        assertEquals(0, RecentSeenRules.capacity(1))
-        assertEquals(8, RecentSeenRules.capacity(10))
-        assertEquals(80, RecentSeenRules.capacity(100))
-        assertEquals(299, RecentSeenRules.capacity(374))
-        assertEquals(300, RecentSeenRules.capacity(375))
-        assertEquals(300, RecentSeenRules.capacity(10_000))
-    }
-
-    @Test
-    fun trimDropsOldestBySeq() {
-        val entries = listOf(
-            SeenEntry(10, 4),
-            SeenEntry(11, 1),
-            SeenEntry(12, 3),
-            SeenEntry(13, 2),
-        )
-        assertEquals(setOf(11L, 13L), RecentSeenRules.idsToTrim(entries, 2).toSet())
-        assertEquals(emptyList<Long>(), RecentSeenRules.idsToTrim(entries, 4))
-        assertEquals(setOf(10L, 11L, 12L, 13L), RecentSeenRules.idsToTrim(entries, 0).toSet())
-    }
-
-    @Test
-    fun nextSeqIsMonotonic() {
-        assertEquals(1L, RecentSeenRules.nextSeq(emptyList()))
-        assertEquals(8L, RecentSeenRules.nextSeq(listOf(3L, 7L, 1L)))
     }
 }
 
@@ -237,20 +206,276 @@ class GestureDownActionTest {
     }
 }
 
-class StreamQueueTest {
+class DeckRulesTest {
+    private fun pool(n: Int) = (1L..n.toLong()).toList()
+
     @Test
-    fun markPendingRemovesFromQueueAndAdvanceSkipsPending() {
-        val queue = StreamQueue<Long> { it }
-        queue.reset(listOf(1L, 2L, 3L, 4L), pendingIds = setOf(2L))
-        assertEquals(listOf(1L, 3L, 4L), queue.upcoming(3))
-        assertEquals(1L, queue.next())
-        assertEquals(3L, queue.next())
-        queue.markPending(4L)
-        assertEquals(emptyList<Long>(), queue.upcoming())
-        assertNull(queue.next())
-        queue.restorePending(4L)
-        queue.reset(listOf(1L, 4L, 5L), pendingIds = setOf(4L))
-        assertEquals(5L, queue.next(excludeId = 1L))
-        assertNull(queue.next())
+    fun shuffleIsUniformPermutationAndSeedRepeatable() {
+        val ids = pool(50)
+        val a = DeckRules.shuffle(ids, null, kotlin.random.Random(42))
+        val b = DeckRules.shuffle(ids, null, kotlin.random.Random(42))
+        assertEquals(a, b)
+        assertEquals(ids.toSet(), a.toSet())
+        assertEquals(ids.size, a.size)
+        assertEquals(ids.toSet(), a.toSet())
+        assertTrue(a != ids)
+    }
+
+    @Test
+    fun oneRoundCoversCandidatePoolExactlyOnceAcrossGroups() {
+        val deck = DeckRules.shuffle(pool(25), null, kotlin.random.Random(7))
+        val first = DeckSessionRules.firstGroup(deck, 10)
+        assertEquals(10, first.size)
+        val second = DeckSessionRules.target(deck, first.startPos, first.size, 10)
+        assertEquals(10, second.size)
+        val third = DeckSessionRules.target(deck, second.startPos, second.size, 10)
+        assertEquals(5, third.size)
+        val all = first.ids + second.ids + third.ids
+        assertEquals(deck, all)
+        assertEquals(pool(25).toSet(), all.toSet())
+        assertEquals(all.size, all.toSet().size)
+        val afterThird = DeckSessionRules.target(deck, third.startPos, third.size, 10)
+        assertTrue(afterThird.needsNewRound)
+    }
+
+    @Test
+    fun remainingLessThanNAndZeroUseActualGroupOrEmpty() {
+        val seven = DeckRules.shuffle(pool(7), null, kotlin.random.Random(1))
+        val group = DeckSessionRules.firstGroup(seven, 10)
+        assertEquals(7, group.size)
+        assertEquals(seven, group.ids)
+        val empty = DeckSessionRules.firstGroup(emptyList(), 10)
+        assertEquals(0, empty.size)
+        assertEquals(emptyList<Long>(), empty.ids)
+        val remaining = DeckSessionRules.target(seven, 0, 4, 10)
+        assertEquals(3, remaining.size)
+        val none = DeckSessionRules.target(seven, 4, 3, 10)
+        assertTrue(none.needsNewRound)
+    }
+
+    @Test
+    fun groupSizeChangeTakesEffectForNextGroupOnly() {
+        val deck = pool(50)
+        val current = DeckSessionRules.target(deck, 0, 10, 30)
+        assertTrue(!current.needsNewRound)
+        assertEquals(10, current.startPos)
+        assertEquals(30, current.size)
+        assertEquals(deck.subList(10, 40), current.ids)
+        val beyondRemaining = DeckSessionRules.target(deck, 30, 10, 30)
+        assertEquals(10, beyondRemaining.size)
+    }
+
+    @Test
+    fun newRoundBoundaryNeverRepeatsLastViewedPhoto() {
+        val scope = pool(20)
+        repeat(30) { seed ->
+            val rng = kotlin.random.Random(seed)
+            val deck = DeckRules.newRound(scope, emptySet(), boundary = 11L, random = rng)
+            assertEquals(scope.toSet(), deck.toSet())
+            assertTrue(deck.first() != 11L)
+        }
+        assertEquals(listOf(5L), DeckRules.shuffle(listOf(5L), boundary = 5L, random = kotlin.random.Random(0)))
+        val single = DeckRules.ensureBoundary(listOf(9L, 1L, 2L), 9L, kotlin.random.Random(3))
+        assertTrue(single.first() != 9L)
+        assertEquals(setOf(9L, 1L, 2L), single.toSet())
+    }
+
+    @Test
+    fun pendingPhotoNeverEntersLaterGroupsOrRounds() {
+        val scope = pool(12)
+        val pending = mutableSetOf(5L)
+        val deck = DeckRules.newRound(scope, pending, null, kotlin.random.Random(2))
+        assertTrue(5L !in deck)
+        val groups = (0 until deck.size step 4).map { DeckRules.slice(deck, it, 4) }
+        assertEquals(deck, groups.flatten())
+        assertTrue(groups.flatten().none { it == 5L })
+        pending.add(9L)
+        val nextRound = DeckRules.newRound(scope, pending, deck.last(), kotlin.random.Random(5))
+        assertTrue(5L !in nextRound && 9L !in nextRound)
+        assertTrue(nextRound.first() != deck.last())
+    }
+
+    @Test
+    fun summaryStatsNxyAndUndo() {
+        val groupIds = listOf(10L, 11L, 12L, 13L, 14L)
+        val pending = mutableSetOf(11L)
+        val summary = DeckSessionRules.summary(groupIds, 5, setOf(0, 1, 2), pending)
+        assertEquals(5, summary.total)
+        assertEquals(3, summary.viewed)
+        assertEquals(1, summary.pending)
+        pending.remove(11L)
+        val afterUndo = DeckSessionRules.summary(groupIds, 5, setOf(0, 1, 2), pending)
+        assertEquals(3, afterUndo.viewed)
+        assertEquals(0, afterUndo.pending)
+        val lastViewed = DeckSessionRules.summary(groupIds, 5, setOf(0, 1, 2, 3, 4), setOf(14L))
+        assertEquals(5, lastViewed.total)
+        assertEquals(5, lastViewed.viewed)
+        assertEquals(1, lastViewed.pending)
+    }
+
+    @Test
+    fun lastPhotoMarkThenUndoReturnsToLastIndexAndKeepsViewed() {
+        val groupIds = listOf(1L, 2L, 3L)
+        val viewed = linkedSetOf(0, 1, 2)
+        val pending = mutableSetOf(3L)
+        val markedSummary = DeckSessionRules.summary(groupIds, 3, viewed, pending)
+        assertEquals(3, markedSummary.viewed)
+        assertEquals(1, markedSummary.pending)
+        pending.remove(3L)
+        val currentIndex = groupIds.lastIndex
+        assertEquals(2, currentIndex)
+        assertEquals(3L, groupIds[currentIndex])
+        val again = DeckSessionRules.summary(groupIds, 3, viewed, pending)
+        assertEquals(3, again.viewed)
+        assertEquals(0, again.pending)
+    }
+
+    @Test
+    fun summaryExitRestoresNextGroupFirstPhotoWithinDeck() {
+        val deck = deckOf(25)
+        val target = DeckSessionRules.target(deck, 0, 10, 10)
+        assertTrue(!target.needsNewRound)
+        val targetSession = SessionStateForTest(target.startPos, target.size, 0)
+        assertTrue(DeckSessionRules.canResume(true, false, targetSession.start, targetSession.size, deck.size))
+        val restoredIds = DeckRules.slice(deck, targetSession.start, targetSession.size)
+        assertEquals(deck.subList(10, 20), restoredIds)
+        val idx = DeckSessionRules.resumeIndex(restoredIds, 0) { true }
+        assertEquals(0, idx)
+        assertEquals(deck[10], restoredIds[idx])
+    }
+
+    @Test
+    fun summaryExitLastGroupTriggersNewRoundFirstPhoto() {
+        val deck = deckOf(20)
+        val target = DeckSessionRules.target(deck, 10, 10, 10)
+        assertTrue(target.needsNewRound)
+        val lastViewed = deck.last()
+        val nextDeck = DeckRules.newRound(deck, emptySet(), lastViewed, kotlin.random.Random(9))
+        assertTrue(nextDeck.first() != lastViewed)
+        val group = DeckSessionRules.firstGroup(nextDeck, 10)
+        assertEquals(nextDeck.subList(0, 10), group.ids)
+        assertTrue(DeckSessionRules.canResume(false, true, 0, 0, deck.size).not())
+    }
+
+    @Test
+    fun killedMidGroupRestoresSameGroupAndPosition() {
+        val deck = deckOf(30)
+        val savedStart = 10
+        val savedSize = 10
+        val savedIndex = 4
+        val savedViewed = setOf(2, 3, 4)
+        assertTrue(DeckSessionRules.canResume(true, false, savedStart, savedSize, deck.size))
+        val ids = DeckRules.slice(deck, savedStart, savedSize)
+        val index = DeckSessionRules.resumeIndex(ids, savedIndex) { true }
+        assertEquals(savedIndex, index)
+        assertEquals(deck[savedStart + savedIndex], ids[index])
+        assertEquals(setOf(2, 3, 4), savedViewed)
+        assertTrue(DeckSessionRules.canResume(true, false, 25, 10, deck.size).not())
+    }
+
+    @Test
+    fun groupOrderStableAndSkippingDeletedOrPending() {
+        val ids = listOf(10L, 11L, 12L, 13L, 14L)
+        val usable = { id: Long -> id != 12L && id != 13L }
+        var index = DeckSessionRules.resumeIndex(ids, 0, usable)
+        assertEquals(0, index)
+        val next = DeckSessionRules.nextUsableIndex(ids, index, usable)
+        assertEquals(1, next)
+        val afterSkip = DeckSessionRules.nextUsableIndex(ids, next, usable)
+        assertEquals(4, afterSkip)
+        assertEquals(14L, ids[afterSkip])
+        assertEquals(-1, DeckSessionRules.nextUsableIndex(ids, afterSkip, usable))
+        val prev = DeckSessionRules.prevUsableIndex(ids, next, usable)
+        assertEquals(0, prev)
+        assertEquals(10L, ids[prev])
+        assertEquals(11L, ids[next])
+    }
+
+    @Test
+    fun scopeChangeRebuildsNewRoundFromNewScopeGroupOne() {
+        val oldDeck = DeckRules.newRound(pool(10), emptySet(), null, kotlin.random.Random(1))
+        val newScope = (100L..106L).toList()
+        val pending = setOf(103L)
+        val newDeck = DeckRules.newRound(newScope, pending, oldDeck.last(), kotlin.random.Random(2))
+        assertTrue(newDeck.none { it <= 10L })
+        assertTrue(103L !in newDeck)
+        val group = DeckSessionRules.firstGroup(newDeck, 10)
+        assertEquals(0, group.startPos)
+        assertEquals(newDeck.size, group.size)
+        assertEquals(newDeck, group.ids)
+        assertTrue(newDeck.first() != oldDeck.last())
+    }
+
+
+    @Test
+    fun markPendingAdvancesAndUndoReturnsOriginalCard() {
+        val ids = listOf(10L, 11L, 12L)
+        val pending = mutableSetOf<Long>()
+        val viewed = linkedSetOf(0)
+        val usable = { id: Long -> id !in pending }
+        pending.add(10L)
+        val nextIndex = DeckSessionRules.nextUsableIndex(ids, 0, usable)
+        assertEquals(1, nextIndex)
+        assertEquals(11L, ids[nextIndex])
+        viewed.add(nextIndex)
+        pending.remove(10L)
+        val undoIndex = 0
+        assertEquals(10L, ids[undoIndex])
+        assertEquals(setOf(0, 1), viewed)
+        assertEquals(2, viewed.size)
+    }
+
+    @Test
+    fun newPhotosJoinNextRoundWithoutChangingCurrentRound() {
+        val initial = pool(6)
+        val deck = DeckRules.newRound(initial, emptySet(), null, kotlin.random.Random(3))
+        assertTrue(deck.none { it == 7L || it == 8L })
+        val next = DeckRules.newRound(pool(8), emptySet(), deck.last(), kotlin.random.Random(4))
+        assertEquals((1L..8L).toSet(), next.toSet())
+        assertTrue(7L in next && 8L in next)
+        assertTrue(next.first() != deck.last())
+    }
+
+    private fun deckOf(n: Int) = pool(n)
+    private data class SessionStateForTest(val start: Int, val size: Int, val index: Int)
+}
+
+class MemoryGroupSequenceTest {
+    @Test
+    fun fixedOrderMovesIndexOnlyAndWrapsWithoutSummary() {
+        val seq = MemoryGroupSequence(listOf(7L, 5L, 3L))
+        val usable = { _: Long -> true }
+        assertEquals(7L, seq.reset(usable))
+        assertEquals(7L, seq.current())
+        assertEquals(5L, seq.next(usable))
+        assertEquals(3L, seq.next(usable))
+        assertEquals(3L, seq.current())
+        assertEquals(5L, seq.prev(usable))
+        assertEquals(7L, seq.prev(usable))
+        assertEquals(5L, seq.next(usable))
+        assertEquals(3L, seq.next(usable))
+        assertEquals(7L, seq.next(usable))
+        assertEquals(1, seq.cycles)
+        assertEquals(1, seq.viewedCount(usable))
+        assertEquals(5L, seq.next(usable))
+        assertEquals(3L, seq.next(usable))
+        assertEquals(7L, seq.next(usable))
+        assertEquals(2, seq.cycles)
+    }
+
+    @Test
+    fun pendingSkippedAndRestoreReturnsOriginalPosition() {
+        val seq = MemoryGroupSequence(listOf(7L, 5L, 3L))
+        val pending = mutableSetOf<Long>()
+        val usable = { id: Long -> id !in pending }
+        assertEquals(7L, seq.reset(usable))
+        pending.add(5L)
+        assertEquals(3L, seq.next(usable))
+        assertEquals(7L, seq.prev(usable))
+        assertNull(seq.restore(5L, usable))
+        pending.remove(5L)
+        assertEquals(5L, seq.restore(5L, usable))
+        assertEquals(5L, seq.current())
+        assertEquals(7L, seq.prev(usable))
     }
 }

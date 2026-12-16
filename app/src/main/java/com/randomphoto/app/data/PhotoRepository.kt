@@ -6,21 +6,18 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
+import androidx.room.withTransaction
 import com.randomphoto.app.domain.PhotoFormat
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.withContext
 import java.util.Locale
+
 class PhotoRepository(context: Context) {
     private val appContext = context.applicationContext
     private val resolver: ContentResolver = appContext.contentResolver
     private val db = AppDatabase.get(appContext)
     private val photoDao = db.photoDao()
-    private val recentSeenDao = db.recentSeenDao()
+    private val deckDao = db.deckDao()
     private val pendingDao = db.pendingDeleteDao()
     val photos: Flow<List<PhotoEntity>> = photoDao.observeAll()
     val pendingPhotos: Flow<List<PhotoEntity>> = pendingDao.observePendingPhotos()
@@ -38,7 +35,7 @@ class PhotoRepository(context: Context) {
     suspend fun idsMissingGps(): List<Long> = photoDao.idsMissingGps()
     /**
      * 第一段：MediaStore 分页元数据快扫，过滤 IS_PENDING=0、IS_TRASHED=0；
-     * 清理系统中已不存在的照片记录（含待删除区与最近已看）。返回需要 EXIF 索引的 id。
+     * 清理系统中已不存在的照片记录（含待删除区）。返回需要 EXIF 索引的 id。
      */
     suspend fun syncMetadata(): List<Long>? = withContext(Dispatchers.IO) {
         try {
@@ -66,7 +63,6 @@ class PhotoRepository(context: Context) {
             }
             existing.keys.filter { it !in seenIds }.chunked(500).forEach { chunk ->
                 photoDao.deleteByIds(chunk)
-                photoDao.deleteRecentSeen(chunk)
                 photoDao.deletePending(chunk)
             }
             needsExif
@@ -231,25 +227,17 @@ class PhotoRepository(context: Context) {
         }
         return if (read <= 0) null else String(buffer, 0, read, Charsets.ISO_8859_1)
     }
-    // ---- 随机流队列 ----
+    // ---- 随机牌堆 ----
     private fun bucketsForQuery(buckets: List<String>): List<String> = buckets.ifEmpty { listOf("__none__") }
     suspend fun countInScope(allScope: Boolean, buckets: List<String>): Int =
         photoDao.countInScope(if (allScope) 1 else 0, bucketsForQuery(buckets))
-    suspend fun countAvailableInScope(allScope: Boolean, buckets: List<String>): Int =
-        photoDao.countAvailableInScope(if (allScope) 1 else 0, bucketsForQuery(buckets))
-    suspend fun randomCandidates(allScope: Boolean, buckets: List<String>, limit: Int): List<PhotoEntity> =
-        photoDao.randomCandidates(if (allScope) 1 else 0, bucketsForQuery(buckets), limit)
-    suspend fun clearRecentSeenInScope(allScope: Boolean, buckets: List<String>) =
-        photoDao.clearRecentSeenInScope(if (allScope) 1 else 0, bucketsForQuery(buckets))
-    suspend fun markSeen(photoId: Long, capacity: Int) {
-        if (capacity <= 0) return
-        recentSeenDao.insertNext(photoId)
-        recentSeenDao.trimTo(capacity)
+    suspend fun scopeIds(allScope: Boolean, buckets: List<String>): List<Long> =
+        photoDao.scopeIds(if (allScope) 1 else 0, bucketsForQuery(buckets))
+    suspend fun replaceDeck(ids: List<Long>) = db.withTransaction {
+        deckDao.clear()
+        if (ids.isNotEmpty()) deckDao.insertAll(ids.mapIndexed { i, id -> DeckEntity(i, id) })
     }
-    suspend fun recentSeenIds(): Set<Long> = recentSeenDao.getAll().map { it.photoId }.toSet()
-    suspend fun clearRecentSeenForIds(ids: List<Long>) {
-        ids.chunked(500).forEach { recentSeenDao.deleteByIds(it) }
-    }
+    suspend fun loadDeckIds(): List<Long> = deckDao.getAllIds()
     // ---- 待删除区 ----
     suspend fun addPending(photoId: Long) {
         pendingDao.insert(PendingDeleteEntity(photoId, System.currentTimeMillis()))
@@ -262,7 +250,6 @@ class PhotoRepository(context: Context) {
     suspend fun deleteTrashedRecords(ids: List<Long>) {
         ids.chunked(500).forEach { chunk ->
             photoDao.deleteByIds(chunk)
-            recentSeenDao.deleteByIds(chunk)
             pendingDao.deleteByIds(chunk)
         }
     }
