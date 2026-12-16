@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.*
 import kotlin.random.Random
 import kotlin.math.roundToInt
 data class ToastState(val message: String, val actionLabel: String? = null, val serial: Long = 0L)
+enum class PhotoNav { NONE, NEXT, PREV, GROUP, RESTORE }
 private data class UndoState(val photoId: Long, val index: Int)
 data class GroupsUiState(val indexing: Boolean = true, val groups: List<GroupUiItem> = emptyList())
 data class GroupUiItem(val title: String, val photoIds: List<Long>, val cover: PhotoEntity?)
@@ -52,7 +53,16 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
     private val _currentId = MutableStateFlow<Long?>(null)
     private val _currentPhoto = MutableStateFlow<PhotoEntity?>(null)
     val currentPhoto: StateFlow<PhotoEntity?> = _currentPhoto.asStateFlow()
-    private fun setCurrent(photo: PhotoEntity?) { _currentId.value = photo?.id; _currentPhoto.value = photo }
+    private val _nav = MutableStateFlow(PhotoNav.NONE)
+    val nav: StateFlow<PhotoNav> = _nav.asStateFlow()
+    private val _bounds = MutableStateFlow(true to true)
+    val navBounds: StateFlow<Pair<Boolean, Boolean>> = _bounds.asStateFlow()
+    private fun setCurrent(photo: PhotoEntity?, nav: PhotoNav = PhotoNav.NONE) {
+        _currentId.value = photo?.id; _nav.value = nav
+        _bounds.value = if (photo == null) false to false else activeGroupInfo?.let { g -> g.ids.any(::usableMemory).let { it to it } }
+            ?: ((DeckSessionRules.prevUsableIndex(groupIds, currentIndex, ::usableRandom) >= 0) to (DeckSessionRules.nextUsableIndex(groupIds, currentIndex, ::usableRandom) >= 0))
+        _currentPhoto.value = photo
+    }
     private val _streamReady = MutableStateFlow(false)
     val streamReady: StateFlow<Boolean> = _streamReady.asStateFlow()
     private val _upcoming = MutableStateFlow<List<PhotoEntity>>(emptyList())
@@ -183,7 +193,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
     private fun usableRandom(id: Long): Boolean = groupPhotoById.containsKey(id) && id !in pendingIds
     /** 按已锁定的 deck 切片进入一组；外部删除/待删照片跳过；返回是否找到可展示照片。 */
     private suspend fun showGroupLocked( startPos: Int, size: Int, savedIndex: Int = 0, savedViewed: Set<Int> = emptySet(),
-        preloadedIds: List<Long>? = null, preloadedPhotos: List<PhotoEntity?>? = null, ): Boolean {
+        preloadedIds: List<Long>? = null, preloadedPhotos: List<PhotoEntity?>? = null, nav: PhotoNav = PhotoNav.NONE, ): Boolean {
         val setting = _settings.value.groupSize
         var pos = startPos; var sz = size; var idx = savedIndex; var viewed = savedViewed; var ids = preloadedIds; var photos = preloadedPhotos
         while (true) {
@@ -196,7 +206,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
                 groupStartPos = pos; groupSizeLocked = slice.size; groupIds = slice; currentIndex = first
                 viewedPositions.clear(); viewedPositions.addAll(DeckSessionRules.viewedAfterResume(viewed, slice, first))
                 inSummary = false; _summary.value = null
-                val photo = map.getValue(slice[first]); lastViewedPhotoId = photo.id; setCurrent(photo); return true
+                val photo = map.getValue(slice[first]); lastViewedPhotoId = photo.id; setCurrent(photo, nav); return true
             }
             val nextPos = pos + slice.size
             if (slice.isEmpty() || nextPos >= deckIds.size || nextPos <= pos) {
@@ -342,15 +352,15 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
             val newDeck = ng.deck; resetPreparedRoundLocked()
             if (newDeck.isEmpty()) { clearRandomGroupStateLocked(); repo.replaceDeck(emptyList()); queueSession(SessionOp.Clear); updateUpcomingLocked(); return }
             deckIds = newDeck
-            if (!showGroupLocked(0, ng.size, 0, emptySet(), ng.ids, ng.photos)) { queueSession(SessionOp.Clear); updateUpcomingLocked(); return }
+            if (!showGroupLocked(0, ng.size, 0, emptySet(), ng.ids, ng.photos, PhotoNav.GROUP)) { queueSession(SessionOp.Clear); updateUpcomingLocked(); return }
             repo.replaceDeck(newDeck)
-        } else if (!showGroupLocked(ng.startPos, ng.size, 0, emptySet(), ng.ids, ng.photos)) { queueSession(SessionOp.Clear); updateUpcomingLocked(); return }
+        } else if (!showGroupLocked(ng.startPos, ng.size, 0, emptySet(), ng.ids, ng.photos, PhotoNav.GROUP)) { queueSession(SessionOp.Clear); updateUpcomingLocked(); return }
         persistRandomSessionLocked(); refreshNextPreviewLocked(); updateUpcomingLocked()
     }
-    private fun moveToIndexLocked(idx: Int): Boolean {
+    private fun moveToIndexLocked(idx: Int, nav: PhotoNav = PhotoNav.NONE): Boolean {
         currentIndex = idx; viewedPositions.add(idx)
         val photo = groupPhotoById[groupIds[idx]] ?: return false
-        lastViewedPhotoId = photo.id; setCurrent(photo); return true
+        lastViewedPhotoId = photo.id; setCurrent(photo, nav); return true
     }
     // ---- 浏览导航 / 待删除标记 / 撤销 ----
     fun goNext() = launchStream {
@@ -359,14 +369,14 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
         val curId = _currentId.value ?: return@launchStream
         val nextIdx = DeckSessionRules.nextUsableIndex(groupIds, currentIndex, ::usableRandom)
         if (nextIdx < 0) { enterSummaryLocked(curId); return@launchStream }
-        if (!moveToIndexLocked(nextIdx)) return@launchStream
+        if (!moveToIndexLocked(nextIdx, PhotoNav.NEXT)) return@launchStream
         persistRandomSessionLocked(); afterRandomCurrentChangeLocked()
     }
     fun goPrev() = launchStream {
         if (activeGroupInfo != null) { memoryMoveLocked(false); return@launchStream }
         if (inSummary) return@launchStream
         val prevIdx = DeckSessionRules.prevUsableIndex(groupIds, currentIndex, ::usableRandom)
-        if (prevIdx < 0 || !moveToIndexLocked(prevIdx)) return@launchStream
+        if (prevIdx < 0 || !moveToIndexLocked(prevIdx, PhotoNav.PREV)) return@launchStream
         persistRandomSessionLocked(); afterRandomCurrentChangeLocked()
     }
     fun markPending(photoId: Long) = launchStream {
@@ -381,14 +391,14 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
             currentIndex = markedIdx; enterSummaryLocked(photoId)
             registerUndoLocked(photoId, markedIdx); showToastLocked("已移到待删除", "撤销", UNDO_MILLIS)
         } else {
-            moveToIndexLocked(nextIdx); persistRandomSessionLocked(); registerUndoLocked(photoId, markedIdx)
+            moveToIndexLocked(nextIdx, PhotoNav.NEXT); persistRandomSessionLocked(); registerUndoLocked(photoId, markedIdx)
             showToastLocked("已移到待删除", "撤销", UNDO_MILLIS); afterRandomCurrentChangeLocked()
         }
     }
     private suspend fun markMemoryPendingLocked(photoId: Long) {
         repo.addPending(photoId); pendingIds.add(photoId)
         val seq = memorySequence ?: return
-        setCurrent(seq.next(::usableMemory)?.let { memoryPhotosById[it] })
+        setCurrent(seq.next(::usableMemory)?.let { memoryPhotosById[it] }, PhotoNav.NEXT)
         updateMemoryGroupStateLocked(); registerUndoLocked(photoId, seq.index); showToastLocked("已移到待删除", "撤销", UNDO_MILLIS)
     }
     private fun registerUndoLocked(photoId: Long, index: Int) {
@@ -398,18 +408,18 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
     private fun clearUndoAndToastOnlyLocked() { undoJob?.cancel(); undoJob = null; undoState = null; clearToastLocked() }
     private fun clearSummaryAndUndoLocked() { inSummary = false; _summary.value = null; clearUndoAndToastOnlyLocked() }
     private fun clearToastLocked() { toastJob?.cancel(); toastJob = null; _toast.value = null }
-    fun undoLastMark() = launchStream {
+    fun undoLastMark(onDone: () -> Unit = {}) = launchStream {
         val undo = undoState ?: return@launchStream
         undoJob?.cancel(); undoJob = null; undoState = null; clearToastLocked()
         repo.removePending(undo.photoId); pendingIds.remove(undo.photoId)
         if (activeGroupInfo != null) {
-            memorySequence?.restore(undo.photoId, ::usableMemory)?.let { setCurrent(memoryPhotosById[it]) }
-            updateMemoryGroupStateLocked(); return@launchStream
+            memorySequence?.restore(undo.photoId, ::usableMemory)?.let { setCurrent(memoryPhotosById[it], PhotoNav.RESTORE) }
+            updateMemoryGroupStateLocked(); onDone(); return@launchStream
         }
         if (inSummary) { inSummary = false; _summary.value = null }
         val idx = undo.index.takeIf { groupIds.getOrNull(it) == undo.photoId } ?: groupIds.indexOf(undo.photoId)
-        if (idx >= 0 && groupPhotoById.containsKey(undo.photoId)) moveToIndexLocked(idx)
-        persistRandomSessionLocked(); afterRandomCurrentChangeLocked()
+        if (idx >= 0 && groupPhotoById.containsKey(undo.photoId)) moveToIndexLocked(idx, PhotoNav.RESTORE)
+        persistRandomSessionLocked(); afterRandomCurrentChangeLocked(); onDone()
     }
     fun restorePending(photoId: Long) = launchStream {
         repo.removePending(photoId); pendingIds.remove(photoId)
@@ -465,7 +475,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
     private fun memoryMoveLocked(forward: Boolean) {
         memorySequence?.let {
             val id = if (forward) it.next(::usableMemory) else it.prev(::usableMemory)
-            setCurrent(id?.let { photo -> memoryPhotosById[photo] }); updateMemoryGroupStateLocked()
+            setCurrent(id?.let { photo -> memoryPhotosById[photo] }, if (forward) PhotoNav.NEXT else PhotoNav.PREV); updateMemoryGroupStateLocked()
         }
     }
     private suspend fun reconcileMemoryGroupLocked() {
