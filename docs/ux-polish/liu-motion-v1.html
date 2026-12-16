@@ -1,0 +1,1402 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>流 · 手感与微交互原型 v1</title>
+  <style>
+    :root { --review-bg: #fff; --fg: #171717; --muted: #6b6b70; --soft: #f1f1f1; --border: #e5e5e5; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--review-bg); color: var(--fg); }
+    body { font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif; }
+    button { font: inherit; }
+    [hidden] { display: none !important; }
+
+    .review-head { display: flex; align-items: center; gap: 16px; padding: 22px 24px 18px; border-bottom: 1px solid var(--border); max-width: 1360px; margin: 0 auto; }
+    .review-mark { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--fg); color: #fff; flex: none; }
+    .review-mark svg { width: 20px; height: 20px; }
+    .review-title { flex: 1; min-width: 0; }
+    .review-title h1 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 650; }
+    .review-title p { margin: 3px 0 0; color: var(--muted); font-size: 14px; line-height: 20px; }
+    .review-version { flex: none; padding: 7px 10px; border-radius: 999px; background: var(--soft); color: #333; font-size: 12px; line-height: 16px; }
+    .review-layout { display: grid; grid-template-columns: minmax(440px, .92fr) minmax(340px, 1.08fr); gap: 32px; padding: 22px 24px 28px; align-items: start; max-width: 1360px; margin: 0 auto; }
+    .stage-column { min-width: 0; }
+    .stage { min-height: 900px; padding: 24px; display: grid; place-items: center; background: var(--soft); border-radius: 14px; overflow: hidden; }
+    .device-wrap { width: 410px; height: 860px; position: relative; flex: none; }
+    .device { position: absolute; inset: 0; width: 410px; height: 860px; padding: 8px; border-radius: 49px; background: #18181a; box-shadow: inset 0 0 0 1px #343438; }
+    .device::before { content: ""; position: absolute; z-index: 20; top: 15px; left: 50%; width: 74px; height: 20px; transform: translateX(-50%); border-radius: 999px; background: #050505; pointer-events: none; }
+    .phone { width: 394px; height: 844px; border-radius: 41px; overflow: hidden; background: #000; position: relative; color: #fff; isolation: isolate; font-family: "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; user-select: none; -webkit-user-select: none; }
+    .interaction-foot { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; color: var(--muted); font-size: 12px; line-height: 18px; }
+    .interaction-foot kbd { font: inherit; color: var(--fg); background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+
+    /* ---------- Product UI (UI v1.3 tokens) ---------- */
+    .app { position: absolute; inset: 0; background: #000; overflow: hidden; }
+    .status-bar { position: absolute; z-index: 30; top: 0; left: 0; right: 0; height: 40px; padding: 10px 22px 0; display: flex; align-items: center; justify-content: space-between; pointer-events: none; font-size: 12px; font-weight: 650; color: #fff; }
+    .status-icons { display: flex; align-items: center; gap: 6px; }
+    .status-icons svg { height: 12px; width: auto; }
+
+    .topbar { position: absolute; z-index: 8; top: 44px; left: 16px; right: 16px; height: 48px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; transition: opacity 160ms cubic-bezier(.2,.72,.25,1), transform 160ms cubic-bezier(.2,.72,.25,1); }
+    .brand { justify-self: start; width: 48px; height: 48px; border: 0; padding: 0; border-radius: 999px; background: transparent; color: #fff; font-size: 22px; line-height: 1; font-weight: 700; display: grid; place-items: center; cursor: pointer; transition: transform 140ms cubic-bezier(.2,.72,.25,1); }
+    .brand:active { transform: scale(.94); transition-duration: 90ms; }
+    .brand.disabled { color: #7a7a80; cursor: default; }
+    .brand.disabled:active { transform: none; }
+    .mode-switch { justify-self: center; height: 48px; padding: 0; display: flex; border-radius: 999px; background: #111; box-shadow: 0 2px 14px rgba(0,0,0,.23); }
+    .mode-btn { border: 0; min-width: 56px; height: 48px; padding: 0 12px; border-radius: 999px; background: transparent; color: #b8b8bd; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color 140ms cubic-bezier(.2,.72,.25,1), color 140ms cubic-bezier(.2,.72,.25,1), transform 140ms cubic-bezier(.2,.72,.25,1); }
+    .mode-btn[aria-pressed="true"] { background: #fff; color: #090909; }
+    .mode-btn:active { transform: scale(.94); transition-duration: 90ms; }
+    .top-actions { justify-self: end; display: flex; align-items: center; gap: 4px; }
+    .icon-btn { width: 48px; height: 48px; border: 0; border-radius: 999px; padding: 0; display: grid; place-items: center; background: #111; color: #fff; cursor: pointer; flex: none; transition: transform 140ms cubic-bezier(.2,.72,.25,1), background-color 140ms cubic-bezier(.2,.72,.25,1); }
+    .icon-btn:active { transform: scale(.94); transition-duration: 90ms; background: #1c1c1f; }
+    .icon-btn svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .queue-pill { position: relative; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 999px; display: grid; place-items: center; background: #111; cursor: pointer; transition: transform 140ms cubic-bezier(.2,.72,.25,1), background-color 140ms cubic-bezier(.2,.72,.25,1); }
+    .queue-pill:active { transform: scale(.94); transition-duration: 90ms; background: #1c1c1f; }
+    .queue-pill svg { width: 19px; height: 19px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transform: translate(-4px, 3px); }
+    .queue-count { position: absolute; right: 1px; top: 1px; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 999px; background: #ff625b; color: #170302; border: 2px solid #000; display: grid; place-items: center; font-size: 12px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+
+    .viewer { position: absolute; inset: 0; z-index: 1; background: #000; overflow: hidden; touch-action: none; }
+    .photo-card { position: absolute; inset: 0; z-index: 1; will-change: transform, opacity; transform-origin: 50% 50%; backface-visibility: hidden; }
+    .photo-card img { width: 100%; height: 100%; display: block; object-fit: contain; background: #000; pointer-events: none; }
+    .photo-card .scrim { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to bottom, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 23%, rgba(0,0,0,0) 64%, rgba(0,0,0,.78) 100%); }
+    .live-layer { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity 100ms cubic-bezier(.4,0,.2,1); }
+    .photo-card.playing .live-layer { opacity: 1; transition: opacity 120ms cubic-bezier(.2,.72,.25,1); }
+    .photo-card.playing .live-layer img { animation: live-drift 3s ease-in-out infinite alternate; }
+    @keyframes live-drift { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.035) translate(-6px, 4px); } }
+
+    .badge { position: absolute; z-index: 14; left: 50%; top: 104px; width: 46px; height: 46px; border-radius: 50%; background: #111; color: #fff; display: grid; place-items: center; opacity: 0; transform: translateX(-50%) scale(.86); transition: opacity 100ms cubic-bezier(.2,.72,.25,1), transform 100ms cubic-bezier(.2,.72,.25,1); pointer-events: none; }
+    .badge.show { transform: translateX(-50%) scale(1); }
+    .badge.danger { color: #ff625b; }
+    .badge svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+    .live-tag { position: absolute; z-index: 9; left: 22px; top: 104px; color: #fff; font-size: 12px; line-height: 16px; font-weight: 700; pointer-events: none; opacity: 0; transition: opacity 160ms cubic-bezier(.2,.72,.25,1); }
+    .live-tag.on { opacity: 1; }
+    .live-tag::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
+
+    .bottom-meta { position: absolute; z-index: 7; left: 20px; right: 84px; bottom: 28px; pointer-events: none; transition: opacity 160ms cubic-bezier(.2,.72,.25,1), transform 160ms cubic-bezier(.2,.72,.25,1); }
+    .viewer-date { margin: 0; font-size: 20px; line-height: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .viewer-place { margin: 3px 0 0; color: #dedee1; font-size: 13px; line-height: 19px; }
+    .info-btn { position: absolute; z-index: 10; right: 16px; bottom: 20px; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: #111; color: #fff; display: grid; place-items: center; cursor: pointer; transition: opacity 160ms cubic-bezier(.2,.72,.25,1), transform 160ms cubic-bezier(.2,.72,.25,1), background-color 140ms; }
+    .info-btn:active { transform: translateY(0) scale(.94); transition-duration: 90ms; background: #1c1c1f; }
+    .info-btn svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    .chrome-hidden .topbar { opacity: 0; transform: translateY(-8px); pointer-events: none; transition-duration: 140ms; transition-timing-function: cubic-bezier(.4,0,.2,1); }
+    .chrome-hidden .bottom-meta { opacity: 0; transform: translateY(8px); transition-duration: 140ms; transition-timing-function: cubic-bezier(.4,0,.2,1); }
+    .chrome-hidden .info-btn { opacity: 0; transform: translateY(8px); pointer-events: none; transition-duration: 140ms; transition-timing-function: cubic-bezier(.4,0,.2,1); }
+    .chrome-hidden .live-tag { opacity: 0; transition-duration: 140ms; transition-timing-function: cubic-bezier(.4,0,.2,1); }
+
+    .groups-view { position: absolute; inset: 0; z-index: 2; background: #000; overflow-y: auto; scrollbar-width: none; padding: 104px 0 26px; touch-action: pan-y; }
+    .groups-view::-webkit-scrollbar { display: none; }
+    .groups-list { padding: 0 16px; display: grid; gap: 10px; }
+    .group-card { position: relative; width: 100%; height: 166px; border: 0; padding: 0; border-radius: 8px; overflow: hidden; background: #111; color: #fff; text-align: left; cursor: pointer; display: block; transition: transform 140ms cubic-bezier(.2,.72,.25,1); }
+    .group-card:active { transform: scale(.985); transition-duration: 90ms; }
+    .group-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .group-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.76), rgba(0,0,0,0) 66%); }
+    .group-card .gc-copy { position: absolute; z-index: 1; left: 15px; right: 15px; bottom: 13px; display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+    .group-card h2 { margin: 0; font-size: 19px; line-height: 25px; font-weight: 680; }
+    .group-card p { margin: 2px 0 0; color: #d2d2d6; font-size: 12px; line-height: 17px; }
+    .group-card .count { flex: none; padding: 5px 8px; border-radius: 999px; background: rgba(0,0,0,.7); color: #fff; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+    .summary { position: absolute; inset: 0; z-index: 20; background: #000; color: #fff; }
+    .summary-stats { position: absolute; left: 28px; right: 28px; top: 30%; display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+    .summary-stat strong { display: block; font-size: 38px; line-height: 44px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .summary-stat span { display: block; margin-top: 5px; color: #94949b; font-size: 13px; line-height: 18px; }
+    .summary-action { position: absolute; left: 16px; right: 16px; bottom: 24px; }
+    .primary-btn { width: 100%; height: 54px; border: 0; border-radius: 999px; background: #fff; color: #080808; font-size: 15px; font-weight: 650; cursor: pointer; transition: transform 140ms cubic-bezier(.2,.72,.25,1), background-color 140ms cubic-bezier(.2,.72,.25,1); }
+    .primary-btn:active { transform: scale(.97); transition-duration: 90ms; background: #e8e8ea; }
+
+    .toast { position: absolute; z-index: 40; left: 16px; right: 16px; bottom: 22px; min-height: 52px; padding: 0 8px 0 18px; border-radius: 8px; background: #242426; display: flex; align-items: center; justify-content: space-between; gap: 12px; opacity: 0; transform: translateY(8px); transition: opacity 180ms cubic-bezier(.2,.72,.25,1), transform 180ms cubic-bezier(.2,.72,.25,1); pointer-events: none; }
+    .toast.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+    .toast.out { opacity: 0; transform: translateY(6px); transition: opacity 140ms cubic-bezier(.4,0,1,1), transform 140ms cubic-bezier(.4,0,1,1); pointer-events: none; }
+    .toast.on-summary { bottom: 92px; }
+    .toast-copy { font-size: 14px; line-height: 20px; font-weight: 550; min-width: 0; }
+    .toast-copy #toastCount { color: #b8b8bd; margin-left: 6px; font-variant-numeric: tabular-nums; }
+    .toast-action { min-width: 72px; height: 48px; padding: 0 14px; border: 0; border-radius: 12px; background: transparent; color: #fff; font-size: 14px; font-weight: 650; cursor: pointer; transition: transform 140ms cubic-bezier(.2,.72,.25,1), background-color 140ms; }
+    .toast-action:active { transform: scale(.94); transition-duration: 90ms; background: #2e2e31; }
+
+    .haptic-flag { position: absolute; z-index: 50; right: 16px; top: 104px; max-width: 190px; padding: 5px 10px; border-radius: 999px; background: #111; border: 1px solid #ff625b; color: #ff8a84; font-size: 11px; line-height: 15px; font-weight: 600; opacity: 0; transform: translateY(-4px); transition: opacity 140ms ease, transform 140ms ease; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .haptic-flag.show { opacity: 1; transform: translateY(0); }
+
+    /* Reduced-motion overrides (mirrors spec §2.5) */
+    .app.reduced .topbar, .app.reduced .bottom-meta, .app.reduced .info-btn, .app.reduced .live-tag { transform: none !important; transition-duration: 120ms !important; transition-timing-function: cubic-bezier(.4,0,.2,1) !important; }
+    .app.reduced .toast { transform: none !important; transition-duration: 100ms !important; transition-timing-function: cubic-bezier(.4,0,.2,1) !important; }
+    .app.reduced .toast.out { transform: none !important; transition-duration: 100ms !important; }
+    .app.reduced .photo-card.playing .live-layer { transition-duration: 80ms !important; }
+    .app.reduced .live-layer { transition-duration: 80ms !important; }
+
+    /* ---------- Review panel ---------- */
+    .panel { position: sticky; top: 16px; min-width: 0; }
+    .panel h2 { margin: 0; font-size: 22px; line-height: 29px; font-weight: 650; }
+    .panel > p { margin: 7px 0 16px; color: var(--muted); font-size: 14px; line-height: 21px; }
+    .control-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .toggle-chip, .ghost-chip { height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: #fff; color: #444; font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color 120ms, color 120ms, border-color 120ms; }
+    .toggle-chip[aria-pressed="true"] { background: #171717; border-color: #171717; color: #fff; }
+    .ghost-chip { background: var(--soft); border-color: transparent; }
+    .ghost-chip:hover { background: #e8e8ea; }
+    .readout { display: grid; gap: 6px; padding: 13px 14px; border-radius: 10px; background: #f6f6f7; margin-bottom: 14px; font-size: 13px; line-height: 19px; }
+    .readout-row { display: grid; grid-template-columns: 90px 1fr; gap: 10px; }
+    .readout-row span { color: var(--muted); }
+    .readout-row b { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+    .spec-card { padding: 11px 12px; border-radius: 9px; background: var(--soft); }
+    .spec-card strong { display: block; font-size: 13px; line-height: 18px; font-weight: 650; margin-bottom: 3px; }
+    .spec-card span { display: block; color: var(--muted); font-size: 12px; line-height: 17px; }
+    .log-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+    .log-head h3 { margin: 0; font-size: 14px; font-weight: 650; }
+    .log-head span { color: var(--muted); font-size: 12px; }
+    .log { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); max-height: 230px; overflow-y: auto; }
+    .log li { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 12px; line-height: 17px; color: #333; }
+    .log li time { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .log li.haptic { color: #b4231c; }
+    @media (max-width: 1080px) { .review-layout { grid-template-columns: 1fr; } .panel { position: static; } .stage { min-height: 0; } }
+    @media (max-width: 560px) { .review-head { padding: 16px; } .review-layout { padding: 14px 12px 24px; } .stage { padding: 12px 0; } .device-wrap, .device { transform-origin: top center; } .spec-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="review-head">
+    <div class="review-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7c3-2 6 1 8 0s5-2 8 0M4 12c3-2 6 1 8 0s5-2 8 0M4 17c3-2 6 1 8 0s5-2 8 0"/></svg>
+    </div>
+    <div class="review-title">
+      <h1>流 · 手感与微交互原型</h1>
+      <p>动效规范 v1.0 配套原型 · 直接在手机屏内拖动 / 点击 / 双指捏合 / 长按操作</p>
+    </div>
+    <span class="review-version">Motion v1</span>
+  </header>
+
+  <main class="review-layout">
+    <section class="stage-column">
+      <div class="stage">
+        <div class="device-wrap">
+          <div class="device">
+            <div class="phone" id="phone">
+              <div class="app" id="app">
+                <div class="status-bar">
+                  <span>9:41</span>
+                  <span class="status-icons" aria-hidden="true">
+                    <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+                    <svg viewBox="0 0 18 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 4.2a10.5 10.5 0 0 1 15 0M4 6.8a7 7 0 0 1 10 0M6.6 9.4a3.4 3.4 0 0 1 4.8 0"/><circle cx="9" cy="11" r=".8" fill="currentColor"/></svg>
+                    <svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1.5" width="19" height="9" rx="2.4"/><rect x="3" y="3.5" width="13" height="5" rx="1" fill="currentColor" stroke="none"/><path d="M22 5v2"/></svg>
+                  </span>
+                </div>
+
+                <header class="topbar" id="topbar">
+                  <button class="brand" id="brand" aria-label="流，换一组" title="漫游：点「流」换一组">流</button>
+                  <div class="mode-switch" role="group" aria-label="浏览模式">
+                    <button class="mode-btn" id="tabRoving" aria-pressed="true">漫游</button>
+                    <button class="mode-btn" id="tabGroups" aria-pressed="false">拾忆</button>
+                  </div>
+                  <div class="top-actions">
+                    <button class="icon-btn" id="gearBtn" aria-label="设置" title="设置（原型未展开）">
+                      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9.1a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.05a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.02Z"/></svg>
+                    </button>
+                    <button class="queue-pill" id="queueBtn" aria-label="待删除区">
+                      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1.2"/><path d="M5 8v10.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V8M10 12h4"/></svg>
+                      <span class="queue-count" id="queueCount">0</span>
+                    </button>
+                  </div>
+                </header>
+
+                <section class="viewer" id="viewer" aria-label="照片浏览">
+                  <div class="photo-card" id="card">
+                    <img id="cardImg" alt="" draggable="false">
+                    <div class="live-layer" id="liveLayer"><img id="liveImg" alt="" draggable="false"></div>
+                    <div class="scrim"></div>
+                  </div>
+                  <div class="badge" id="badge" aria-hidden="true"></div>
+                  <div class="live-tag" id="liveTag">LIVE</div>
+                  <div class="bottom-meta" id="bottomMeta">
+                    <p class="viewer-date" id="viewerDate"></p>
+                    <p class="viewer-place" id="viewerPlace"></p>
+                  </div>
+                  <button class="info-btn" id="infoBtn" aria-label="照片信息" title="信息蒙层（原型未展开）">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.2"/></svg>
+                  </button>
+                </section>
+
+                <section class="groups-view" id="groupsView" hidden aria-label="拾忆">
+                  <div class="groups-list" id="groupsList"></div>
+                </section>
+
+                <section class="summary" id="summary" hidden aria-label="本组总结">
+                  <div class="summary-stats" id="summaryStats">
+                    <div class="summary-stat"><strong id="sumTotal">0</strong><span>本组</span></div>
+                    <div class="summary-stat"><strong id="sumViewed">0</strong><span>已看</span></div>
+                    <div class="summary-stat"><strong id="sumPending">0</strong><span>待删除</span></div>
+                  </div>
+                  <div class="summary-action" id="summaryAction">
+                    <button class="primary-btn" id="nextGroupBtn">下一组</button>
+                  </div>
+                </section>
+
+                <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+                  <div class="toast-copy"><span id="toastText"></span><span id="toastCount"></span></div>
+                  <button class="toast-action" id="toastUndo" hidden>撤销</button>
+                </div>
+                <div class="haptic-flag" id="hapticFlag" aria-hidden="true"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="interaction-foot">
+        <span><kbd>左右拖</kbd> 待删除（阈值 22%W）</span>
+        <span><kbd>上下拖</kbd> 切换（阈值 15%H）</span>
+        <span><kbd>单击</kbd> 显隐控件</span>
+        <span><kbd>双击</kbd> 2× 缩放</span>
+        <span><kbd>双指</kbd> 捏合 1–4×（桌面可用 Ctrl/⌘+滚轮）</span>
+        <span><kbd>长按 LIVE</kbd> 460ms 原位播放（第 3 张）</span>
+        <span><kbd>点「流」</kbd> 换一组</span>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <h2>参数、实时读数与事件</h2>
+      <p>对应规范 <code>liu-motion-spec-v1.md</code> v1.0。覆盖清单 #1 #2 #3 #4 #6 #7 #9，并演示 #5 #10 #11（开关在下方）。</p>
+      <div class="control-row">
+        <button class="toggle-chip" id="toggleReduced" aria-pressed="false">减少动态效果</button>
+        <button class="toggle-chip" id="toggleHaptics" aria-pressed="true">触觉反馈</button>
+        <button class="ghost-chip" id="btnReset">重置演示</button>
+        <button class="ghost-chip" id="btnSummary">直接看总结页</button>
+      </div>
+      <div class="readout" aria-live="off">
+        <div class="readout-row"><span>当前</span><b id="roCurrent">—</b></div>
+        <div class="readout-row"><span>手势</span><b id="roGesture">等待操作</b></div>
+        <div class="readout-row"><span>进度 / 阈值</span><b id="roThreshold">—</b></div>
+      </div>
+      <div class="spec-grid">
+        <div class="spec-card"><strong>#1 左右滑 · 标记待删除</strong><span>1:1 跟手；倾斜 6°/W（≤8°）；阈值 22%W 或 0.55px/ms；飞出 220ms EaseFly（1.15W / 8° / alpha 0.15）；回位 260ms EaseOut；触觉 CONFIRM</span></div>
+        <div class="spec-card"><strong>#2 上下滑 · 切换照片</strong><span>1:1 跟手 + 透明至 0.48；阈值 15%H 或 0.55px/ms；入场 14%H / 260ms EaseOut；组首阻尼 ≤24dp，回位 200ms；快速连滑可打断</span></div>
+        <div class="spec-card"><strong>#3 总结 → 下一组</strong><span>总结内容淡入 220ms（+6dp，无数字滚动）；点「下一组」状态同步切换 + 首图 180ms EaseOut（≤200ms，无 loading）；进入总结 CLOCK_TICK</span></div>
+        <div class="spec-card"><strong>#4 3 秒撤销</strong><span>toast 进 180ms / 出 140ms；连续标记原地更新不重播；撤销恢复回原位 restore-in 200ms（scale .97→1）；撤销 CLOCK_TICK</span></div>
+        <div class="spec-card"><strong>#6 双击 / 捏合 / 拖动</strong><span>双击 220ms EaseOut 以点为中心 2×；捏合 1–4× 跟手；边界钳制 ±maxPan；捏合归位 200ms EaseOut；无触觉</span></div>
+        <div class="spec-card"><strong>#7 长按 LIVE 原地播放</strong><span>460ms 触发；静态图保持在下层；同 fit 矩形同变换层 120ms 淡入；松手 100ms 淡出后释放；无额外提示/触觉</span></div>
+        <div class="spec-card"><strong>#9 触觉</strong><span>标记待删 CONFIRM · 撤销 CLOCK_TICK · 完成一组 CLOCK_TICK · 确认删除 CONFIRM（原型未含删除流）；其余不加触觉；跟随系统开关</span></div>
+        <div class="spec-card"><strong>#5 #10 #11 附加</strong><span>单击显隐 140/160ms + 8dp；顶栏固定只换内容区 150ms 交叉淡化；按压 90/140ms；减少动态效果：仅淡入淡出/无位移</span></div>
+      </div>
+      <div class="log-head"><h3>事件日志</h3><span>触觉事件以「触觉 ·」标注</span></div>
+      <ol class="log" id="log"></ol>
+    </aside>
+  </main>
+
+  <script>
+  (() => {
+    'use strict';
+    const W = 394, H = 844;
+    const $ = (s, r = document) => r.querySelector(s);
+    const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+    /* ---------- easing ---------- */
+    function cubicBezier(x1, y1, x2, y2) {
+      const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+      const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+      const sx = t => ((ax * t + bx) * t + cx) * t;
+      const sy = t => ((ay * t + by) * t + cy) * t;
+      const dx = t => (3 * ax * t + 2 * bx) * t + cx;
+      return x => {
+        if (x <= 0) return 0;
+        if (x >= 1) return 1;
+        let t = x;
+        for (let i = 0; i < 6; i++) {
+          const err = sx(t) - x;
+          if (Math.abs(err) < 1e-4) break;
+          const d = dx(t);
+          if (Math.abs(d) < 1e-6) break;
+          t -= err / d;
+        }
+        return sy(clamp(t, 0, 1));
+      };
+    }
+    const EASE = {
+      out: cubicBezier(0.2, 0.72, 0.25, 1),
+      inOut: cubicBezier(0.4, 0, 0.2, 1),
+      fly: cubicBezier(0.22, 0.56, 0.35, 1),
+      inn: cubicBezier(0.4, 0, 1, 1)
+    };
+
+    /* ---------- cancelable rAF animation ---------- */
+    function makeAnim() {
+      let token = null;
+      return {
+        run(ms, ease, frame) {
+          this.cancel();
+          const t = { dead: false, raf: 0, done: false };
+          token = t;
+          return new Promise(resolve => {
+            const finish = val => { if (t.done) return; t.done = true; if (token === t) token = null; resolve(val); };
+            t.finish = finish;
+            if (ms <= 0) { frame(1, 1); finish(true); return; }
+            frame(ease ? ease(0) : 0, 0);
+            const start = performance.now();
+            const tick = now => {
+              if (t.dead) return;
+              const raw = Math.min(1, (now - start) / ms);
+              frame(ease ? ease(raw) : raw, raw);
+              if (raw < 1) t.raf = requestAnimationFrame(tick); else finish(true);
+            };
+            t.raf = requestAnimationFrame(tick);
+          });
+        },
+        cancel() {
+          if (!token) return;
+          const t = token; token = null; t.dead = true; cancelAnimationFrame(t.raf); t.finish(false);
+        },
+        get active() { return !!token; }
+      };
+    }
+
+    /* ---------- generated sample photos (self-contained) ---------- */
+    function makePhotoSvg(p) {
+      const { w, h, kind } = p;
+      const c = p.palette;
+      const id = p.id;
+      let body = '';
+      if (kind === 'mountain') {
+        body = `
+          <circle cx="${w * .68}" cy="${h * .3}" r="${Math.min(w, h) * .11}" fill="${c[3]}" opacity=".92"/>
+          <path d="M0 ${h * .64} L${w * .22} ${h * .42} L${w * .42} ${h * .58} L${w * .66} ${h * .36} L${w} ${h * .58} V${h} H0Z" fill="${c[1]}" opacity=".72"/>
+          <path d="M0 ${h * .74} L${w * .3} ${h * .55} L${w * .52} ${h * .68} L${w * .78} ${h * .5} L${w} ${h * .66} V${h} H0Z" fill="${c[2]}" opacity=".9"/>
+          <path d="M0 ${h * .86} Q${w * .3} ${h * .8} ${w * .58} ${h * .86} T${w} ${h * .84} V${h} H0Z" fill="${c[4]}"/>`;
+      } else if (kind === 'sea') {
+        const hy = h * .52;
+        body = `
+          <circle cx="${w * .5}" cy="${hy - h * .09}" r="${Math.min(w, h) * .1}" fill="${c[3]}" opacity=".95"/>
+          <rect x="0" y="${hy}" width="${w}" height="${h - hy}" fill="${c[4]}"/>
+          <g stroke="${c[3]}" stroke-linecap="round" opacity=".7">
+            <line x1="${w * .3}" y1="${hy + h * .06}" x2="${w * .7}" y2="${hy + h * .06}" stroke-width="${h * .012}"/>
+            <line x1="${w * .38}" y1="${hy + h * .12}" x2="${w * .62}" y2="${hy + h * .12}" stroke-width="${h * .01}"/>
+            <line x1="${w * .26}" y1="${hy + h * .19}" x2="${w * .46}" y2="${hy + h * .19}" stroke-width="${h * .009}"/>
+            <line x1="${w * .56}" y1="${hy + h * .22}" x2="${w * .78}" y2="${hy + h * .22}" stroke-width="${h * .008}"/>
+          </g>
+          <path d="M0 ${h * .78} Q${w * .25} ${h * .73} ${w * .5} ${h * .78} T${w} ${h * .76} V${h} H0Z" fill="${c[2]}"/>`;
+      } else if (kind === 'city') {
+        let blocks = '';
+        const n = 7;
+        for (let i = 0; i < n; i++) {
+          const bw = w / n * (0.72 + ((i * 37) % 5) / 12);
+          const x = i * (w / n) + w * .012;
+          const bh = h * (0.22 + ((i * 53) % 7) / 20);
+          const y = h - bh;
+          blocks += `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" fill="${c[2]}"/>`;
+          for (let r = 0; r < Math.floor(bh / (h * .055)); r++) {
+            for (let k = 0; k < 3; k++) {
+              if ((i * 5 + r * 3 + k * 7) % 4 === 0) {
+                blocks += `<rect x="${x + bw * (0.18 + k * 0.26)}" y="${y + h * .03 + r * h * .055}" width="${bw * .14}" height="${h * .02}" fill="${c[3]}" opacity=".78"/>`;
+              }
+            }
+          }
+        }
+        body = `<circle cx="${w * .76}" cy="${h * .2}" r="${Math.min(w, h) * .07}" fill="${c[3]}" opacity=".85"/>${blocks}`;
+      } else if (kind === 'forest') {
+        let trees = '';
+        for (let layer = 0; layer < 3; layer++) {
+          const base = h * (0.62 + layer * 0.12);
+          const color = c[2 + Math.min(layer, 2)];
+          const count = 9 + layer * 3;
+          for (let i = 0; i < count; i++) {
+            const cx = (i + 0.5) * w / count + ((i * 17 + layer * 9) % 13 - 6);
+            const th = h * (0.24 + layer * 0.08) * (0.7 + ((i * 7 + layer) % 5) / 10);
+            const tw = th * 0.42;
+            trees += `<path d="M${cx} ${base - th} L${cx + tw} ${base} L${cx - tw} ${base}Z" fill="${color}" opacity="${0.6 + layer * 0.16}"/>`;
+          }
+        }
+        body = `<circle cx="${w * .3}" cy="${h * .26}" r="${Math.min(w, h) * .09}" fill="${c[3]}" opacity=".65"/><rect x="0" y="${h * .5}" width="${w}" height="${h * .5}" fill="${c[1]}" opacity=".28"/>${trees}`;
+      } else {
+        body = `
+          <circle cx="${w * .72}" cy="${h * .28}" r="${Math.min(w, h) * .12}" fill="${c[3]}" opacity=".9"/>
+          <path d="M0 ${h * .62} Q${w * .28} ${h * .46} ${w * .52} ${h * .62} T${w} ${h * .58} V${h} H0Z" fill="${c[1]}" opacity=".82"/>
+          <path d="M0 ${h * .78} Q${w * .3} ${h * .64} ${w * .58} ${h * .78} T${w} ${h * .72} V${h} H0Z" fill="${c[2]}"/>
+          <path d="M0 ${h * .9} Q${w * .35} ${h * .82} ${w * .7} ${h * .9} T${w} ${h * .88} V${h} H0Z" fill="${c[4]}"/>`;
+      }
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="s${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset=".62" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[4]}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#s${id})"/>${body}</svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    const PALETTES = [
+      ['#ff8a5c', '#ffd29d', '#7a3f6d', '#fff1c9', '#2a1730'],
+      ['#2f6f8f', '#9fd6e0', '#1c4b63', '#ffe9b0', '#0a2230'],
+      ['#3b3f7a', '#8a6fb5', '#1d2148', '#ffd27a', '#101226'],
+      ['#4f7a6a', '#b7d7c5', '#2f5a4e', '#f6f0cf', '#1a332c'],
+      ['#e09b5b', '#f3d4a2', '#b56a3a', '#fff4dc', '#4a2a17']
+    ];
+    const KINDS = ['mountain', 'sea', 'forest', 'city', 'desert'];
+    const RATIOS = [4 / 3, 3 / 4, 16 / 9, 1 / 1, 3 / 4, 4 / 3, 2 / 3, 16 / 9, 4 / 3, 3 / 4];
+    const DATES = [
+      '2025年5月3日 17:12', '2025年5月3日 17:14', '2025年5月3日 17:20', '2025年5月3日 17:26', '2025年5月3日 17:31',
+      '2024年10月2日 09:08', '2024年10月2日 09:15', '2024年10月2日 09:22', '2024年10月2日 09:30', '2024年10月2日 09:41',
+      '2023年8月18日 18:02', '2023年8月18日 18:05', '2023年8月18日 18:11', '2023年8月18日 18:16', '2023年8月18日 18:24',
+      '2023年8月19日 07:40', '2023年8月19日 07:44', '2023年8月19日 07:51', '2023年8月19日 07:58', '2023年8月19日 08:06',
+      '2022年12月31日 16:30', '2022年12月31日 16:34', '2022年12月31日 16:41', '2022年12月31日 16:48', '2022年12月31日 16:55',
+      '2022年12月31日 17:02', '2022年12月31日 17:08', '2022年12月31日 17:12', '2022年12月31日 17:18', '2022年12月31日 17:25'
+    ];
+    const PLACES = ['浙江 · 杭州', '浙江 · 杭州', '浙江 · 杭州', '浙江 · 湖州', '浙江 · 湖州', '上海 · 徐汇', '上海 · 徐汇', '江苏 · 苏州', '江苏 · 苏州', '江苏 · 苏州',
+      '北京 · 朝阳', '北京 · 朝阳', '北京 · 海淀', '北京 · 海淀', '北京 · 东城', '四川 · 成都', '四川 · 成都', '四川 · 都江堰', '四川 · 都江堰', '四川 · 都江堰',
+      '云南 · 大理', '云南 · 大理', '云南 · 丽江', '云南 · 丽江', '云南 · 丽江', '广东 · 广州', '广东 · 广州', '广东 · 深圳', '广东 · 深圳', '广东 · 珠海'];
+    const PHOTOS = Array.from({ length: 30 }, (_, i) => {
+      const ar = RATIOS[i % 10];
+      const w = ar >= 1 ? 960 : Math.round(960 * ar);
+      const h = ar >= 1 ? Math.round(960 / ar) : 960;
+      const p = {
+        id: i, w, h, ar, live: i % 10 === 2,
+        date: DATES[i], place: PLACES[i],
+        kind: KINDS[(i + Math.floor(i / 10)) % KINDS.length],
+        palette: PALETTES[(i + Math.floor(i / 3)) % PALETTES.length]
+      };
+      p.src = makePhotoSvg(p);
+      return p;
+    });
+    const photoById = id => PHOTOS[id];
+
+    /* ---------- DOM ---------- */
+    const app = $('#app'), viewer = $('#viewer'), card = $('#card'), cardImg = $('#cardImg'), liveImg = $('#liveImg');
+    const badge = $('#badge'), liveTag = $('#liveTag'), viewerDate = $('#viewerDate'), viewerPlace = $('#viewerPlace');
+    const topbar = $('#topbar'), brand = $('#brand'), tabRoving = $('#tabRoving'), tabGroups = $('#tabGroups');
+    const groupsView = $('#groupsView'), groupsList = $('#groupsList');
+    const summaryEl = $('#summary'), summaryStats = $('#summaryStats'), summaryAction = $('#summaryAction');
+    const sumTotal = $('#sumTotal'), sumViewed = $('#sumViewed'), sumPending = $('#sumPending'), nextGroupBtn = $('#nextGroupBtn');
+    const toastEl = $('#toast'), toastText = $('#toastText'), toastCount = $('#toastCount'), toastUndo = $('#toastUndo');
+    const queueCount = $('#queueCount'), hapticFlag = $('#hapticFlag');
+    const roCurrent = $('#roCurrent'), roGesture = $('#roGesture'), roThreshold = $('#roThreshold');
+    const logEl = $('#log');
+    const toggleReduced = $('#toggleReduced'), toggleHaptics = $('#toggleHaptics'), btnReset = $('#btnReset'), btnSummary = $('#btnSummary');
+
+    /* ---------- state ---------- */
+    const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const state = {
+      mode: 'roving',
+      screen: 'viewer',
+      groupIndex: 0,
+      groupIds: [],
+      currentId: 0,
+      viewed: new Set(),
+      pending: new Set(),
+      undo: null,
+      toast: null,
+      chrome: true,
+      zoom: 1, panX: 0, panY: 0,
+      dragX: 0, dragY: 0, dragRot: 0, dragAlpha: 1,
+      enterX: 0, enterY: 0, enterScale: 1, enterAlpha: 1,
+      flying: false,
+      livePlaying: false,
+      reducedMotion: prefersReduced,
+      haptics: true,
+      log: []
+    };
+    const sessionStart = performance.now();
+    const settleAnim = makeAnim();
+    const enterAnim = makeAnim();
+    const zoomAnim = makeAnim();
+    let pointers = new Map();
+    let drag = null;
+    let pinch = null;
+    let ignoreUntilAllUp = false;
+    let holdTimer = null;
+    let lastTap = null;
+    let singleTapTimer = null;
+    let undoTimer = null;
+    let toastTimer = null;
+    let toastHideTimer = null;
+    let hapticFlagTimer = null;
+    let badgeDir = null;
+
+    const reduced = () => state.reducedMotion;
+    const currentPhoto = () => photoById(state.currentId);
+    const remainingPool = () => state.groupIds.filter(id => !state.pending.has(id));
+
+    /* ---------- logging / readout ---------- */
+    function log(text, cls) {
+      const t = ((performance.now() - sessionStart) / 1000).toFixed(1) + 's';
+      state.log.push({ t, text, cls: cls || '' });
+      if (state.log.length > 60) state.log.shift();
+      const li = document.createElement('li');
+      if (cls === 'haptic') li.className = 'haptic';
+      const time = document.createElement('time'); time.textContent = t;
+      const span = document.createElement('span'); span.textContent = text;
+      li.append(time, span);
+      logEl.prepend(li);
+      while (logEl.children.length > 14) logEl.lastElementChild.remove();
+    }
+    function updateReadout() {
+      const p = currentPhoto();
+      const pool = remainingPool();
+      const idx = pool.indexOf(state.currentId);
+      const total = state.groupIds.length;
+      roCurrent.textContent = `${state.mode === 'roving' ? '漫游' : '拾忆'} · ${state.screen === 'summary' ? '总结页' : `第 ${idx + 1}/${pool.length} 张`} · #${p.id}${p.live ? ' · LIVE' : ''} · 待删 ${state.pending.size} · 组 ${state.groupIndex + 1}（共 ${total}）`;
+      roThreshold.textContent = `横 22%W = ${(0.22 * W).toFixed(1)}px · 纵 15%H = ${(0.15 * H).toFixed(1)}px · 边缘 24px · 轴锁 8px`;
+    }
+    function setGestureText(text) { roGesture.textContent = text; }
+
+    /* ---------- haptics ---------- */
+    function haptic(kind, label) {
+      if (!state.haptics) { log(`（触觉关闭）${kind} · ${label}`); return; }
+      log(`触觉 · ${kind} · ${label}`, 'haptic');
+      hapticFlag.textContent = `触觉 · ${kind} · ${label}`;
+      hapticFlag.classList.add('show');
+      clearTimeout(hapticFlagTimer);
+      hapticFlagTimer = setTimeout(() => hapticFlag.classList.remove('show'), 1100);
+      try { if (navigator.vibrate) navigator.vibrate(kind === 'CONFIRM' ? 8 : 4); } catch (_) { /* ignore */ }
+    }
+
+    /* ---------- chrome / tabs ---------- */
+    function syncChrome() {
+      const hidden = !state.chrome || state.screen === 'summary';
+      app.classList.toggle('chrome-hidden', hidden);
+      brand.classList.toggle('disabled', state.mode !== 'roving');
+      brand.setAttribute('aria-disabled', state.mode !== 'roving' ? 'true' : 'false');
+      liveTag.classList.toggle('on', state.mode === 'roving' && currentPhoto().live);
+    }
+    function setChrome(visible, silent) {
+      if (state.chrome === visible) { syncChrome(); return; }
+      state.chrome = visible;
+      syncChrome();
+      if (!silent) log(visible ? '单击 → 显示控件（160ms EaseOut + 8dp）' : '单击 → 隐藏控件（140ms EaseInOut + 8dp）');
+    }
+    function syncTabs() {
+      tabRoving.setAttribute('aria-pressed', state.mode === 'roving' ? 'true' : 'false');
+      tabGroups.setAttribute('aria-pressed', state.mode === 'groups' ? 'true' : 'false');
+    }
+
+    /* ---------- toast ---------- */
+    function showToast(msg, { count = null, action = null, duration = 3000 } = {}) {
+      clearTimeout(toastTimer);
+      clearTimeout(toastHideTimer);
+      const visible = !toastEl.hidden && toastEl.classList.contains('show') && state.toast;
+      state.toast = { msg, count, action, duration };
+      toastText.textContent = msg;
+      toastCount.textContent = count != null ? String(count) : '';
+      toastUndo.hidden = action !== 'undo';
+      toastEl.classList.toggle('on-summary', state.screen === 'summary');
+      if (!visible) {
+        toastEl.hidden = false;
+        toastEl.classList.remove('out', 'show');
+        void toastEl.offsetWidth;
+        toastEl.classList.add('show');
+      }
+      toastTimer = setTimeout(() => hideToast(), duration);
+    }
+    function hideToast() {
+      clearTimeout(toastTimer);
+      clearTimeout(toastHideTimer);
+      if (toastEl.hidden) { state.toast = null; return; }
+      state.toast = null;
+      toastEl.classList.remove('show');
+      toastEl.classList.add('out');
+      toastHideTimer = setTimeout(() => {
+        if (toastEl.classList.contains('out')) { toastEl.hidden = true; toastEl.classList.remove('out'); }
+      }, reduced() ? 120 : 160);
+    }
+
+    /* ---------- fit / transforms ---------- */
+    function fitSize(p) {
+      const s = Math.min(W / p.w, H / p.h);
+      return { w: p.w * s, h: p.h * s };
+    }
+    function maxPan(z) {
+      const p = currentPhoto();
+      const fit = fitSize(p);
+      return { x: Math.max(0, (fit.w * z - W) / 2), y: Math.max(0, (fit.h * z - H) / 2) };
+    }
+    function applyCard() {
+      const tx = state.panX + state.dragX + state.enterX;
+      const ty = state.panY + state.dragY + state.enterY;
+      const sc = state.zoom * state.enterScale;
+      card.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${sc}) rotate(${state.dragRot}deg)`;
+      card.style.opacity = String(clamp(state.dragAlpha * state.enterAlpha, 0, 1));
+    }
+
+    /* ---------- badge ---------- */
+    const ICONS = {
+      up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+      down: '<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
+      left: '<svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
+      right: '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+    };
+    function showBadge(dir, kind, opacity) {
+      const key = dir + '|' + kind;
+      if (badgeDir !== key) {
+        badgeDir = key;
+        badge.innerHTML = ICONS[dir];
+        badge.classList.toggle('danger', kind === 'danger');
+      }
+      badge.style.opacity = String(opacity);
+      badge.classList.add('show');
+    }
+    function hideBadge() {
+      badgeDir = null;
+      badge.classList.remove('show');
+      badge.style.opacity = '';
+    }
+
+    /* ---------- enter animations ---------- */
+    function runEnter(kind) {
+      enterAnim.cancel();
+      state.enterX = 0; state.enterY = 0; state.enterScale = 1; state.enterAlpha = 1;
+      if (reduced()) {
+        enterAnim.run(120, EASE.inOut, e => { state.enterAlpha = e; applyCard(); });
+        return;
+      }
+      const presets = {
+        next: { dur: 260, y: 0.14 * H, scale: 1, alpha: 0.72 },
+        prev: { dur: 260, y: -0.14 * H, scale: 1, alpha: 0.72 },
+        restore: { dur: 200, y: 0, scale: 0.97, alpha: 0.5 },
+        nextGroup: { dur: 180, y: 0.06 * H, scale: 1, alpha: 0 }
+      };
+      const p = presets[kind] || presets.next;
+      enterAnim.run(p.dur, EASE.out, e => {
+        const k = 1 - e;
+        state.enterY = p.y * k;
+        state.enterScale = p.scale + (1 - p.scale) * e;
+        state.enterAlpha = p.alpha + (1 - p.alpha) * e;
+        applyCard();
+      }).then(ok => {
+        if (!ok) return;
+        state.enterX = 0; state.enterY = 0; state.enterScale = 1; state.enterAlpha = 1;
+        applyCard();
+      });
+    }
+
+    function setPhoto(id, { enter = null } = {}) {
+      settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+      state.currentId = id;
+      const p = photoById(id);
+      cardImg.src = p.src; cardImg.alt = p.date + ' ' + p.place;
+      liveImg.src = p.src; liveImg.alt = '';
+      viewerDate.textContent = p.date;
+      viewerPlace.textContent = p.place || '';
+      liveTag.classList.toggle('on', p.live);
+      state.zoom = 1; state.panX = 0; state.panY = 0;
+      state.dragX = 0; state.dragY = 0; state.dragRot = 0; state.dragAlpha = 1;
+      state.enterX = 0; state.enterY = 0; state.enterScale = 1; state.enterAlpha = 1;
+      state.livePlaying = false;
+      card.classList.remove('playing');
+      state.viewed.add(id);
+      hideBadge();
+      applyCard();
+      updateReadout();
+      if (enter) runEnter(enter);
+    }
+
+    /* ---------- summary ---------- */
+    function goSummary(source = 'manual') {
+      if (state.screen === 'summary') return;
+      settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+      drag = null; cancelHold(); hideBadge();
+      state.zoom = 1; state.panX = 0; state.panY = 0;
+      state.dragX = 0; state.dragY = 0; state.dragRot = 0; state.dragAlpha = 1;
+      state.enterX = 0; state.enterY = 0; state.enterScale = 1; state.enterAlpha = 1;
+      applyCard();
+      if (source === 'manual') { state.groupIds.forEach(id => state.viewed.add(id)); }
+      state.screen = 'summary';
+      state.chrome = true; syncChrome();
+      sumTotal.textContent = String(state.groupIds.length);
+      sumViewed.textContent = String(state.groupIds.filter(id => state.viewed.has(id)).length);
+      sumPending.textContent = String(state.groupIds.filter(id => state.pending.has(id)).length);
+      summaryEl.hidden = false;
+      summaryStats.getAnimations().forEach(a => a.cancel());
+      summaryAction.getAnimations().forEach(a => a.cancel());
+      if (reduced()) {
+        summaryStats.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' });
+        summaryAction.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' });
+        log('进入总结页 · 减少动态效果：120ms 纯淡入，无位移/无数字滚动');
+      } else {
+        summaryStats.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 220, easing: 'cubic-bezier(.2,.72,.25,1)', fill: 'both' });
+        summaryAction.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 220, easing: 'cubic-bezier(.2,.72,.25,1)', fill: 'both' });
+        log(`进入总结页（${source === 'swipe' ? '组尾上滑' : source === 'mark' ? '最后一张待删' : '面板演示'}）· 淡入 220ms EaseOut + 6dp，无数字滚动`);
+      }
+      if (!toastEl.hidden) toastEl.classList.add('on-summary');
+      if (source !== 'manual') haptic('CLOCK_TICK', '完成一组');
+      setGestureText('总结页 · 数字为静态终值');
+      updateReadout();
+    }
+
+    function groupIdsFor(index) {
+      const start = ((index % 3) + 3) % 3 * 10;
+      return Array.from({ length: 10 }, (_, k) => start + k).filter(id => !state.pending.has(id));
+    }
+
+    function clearUndoAndToast() {
+      clearTimeout(undoTimer); undoTimer = null; state.undo = null;
+      hideToast();
+      toastTimer = null;
+    }
+
+    function advanceGroup(enterKind, sourceLabel) {
+      settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+      drag = null; cancelHold(); stopLive(true); hideBadge();
+      clearUndoAndToast();
+      summaryEl.hidden = true;
+      summaryStats.getAnimations().forEach(a => a.cancel());
+      summaryAction.getAnimations().forEach(a => a.cancel());
+      state.screen = 'viewer';
+      state.chrome = true; state.zoom = 1; state.panX = 0; state.panY = 0;
+      state.groupIndex += 1;
+      state.groupIds = groupIdsFor(state.groupIndex);
+      state.viewed = new Set();
+      state.currentId = state.groupIds[0];
+      if (!toastEl.hidden) toastEl.classList.remove('on-summary');
+      syncChrome();
+      setPhoto(state.currentId, { enter: enterKind });
+      setGestureText(`切组：首图 #${state.currentId} 入场`);
+      log(`${sourceLabel} → 第 ${state.groupIndex + 1} 组首图 #${state.currentId}（${enterKind === 'nextGroup' ? '180ms EaseOut，≤200ms，无 loading' : '260ms EaseOut'}）`);
+      updateReadout();
+    }
+
+    function nextGroup() {
+      if (state.screen !== 'summary') return;
+      const t0 = performance.now();
+      state.screen = 'viewer';
+      // advanceGroup checks summary hidden etc.
+      advanceGroup('nextGroup', '点「下一组」');
+      const t1 = performance.now();
+      log(`切组状态切换 ${(t1 - t0).toFixed(1)}ms（同步）；首帧 ≤1 帧，首图入场 180ms，无 loading`);
+    }
+
+    function skipGroupFromBrand() {
+      if (state.mode !== 'roving' || state.screen !== 'viewer') return;
+      advanceGroup('nextGroup', '点「流」换组');
+    }
+
+    /* ---------- mark / undo ---------- */
+    function updateQueue() {
+      queueCount.textContent = String(state.pending.size);
+      const q = $('#queueBtn');
+      q.setAttribute('aria-label', `待删除区，${state.pending.size} 张`);
+    }
+
+    function commitMark(id) {
+      const poolBefore = remainingPool();
+      const beforeIndex = poolBefore.indexOf(id);
+      state.pending.add(id);
+      state.viewed.add(id);
+      const undo = { id, index: beforeIndex };
+      state.undo = undo;
+      clearTimeout(undoTimer);
+      undoTimer = setTimeout(() => { if (state.undo === undo) state.undo = null; }, 3000);
+      updateQueue();
+      const poolAfter = remainingPool();
+      const isLast = poolAfter.length === 0 || beforeIndex >= poolAfter.length;
+      if (isLast) {
+        goSummary('mark');
+        showToast('已移到待删除', { count: state.pending.size, action: 'undo', duration: 3000 });
+        log(`标记 #${id}（最后一张）→ 总结页；toast 原地更新/进场 180ms`);
+        updateReadout();
+        return;
+      }
+      const nextId = poolAfter[Math.max(0, beforeIndex)] || poolAfter[0];
+      showToast('已移到待删除', { count: state.pending.size, action: 'undo', duration: 3000 });
+      setPhoto(nextId, { enter: 'next' });
+      log(`标记 #${id} → 下一张 #${nextId} 入场 14%H / 260ms EaseOut；toast 180ms 进 / 3s 撤销`);
+      setGestureText(`已标记 #${id}，下一张入场中`);
+      updateReadout();
+    }
+
+    function undoMark() {
+      const u = state.undo;
+      if (!u) return;
+      clearTimeout(undoTimer); undoTimer = null; state.undo = null;
+      state.pending.delete(u.id);
+      updateQueue();
+      haptic('CLOCK_TICK', '撤销');
+      hideToast();
+      const fromSummary = state.screen === 'summary';
+      if (fromSummary) {
+        summaryEl.hidden = true;
+        summaryStats.getAnimations().forEach(a => a.cancel());
+        summaryAction.getAnimations().forEach(a => a.cancel());
+        state.screen = 'viewer';
+        state.chrome = true; syncChrome();
+      }
+      if (!toastEl.hidden) toastEl.classList.remove('on-summary');
+      setPhoto(u.id, { enter: 'restore' });
+      log(`撤销 #${u.id} → 回原位 restore-in 200ms EaseOut（scale .97→1 / alpha .5→1）${fromSummary ? '，从总结页返回浏览' : ''}`);
+      setGestureText(`撤销恢复 #${u.id}`);
+      updateReadout();
+    }
+
+    /* ---------- fly-out / snapback (item 1) ---------- */
+    function startFly(dir) {
+      settleAnim.cancel();
+      const startX = state.dragX, startRot = state.dragRot;
+      const targetX = dir * W * 1.15, targetRot = dir * 8;
+      const photoId = state.currentId;
+      state.flying = true;
+      hideBadge();
+      haptic('CONFIRM', '标记待删除');
+      if (reduced()) {
+        log('过阈值 · 减少动态效果：不飞出/不旋转，100ms 淡出后提交');
+        state.dragRot = 0; applyCard();
+        settleAnim.run(100, EASE.inOut, e => { state.dragAlpha = 1 - e; applyCard(); }).then(ok => {
+          if (!ok) return;
+          state.flying = false;
+          state.dragX = 0; state.dragY = 0; state.dragRot = 0; state.dragAlpha = 1;
+          commitMark(photoId);
+        });
+        return;
+      }
+      log(`过阈值 → 飞出 220ms EaseFly：1.15W / ${targetRot}° / alpha 0.15；同帧 CONFIRM`);
+      setGestureText('飞出中 · 照片层输入屏蔽 220ms');
+      settleAnim.run(220, EASE.fly, (e, raw) => {
+        state.dragX = startX + (targetX - startX) * e;
+        state.dragRot = startRot + (targetRot - startRot) * e;
+        state.dragAlpha = 1 - 0.85 * EASE.inn(raw);
+        applyCard();
+      }).then(ok => {
+        if (!ok) { state.flying = false; return; }
+        state.flying = false;
+        state.dragX = 0; state.dragY = 0; state.dragRot = 0; state.dragAlpha = 1;
+        commitMark(photoId);
+      });
+    }
+
+    function snapBackHorizontal() {
+      const x0 = state.dragX, r0 = state.dragRot;
+      if (reduced()) {
+        state.dragX = 0; state.dragRot = 0; state.dragAlpha = 1; applyCard();
+        log('未过阈值 · 减少动态效果：即时复位');
+        setGestureText('未过阈值 → 即时复位');
+        return;
+      }
+      log('未过阈值 → 回位 260ms EaseOut（可被新拖拽打断）');
+      setGestureText('未过阈值 → 回位 260ms');
+      settleAnim.run(260, EASE.out, e => {
+        const k = 1 - e;
+        state.dragX = x0 * k; state.dragRot = r0 * k; state.dragAlpha = 1;
+        applyCard();
+      }).then(ok => {
+        if (!ok) return;
+        state.dragX = 0; state.dragRot = 0; state.dragAlpha = 1; applyCard();
+      });
+    }
+
+    function snapBackVertical(ms) {
+      const y0 = state.dragY, a0 = state.dragAlpha;
+      if (reduced()) {
+        state.dragX = 0; state.dragY = 0; state.dragRot = 0; state.dragAlpha = 1; applyCard();
+        log('回位 · 减少动态效果：即时复位');
+        setGestureText('回位 → 即时复位');
+        return;
+      }
+      log(`${ms === 200 ? '边界' : '未过阈值'} → 回位 ${ms}ms EaseOut`);
+      setGestureText(`回位 ${ms}ms`);
+      settleAnim.run(ms, EASE.out, e => {
+        const k = 1 - e;
+        state.dragX = 0; state.dragY = y0 * k; state.dragRot = 0;
+        state.dragAlpha = a0 + (1 - a0) * e;
+        applyCard();
+      }).then(ok => {
+        if (!ok) return;
+        state.dragX = 0; state.dragY = 0; state.dragRot = 0; state.dragAlpha = 1; applyCard();
+      });
+    }
+
+    /* ---------- vertical switch / zoom / live ---------- */
+    function switchPhoto(delta) {
+      settleAnim.cancel();
+      const pool = remainingPool();
+      const idx = pool.indexOf(state.currentId);
+      const nextId = pool[idx + delta];
+      if (nextId == null) { snapBackVertical(200); return; }
+      log(`上下滑过阈值 → ${delta > 0 ? '下一张' : '上一张'} #${nextId} · 入场 14%H / 260ms EaseOut${reduced() ? '（降级：120ms 纯淡入）' : ''}`);
+      setGestureText(`切换 → #${nextId}`);
+      setPhoto(nextId, { enter: delta > 0 ? 'next' : 'prev' });
+      updateReadout();
+    }
+
+    function animateZoomTo(z1, x1, y1, ms) {
+      const z0 = state.zoom, x0 = state.panX, y0 = state.panY;
+      if (reduced()) {
+        state.zoom = z1; state.panX = x1; state.panY = y1; applyCard(); updateReadout();
+        return;
+      }
+      zoomAnim.run(ms, EASE.out, e => {
+        state.zoom = z0 + (z1 - z0) * e;
+        state.panX = x0 + (x1 - x0) * e;
+        state.panY = y0 + (y1 - y0) * e;
+        applyCard();
+      });
+    }
+
+    function toggleZoom(x, y) {
+      zoomAnim.cancel();
+      if (state.zoom <= 1.011) {
+        state.chrome = false; syncChrome();
+        const b = maxPan(2);
+        const tx = clamp(W / 2 - x, -b.x, b.x);
+        const ty = clamp(H / 2 - y, -b.y, b.y);
+        animateZoomTo(2, tx, ty, 220);
+        log(`双击 → 2× 以 (${Math.round(x)},${Math.round(y)}) 为焦点${reduced() ? '（减少动态效果：直接就位）' : ' · 220ms EaseOut'}`);
+        setGestureText(`双击放大 2× · pan=(${tx.toFixed(0)}, ${ty.toFixed(0)})`);
+      } else {
+        animateZoomTo(1, 0, 0, 220);
+        log(`双击 → 还原 1×${reduced() ? '（减少动态效果：直接就位）' : ' · 220ms EaseOut'}`);
+        setGestureText('双击还原 1×');
+      }
+      updateReadout();
+    }
+
+    function startLive() {
+      state.livePlaying = true;
+      card.classList.add('playing');
+      log('LIVE 460ms 触发 → 静态在下层；同 fit 矩形 / 同变换层 120ms 淡入播放');
+      setGestureText('LIVE 播放中 · 松手停止');
+    }
+    function stopLive(immediate) {
+      if (!state.livePlaying) return;
+      state.livePlaying = false;
+      card.classList.remove('playing');
+      log(`LIVE 松手 → ${reduced() ? '80ms' : '100ms'} 淡出回静态并释放${immediate ? '（被其他手势打断）' : ''}`);
+    }
+
+    /* ---------- tap ---------- */
+    function cancelTapTimer() { if (singleTapTimer) { clearTimeout(singleTapTimer); singleTapTimer = null; } }
+    function handleTap(x, y) {
+      const now = performance.now();
+      const last = lastTap;
+      if (last && now - last.time <= 300 && Math.hypot(x - last.x, y - last.y) <= 28) {
+        cancelTapTimer(); lastTap = null;
+        toggleZoom(x, y);
+        return;
+      }
+      lastTap = { x, y, time: now };
+      cancelTapTimer();
+      singleTapTimer = setTimeout(() => {
+        if (lastTap && lastTap.time === now) {
+          lastTap = null;
+          setChrome(!state.chrome);
+        }
+      }, 300);
+    }
+
+    /* ---------- pointer handling ---------- */
+    function localPoint(e) {
+      const r = viewer.getBoundingClientRect();
+      const sx = W / r.width, sy = H / r.height;
+      return { x: (e.clientX - r.left) * sx, y: (e.clientY - r.top) * sy };
+    }
+    function cancelHold() {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    }
+    function resetDragState() {
+      cancelHold();
+      drag = null;
+      state.dragX = 0; state.dragY = 0; state.dragRot = 0; state.dragAlpha = 1;
+      hideBadge();
+    }
+
+    function onDown(e) {
+      if (state.mode !== 'roving' || state.screen !== 'viewer') return;
+      if (e.target && e.target.closest && e.target.closest('button, .toast, .summary, .topbar')) return;
+      if (state.flying) return; // 飞出 220ms 内照片层输入被丢弃（不抢点）
+      const pt = localPoint(e);
+      if (pointerPositionsSize() === 0) {
+        ignoreUntilAllUp = false;
+        if (pt.x < 24 || pt.x > W - 24) return; // 边缘 24dp 留给系统返回
+        if (zoomAnim.active) zoomAnim.cancel();
+      }
+      pointers.set(e.pointerId, pt);
+      if (pointers.size >= 2) {
+        cancelHold();
+        if (drag) { drag = null; }
+        cancelTapTimer(); lastTap = null;
+        stopLive(true);
+        hideBadge();
+        state.chrome = false; syncChrome();
+        startPinch();
+        return;
+      }
+      // first pointer → drag
+      const zoomed = state.zoom > 1.011;
+      const d = {
+        id: e.pointerId, startX: pt.x, startY: pt.y, startTime: performance.now(),
+        axis: null, moved: false, held: false, mode: zoomed ? 'pan' : 'view',
+        startPanX: state.panX, startPanY: state.panY,
+        dx: 0, dy: 0, boundary: false,
+        bakedX: 0, bakedY: 0, bakedScale: 1, bakedAlpha: 1
+      };
+      drag = d;
+      if (!zoomed) {
+        const p = currentPhoto();
+        if (p.live) {
+          cancelHold();
+          holdTimer = setTimeout(() => {
+            if (drag !== d || d.axis || d.moved || state.zoom > 1.011 || state.flying) return;
+            holdTimer = null;
+            d.held = true;
+            startLive();
+          }, 460);
+        }
+      }
+    }
+    function pointerPositionsSize() { return pointers.size; }
+
+    function onMove(e) {
+      if (!pointers.has(e.pointerId)) return;
+      const pt = localPoint(e);
+      pointers.set(e.pointerId, pt);
+      if (pinch) {
+        if (pointers.size >= 2) updatePinch();
+        return;
+      }
+      const d = drag;
+      if (!d || d.id !== e.pointerId) return;
+      const dx = pt.x - d.startX, dy = pt.y - d.startY;
+      const dist = Math.hypot(dx, dy);
+      if (holdTimer && dist > 8) cancelHold();
+      if (d.held) return;
+      if (d.mode === 'pan') {
+        if (dist > 3) d.moved = true;
+        if (!d.moved) return;
+        const b = maxPan(state.zoom);
+        state.panX = clamp(d.startPanX + dx, -b.x, b.x);
+        state.panY = clamp(d.startPanY + dy, -b.y, b.y);
+        applyCard();
+        setGestureText(`放大后拖动 · pan=(${state.panX.toFixed(0)}, ${state.panY.toFixed(0)}) · 上限 ±(${b.x.toFixed(0)}, ${b.y.toFixed(0)})`);
+        return;
+      }
+      if (ignoreUntilAllUp) return;
+      if (!d.axis && dist > 8) {
+        d.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+        cancelTapTimer(); lastTap = null;
+        if (enterAnim.active) {
+          enterAnim.cancel();
+          d.bakedX = state.enterX; d.bakedY = state.enterY; d.bakedScale = state.enterScale; d.bakedAlpha = state.enterAlpha;
+          state.enterX = 0; state.enterY = 0; state.enterScale = 1; state.enterAlpha = 1;
+        }
+      }
+      if (!d.axis) return;
+      if (d.axis === 'x') {
+        d.dx = dx; d.dy = 0;
+        state.dragX = d.bakedX + dx;
+        state.dragY = d.bakedY;
+        state.dragRot = clamp(dx / W * 6, -8, 8);
+        state.dragAlpha = d.bakedAlpha;
+        const p = clamp(Math.abs(dx) / (0.22 * W), 0, 2);
+        showBadge(dx < 0 ? 'left' : 'right', 'danger', clamp(0.55 + 0.45 * p, 0.55, 1));
+        setGestureText(`横拖 dx=${dx.toFixed(0)}px · p=${p.toFixed(2)} ${p >= 1 ? '≥ 阈值（松手飞出）' : `< 阈值`} · 倾斜 ${state.dragRot.toFixed(1)}°`);
+        applyCard();
+      } else {
+        d.dy = dy; d.dx = 0;
+        const pool = remainingPool();
+        const idx = pool.indexOf(state.currentId);
+        const boundary = idx <= 0 && dy > 0;
+        d.boundary = boundary;
+        const absY = Math.abs(dy);
+        if (boundary) {
+          const limit = 24;
+          const pull = limit * (1 - Math.exp(-absY / 64));
+          state.dragX = d.bakedX;
+          state.dragY = d.bakedY + pull;
+          state.dragRot = 0;
+          state.dragAlpha = clamp(1 - pull / H * 1.1, 0.48, 1) * d.bakedAlpha;
+          showBadge('down', 'neutral', 0.5);
+          setGestureText(`组首下滑 · 橡皮筋 ${pull.toFixed(1)}dp（渐近 24dp），松手 200ms 回位`);
+        } else {
+          const p = clamp(absY / (0.15 * H), 0, 2);
+          state.dragX = d.bakedX;
+          state.dragY = d.bakedY + dy;
+          state.dragRot = 0;
+          state.dragAlpha = clamp(1 - absY / H * 1.1, 0.48, 1) * d.bakedAlpha;
+          showBadge(dy < 0 ? 'up' : 'down', 'neutral', clamp(0.55 + 0.45 * p, 0.55, 1));
+          setGestureText(`纵拖 dy=${dy.toFixed(0)}px · p=${p.toFixed(2)} ${p >= 1 ? '≥ 阈值（松手切换）' : '< 阈值'} · alpha ${state.dragAlpha.toFixed(2)}`);
+        }
+        applyCard();
+      }
+    }
+
+    function onUp(e) {
+      if (!pointers.has(e.pointerId)) return;
+      const pt = localPoint(e);
+      pointers.delete(e.pointerId);
+      if (pointers.size === 0) ignoreUntilAllUp = false;
+      if (pinch) {
+        if (pointers.size < 2) endPinch();
+        return;
+      }
+      const d = drag;
+      if (!d || d.id !== e.pointerId) return;
+      drag = null;
+      cancelHold();
+      if (d.held || state.livePlaying) {
+        d.held = false;
+        stopLive(false);
+        hideBadge();
+        setGestureText('LIVE 已停止');
+        return;
+      }
+      if (ignoreUntilAllUp) { hideBadge(); return; }
+      const dx = pt.x - d.startX, dy = pt.y - d.startY;
+      const dist = Math.hypot(dx, dy);
+      const now = performance.now();
+      const elapsed = Math.max(1, now - d.startTime);
+      if (d.mode === 'pan') {
+        if (!d.moved && dist < 8) handleTap(pt.x, pt.y);
+        return;
+      }
+      if (d.axis === null) {
+        if (dist < 8) handleTap(pt.x, pt.y);
+        return;
+      }
+      if (d.axis === 'x') {
+        const v = Math.abs(dx) / elapsed;
+        const commit = Math.abs(dx) >= 0.22 * W || v >= 0.55;
+        hideBadge();
+        if (commit) {
+          const dir = dx < 0 ? -1 : 1;
+          startFly(dir);
+        } else {
+          snapBackHorizontal();
+        }
+        return;
+      }
+      if (d.axis === 'y') {
+        const v = Math.abs(dy) / elapsed;
+        const commit = Math.abs(dy) >= 0.15 * H || v >= 0.55;
+        hideBadge();
+        if (d.boundary) { snapBackVertical(200); return; }
+        if (!commit) { snapBackVertical(260); return; }
+        if (dy < 0) {
+          const pool = remainingPool();
+          const idx = pool.indexOf(state.currentId);
+          if (idx >= pool.length - 1) { goSummary('swipe'); return; }
+          switchPhoto(1);
+        } else {
+          const pool = remainingPool();
+          const idx = pool.indexOf(state.currentId);
+          if (idx <= 0) { snapBackVertical(200); return; }
+          switchPhoto(-1);
+        }
+      }
+    }
+
+    /* ---------- pinch ---------- */
+    function startPinch() {
+      const pts = [...pointers.values()].slice(-2);
+      if (pts.length < 2) return;
+      cancelHold();
+      drag = null;
+      const a = pts[0], b = pts[1];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      pinch = {
+        startDist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+        startZoom: state.zoom, startPanX: state.panX, startPanY: state.panY,
+        startMidX: mid.x, startMidY: mid.y
+      };
+      state.chrome = false; syncChrome();
+      hideBadge();
+      setGestureText(`捏合开始 · zoom=${state.zoom.toFixed(2)}×`);
+    }
+    function updatePinch() {
+      if (!pinch) return;
+      const pts = [...pointers.values()].slice(-2);
+      if (pts.length < 2) return;
+      const a = pts[0], b = pts[1];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+      const z = clamp(pinch.startZoom * dist / pinch.startDist, 1, 4);
+      const cx = W / 2, cy = H / 2;
+      const originX = (pinch.startMidX - cx - pinch.startPanX) / pinch.startZoom;
+      const originY = (pinch.startMidY - cy - pinch.startPanY) / pinch.startZoom;
+      const bnd = maxPan(z);
+      state.zoom = z;
+      state.panX = clamp(mid.x - cx - z * originX, -bnd.x, bnd.x);
+      state.panY = clamp(mid.y - cy - z * originY, -bnd.y, bnd.y);
+      applyCard();
+      setGestureText(`捏合 · zoom=${z.toFixed(2)}×（1–4× 钳制）· pan=(${state.panX.toFixed(0)}, ${state.panY.toFixed(0)})`);
+      updateReadout();
+    }
+    function endPinch() {
+      pinch = null;
+      if (pointers.size > 0) ignoreUntilAllUp = true;
+      if (state.zoom <= 1.02) {
+        const fromZ = state.zoom, fromX = state.panX, fromY = state.panY;
+        state.chrome = true; syncChrome();
+        if (reduced()) {
+          state.zoom = 1; state.panX = 0; state.panY = 0; applyCard();
+          log('捏合结束 ≤1.02× · 减少动态效果：即时复位 1×');
+        } else {
+          log('捏合结束 ≤1.02× → 归位 1× / 200ms EaseOut');
+          zoomAnim.run(200, EASE.out, e => {
+            const k = 1 - e;
+            state.zoom = 1 + (fromZ - 1) * k;
+            state.panX = fromX * k; state.panY = fromY * k;
+            applyCard();
+          });
+        }
+        setGestureText('捏合归位 → 1×');
+      } else {
+        setGestureText(`捏合结束 · 保持 ${state.zoom.toFixed(2)}×`);
+      }
+      updateReadout();
+    }
+
+    /* ---------- wheel (desktop pinch) ---------- */
+    function onWheel(e) {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (state.mode !== 'roving' || state.screen !== 'viewer') return;
+      e.preventDefault();
+      const pt = localPoint(e);
+      const nz = clamp(state.zoom * Math.exp(-e.deltaY * 0.0025), 1, 4);
+      if (nz <= 1.001) {
+        const z0 = state.zoom, x0 = state.panX, y0 = state.panY;
+        state.zoom = 1; state.panX = 0; state.panY = 0; state.chrome = true; syncChrome(); applyCard();
+        log('Ctrl/⌘+滚轮缩小 → 1× 复位');
+        updateReadout();
+        return;
+      }
+      const cx = W / 2, cy = H / 2;
+      const originX = (pt.x - cx - state.panX) / state.zoom;
+      const originY = (pt.y - cy - state.panY) / state.zoom;
+      const bnd = maxPan(nz);
+      state.zoom = nz;
+      state.panX = clamp(pt.x - cx - nz * originX, -bnd.x, bnd.x);
+      state.panY = clamp(pt.y - cy - nz * originY, -bnd.y, bnd.y);
+      if (nz > 1.011) { state.chrome = false; syncChrome(); }
+      applyCard();
+      setGestureText(`双指捏合（桌面）· zoom=${nz.toFixed(2)}× · pan=(${state.panX.toFixed(0)}, ${state.panY.toFixed(0)})`);
+      updateReadout();
+    }
+
+    /* ---------- mode switch / brand / groups ---------- */
+    function setMode(mode) {
+      if (state.mode === mode) return;
+      settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+      drag = null; cancelHold(); stopLive(true); hideBadge();
+      state.zoom = 1; state.panX = 0; state.panY = 0;
+      state.dragX = 0; state.dragY = 0; state.dragRot = 0; state.dragAlpha = 1;
+      state.enterX = 0; state.enterY = 0; state.enterScale = 1; state.enterAlpha = 1;
+      state.mode = mode;
+      state.chrome = true;
+      syncTabs(); syncChrome();
+      if (mode === 'groups') {
+        viewer.style.display = 'none';
+        groupsView.hidden = false;
+        animateContentIn(groupsView);
+        log('tab 漫游→拾忆：顶栏不动（位置/尺寸不变），内容区 150ms 交叉淡化');
+        setGestureText('拾忆列表（演示共用顶栏；返回漫游继续操作手势）');
+      } else {
+        groupsView.hidden = true;
+        viewer.style.display = 'block';
+        applyCard();
+        animateContentIn(viewer);
+        log('tab 拾忆→漫游：顶栏不动，内容区 150ms 交叉淡化');
+        setGestureText('等待操作');
+      }
+      updateReadout();
+    }
+    function animateContentIn(el) {
+      el.getAnimations().forEach(a => a.cancel());
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced() ? 120 : 150, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' });
+    }
+
+    function renderGroups() {
+      const titles = ['2025年5月 · 杭州', '2024年10月 · 苏州', '2023年8月 · 成都', '2022年12月 · 大理'];
+      groupsList.innerHTML = titles.map((title, i) => {
+        const p = PHOTOS[(i * 7) % 30];
+        return `<button class="group-card" data-group="${i}" aria-label="${title}"><img src="${p.src}" alt=""><div class="gc-copy"><div><h2>${title}</h2><p>${14 + i * 6} 张</p></div><span class="count">${14 + i * 6}</span></div></button>`;
+      }).join('');
+    }
+
+    /* ---------- toggles / reset ---------- */
+    function syncToggles() {
+      toggleReduced.setAttribute('aria-pressed', state.reducedMotion ? 'true' : 'false');
+      toggleHaptics.setAttribute('aria-pressed', state.haptics ? 'true' : 'false');
+      app.classList.toggle('reduced', state.reducedMotion);
+    }
+    function resetDemo() {
+      settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+      cancelHold(); cancelTapTimer();
+      clearTimeout(undoTimer); clearTimeout(toastTimer); clearTimeout(toastHideTimer); clearTimeout(hapticFlagTimer);
+      pointers.clear(); drag = null; pinch = null; ignoreUntilAllUp = false; lastTap = null; state.undo = null;
+      toastEl.hidden = true; toastEl.classList.remove('show', 'out', 'on-summary');
+      summaryEl.hidden = true;
+      summaryStats.getAnimations().forEach(a => a.cancel());
+      summaryAction.getAnimations().forEach(a => a.cancel());
+      state.toast = null; state.pending = new Set(); state.viewed = new Set();
+      state.flying = false; state.livePlaying = false; state.chrome = true;
+      state.mode = 'roving'; state.screen = 'viewer';
+      state.groupIndex = 0; state.groupIds = groupIdsFor(0);
+      groupsView.hidden = true; viewer.style.display = 'block';
+      state.zoom = 1; state.panX = 0; state.panY = 0;
+      state.dragX = 0; state.dragY = 0; state.dragRot = 0; state.dragAlpha = 1;
+      state.enterX = 0; state.enterY = 0; state.enterScale = 1; state.enterAlpha = 1;
+      badge.classList.remove('show'); badge.style.opacity = ''; badgeDir = null;
+      updateQueue(); syncTabs(); syncChrome(); syncToggles();
+      setPhoto(state.groupIds[0]);
+      setGestureText('等待操作');
+      updateReadout();
+      log('已重置演示');
+    }
+
+    /* ---------- events ---------- */
+    viewer.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    viewer.addEventListener('wheel', onWheel, { passive: false });
+    viewer.addEventListener('contextmenu', e => e.preventDefault());
+
+    tabRoving.addEventListener('click', () => setMode('roving'));
+    tabGroups.addEventListener('click', () => setMode('groups'));
+    brand.addEventListener('click', () => { if (state.mode === 'roving' && state.screen === 'viewer') skipGroupFromBrand(); });
+    nextGroupBtn.addEventListener('click', nextGroup);
+    toastUndo.addEventListener('click', undoMark);
+    $('#gearBtn').addEventListener('click', () => log('设置入口（原型未展开；规范：页面 180ms 淡入 + 8dp / 返回 120ms 淡出）'));
+    $('#queueBtn').addEventListener('click', () => log(`待删除区入口（原型未展开；当前待删 ${state.pending.size} 张）`));
+    $('#infoBtn').addEventListener('click', () => log('信息蒙层入口（原型未展开；规范：遮罩 200ms / 面板 260ms EaseOut）'));
+    groupsList.addEventListener('click', e => {
+      const b = e.target.closest('.group-card');
+      if (!b) return;
+      log(`拾忆组「${b.getAttribute('aria-label')}」：组内复用同一套手势与待删除（原型未展开）`);
+    });
+    toggleReduced.addEventListener('click', () => {
+      state.reducedMotion = !state.reducedMotion;
+      syncToggles();
+      log(`减少动态效果：${state.reducedMotion ? '开（位移/旋转/缩放动画取消，仅 ≤120ms 淡入淡出或直接就位）' : '关'}`);
+    });
+    toggleHaptics.addEventListener('click', () => {
+      state.haptics = !state.haptics;
+      syncToggles();
+      log(`触觉反馈：${state.haptics ? '开' : '关'}（真机跟随系统触感开关）`);
+    });
+    btnReset.addEventListener('click', resetDemo);
+    btnSummary.addEventListener('click', () => { if (state.mode !== 'roving') setMode('roving'); goSummary('manual'); });
+
+    /* ---------- boot ---------- */
+    state.groupIds = groupIdsFor(0);
+    renderGroups();
+    syncToggles();
+    syncTabs();
+    updateQueue();
+    setPhoto(state.groupIds[0]);
+    syncChrome();
+    setGestureText('等待操作');
+    updateReadout();
+    log('原型就绪：首组 10 张，含 LIVE 照片（#2，第 3 张）与横竖图混合');
+
+    /* debug / test hook */
+    window.__liuMotion = {
+      state,
+      PHOTOS,
+      resetDemo,
+      jumpSummary: () => goSummary('manual'),
+      snapshot() {
+        return {
+          mode: state.mode, screen: state.screen, groupIndex: state.groupIndex,
+          groupIds: state.groupIds.slice(), currentId: state.currentId,
+          pending: [...state.pending], viewed: [...state.viewed],
+          undo: state.undo ? { ...state.undo } : null,
+          toastVisible: !toastEl.hidden && toastEl.classList.contains('show'),
+          toastText: toastText.textContent, toastCount: toastCount.textContent,
+          summaryVisible: !summaryEl.hidden,
+          chromeHidden: app.classList.contains('chrome-hidden'),
+          zoom: state.zoom, panX: state.panX, panY: state.panY,
+          livePlaying: state.livePlaying, flying: state.flying,
+          reducedMotion: state.reducedMotion, haptics: state.haptics,
+          cardTransform: card.style.transform, cardOpacity: card.style.opacity,
+          stats: { total: sumTotal.textContent, viewed: sumViewed.textContent, pending: sumPending.textContent },
+          log: state.log.slice(-30)
+        };
+      }
+    };
+  })();
+  </script>
+</body>
+</html>
