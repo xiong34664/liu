@@ -1,7 +1,6 @@
 package com.randomphoto.app.ui
 import android.content.*
 import android.net.Uri
-import android.provider.DocumentsContract
 import android.util.Log
 import java.io.File
 import androidx.activity.compose.BackHandler
@@ -202,10 +201,6 @@ private val galleryPackages = listOf(
     "com.oplus.gallery", "com.vivo.gallery", "com.iqoo.gallery", "com.huawei.photos",
     "com.hihonor.photos", "com.oneplus.gallery", "com.motorola.gallery",
 )
-private val fileManagerPackages = listOf(
-    "com.google.android.documentsui", "com.android.documentsui", "com.android.fileexplorer",
-    "com.miui.fileexplorer", "com.sec.android.app.myfiles",
-)
 /** 在系统应用中选择明确的处理组件，绕过包含第三方 App 的「打开方式」选择框。 */
 private fun resolveSystemComponent(
     context: Context,
@@ -237,22 +232,6 @@ fun openWithGallery(context: Context, photo: PhotoEntity): Boolean {
         true
     } catch (e: Exception) {
         Log.w("PhotoOpen", "openWithGallery failed", e)
-        false
-    }
-}
-fun openWithFolder(context: Context, photo: PhotoEntity): Boolean {
-    val rel = photo.relativePath.trim().trim('/').trimEnd('/')
-    if (rel.isEmpty()) return false
-    return try {
-        val uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
-        val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        val component = resolveSystemComponent(context, intent, fileManagerPackages) ?: return false
-        context.startActivity(Intent(intent).setComponent(component))
-        true
-    } catch (e: Exception) {
-        Log.w("PhotoOpen", "openWithFolder failed", e)
         false
     }
 }
@@ -301,30 +280,25 @@ fun PhotoInfoSheet(
             InfoDetailRow("文件信息", fileInfo)
             InfoDetailRow("拍摄参数", camera)
             HorizontalDivider(color = AppColors.DividerStrong, thickness = 1.dp)
-            Column(modifier = Modifier.padding(vertical = 14.dp)) {
+            Column(modifier = Modifier.padding(vertical = 6.dp)) {
                 Text(
                     "文件路径",
                     style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight(500), color = AppColors.TextMeta),
                 )
-                Spacer(Modifier.height(4.dp))
                 Text(
                     fullPath,
                     style = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, color = AppColors.TextPrimary),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = fullPath },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button, onClickLabel = "在相册中打开") {
+                            val ok = openWithGallery(context, photo)
+                            if (ok) onDismiss() else onMessage("无法打开")
+                        }
+                        .padding(vertical = 13.dp)
+                        .semantics { contentDescription = fullPath },
                 )
-                Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PathActionButton(R.drawable.ic_image, "相册", Modifier.weight(1f)) {
-                        val ok = openWithGallery(context, photo)
-                        if (ok) onDismiss() else onMessage("无法打开照片")
-                    }
-                    PathActionButton(R.drawable.ic_folder, "文件夹", Modifier.weight(1f)) {
-                        val ok = openWithFolder(context, photo)
-                        if (ok) onDismiss() else onMessage("无法打开文件夹")
-                    }
-                }
             }
         }
     }
@@ -339,18 +313,5 @@ private fun InfoDetailRow(label: String, value: String) {
         )
         Spacer(Modifier.height(4.dp))
         Text(value, style = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, color = AppColors.TextPrimary))
-    }
-}
-@Composable
-private fun PathActionButton(@DrawableRes iconRes: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Row(
-        modifier = modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF242426)).clickable(role = Role.Button, onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(iconRes), null, Modifier.size(19.dp), tint = Color.White)
-        Spacer(Modifier.width(8.dp))
-        Text(label, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(600), color = Color.White))
     }
 }
