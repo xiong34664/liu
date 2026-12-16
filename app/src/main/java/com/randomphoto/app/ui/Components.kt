@@ -1,6 +1,9 @@
 package com.randomphoto.app.ui
 import android.content.*
+import android.net.Uri
 import android.provider.DocumentsContract
+import android.util.Log
+import java.io.File
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.*
@@ -218,13 +221,22 @@ private fun resolveSystemComponent(
 }
 fun openWithGallery(context: Context, photo: PhotoEntity): Boolean {
     return try {
-        val intent = Intent(Intent.ACTION_VIEW)
+        val base = Intent(Intent.ACTION_VIEW)
             .setDataAndType(photo.contentUri, photo.mime ?: "image/*")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        val component = resolveSystemComponent(context, intent, galleryPackages) ?: return false
-        context.startActivity(Intent(intent).setComponent(component))
+        val component = resolveSystemComponent(context, base, galleryPackages) ?: return false
+        // MIUI Gallery 用 MediaStore id 解析缩略图库时对旧照片会回退到首张；file:// 路径能精确定位。
+        val intent = if (component.packageName == "com.miui.gallery") {
+            val file = File(photo.fullPath)
+            if (file.exists()) Intent(Intent.ACTION_VIEW)
+                .setDataAndType(Uri.fromFile(file), photo.mime ?: "image/*")
+                .setComponent(component)
+            else base.setComponent(component)
+        } else base.setComponent(component)
+        context.startActivity(intent)
         true
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        Log.w("PhotoOpen", "openWithGallery failed", e)
         false
     }
 }
@@ -239,7 +251,8 @@ fun openWithFolder(context: Context, photo: PhotoEntity): Boolean {
         val component = resolveSystemComponent(context, intent, fileManagerPackages) ?: return false
         context.startActivity(Intent(intent).setComponent(component))
         true
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        Log.w("PhotoOpen", "openWithFolder failed", e)
         false
     }
 }
