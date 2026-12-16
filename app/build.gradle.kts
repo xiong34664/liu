@@ -1,8 +1,22 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+}
+
+// Release signing credentials live in the untracked local.properties file (never in git).
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val releaseSigningKeys = listOf("releaseStoreFile", "releaseStorePassword", "releaseKeyAlias", "releaseKeyPassword")
+val releaseSigningValues = releaseSigningKeys.associateWith { localProperties.getProperty(it)?.takeIf { value -> value.isNotBlank() } }
+val missingReleaseSigningKeys = releaseSigningValues.filterValues { value -> value == null }.keys
+if (missingReleaseSigningKeys.isNotEmpty()) {
+    error("Missing release signing properties in local.properties: ${missingReleaseSigningKeys.joinToString(", ")}. Add releaseStoreFile, releaseStorePassword, releaseKeyAlias and releaseKeyPassword.")
 }
 
 android {
@@ -17,9 +31,21 @@ android {
         versionName = "1.1"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file(releaseSigningValues.getValue("releaseStoreFile")!!)
+            storePassword = releaseSigningValues.getValue("releaseStorePassword")
+            keyAlias = releaseSigningValues.getValue("releaseKeyAlias")
+            keyPassword = releaseSigningValues.getValue("releaseKeyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
