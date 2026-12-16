@@ -10,6 +10,8 @@ import androidx.activity.compose.*
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -40,6 +42,7 @@ private enum class Screen { HOME, GROUP_VIEWER, PENDING, SETTINGS, GROUP_SIZE, F
 private enum class HomeMode { ROVING, GROUPS }
 @Composable fun AppRoot(vm: AppViewModel) {
     val context = LocalContext.current
+    val reduced = rememberReducedMotion()
     val settings by vm.settings.collectAsState()
     val settingsLoaded by vm.settingsLoaded.collectAsState()
     var access by remember { mutableStateOf(checkAccess(context)) }
@@ -71,26 +74,38 @@ private enum class HomeMode { ROVING, GROUPS }
             val groupsListState = rememberLazyListState()
             fun push(screen: Screen) { backStack.add(screen) }
             fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
-            when (val current = backStack.last()) {
-                Screen.HOME, Screen.GROUP_VIEWER -> {
-                    val inGroup = current == Screen.GROUP_VIEWER
-                    if (!inGroup && homeMode == HomeMode.GROUPS) {
-                        GroupsScreen(vm, groupsListState, { homeMode = HomeMode.ROVING }, { push(Screen.SETTINGS) }, { push(Screen.PENDING) }) { title, photoIds ->
-                            vm.openGroup(title, photoIds); push(Screen.GROUP_VIEWER)
+            val shift = with(LocalDensity.current) { 8.dp.roundToPx() }
+            AnimatedContent(targetState = backStack.last(),
+                transitionSpec = {
+                    val enteringGuide = targetState == Screen.GUIDE; val leavingGuide = initialState == Screen.GUIDE
+                    val enterT = tween<Float>(if (reduced) Motion.FAST else Motion.PAGE_IN, easing = Motion.EaseOut)
+                    val enter = if (enteringGuide) EnterTransition.None else fadeIn(enterT) + slideInVertically(tween(if (reduced) Motion.FAST else Motion.PAGE_IN, easing = Motion.EaseOut)) { if (reduced) 0 else shift }
+                    val exitMs = if (reduced) Motion.FAST else if (leavingGuide) Motion.GUIDE_OUT else Motion.PAGE_OUT
+                    (enter togetherWith fadeOut(tween(exitMs, easing = Motion.EaseIn))) using SizeTransform(clip = false)
+                }, label = "page") { current ->
+                when (current) {
+                    Screen.HOME, Screen.GROUP_VIEWER -> {
+                        val inGroup = current == Screen.GROUP_VIEWER
+                        Crossfade(targetState = homeMode, animationSpec = tween(if (reduced) Motion.FAST else 150, easing = Motion.EaseInOut), label = "homeMode") { mode ->
+                            if (!inGroup && mode == HomeMode.GROUPS) {
+                                GroupsScreen(vm, groupsListState, { homeMode = HomeMode.ROVING }, { push(Screen.SETTINGS) }, { push(Screen.PENDING) }) { title, photoIds ->
+                                    vm.openGroup(title, photoIds); push(Screen.GROUP_VIEWER)
+                                }
+                            } else {
+                                ViewerScreen( vm, access == AccessLevel.PARTIAL, { requestPermissions() }, { homeMode = HomeMode.GROUPS },
+                                    { push(Screen.PENDING) }, { push(Screen.FOLDERS) }, { push(Screen.SETTINGS) }, { syncFromPermission() },
+                                    current == Screen.HOME && !settings.guideSeen, { vm.markGuideSeen() }, inGroup, if (inGroup) ({ vm.closeGroup(); pop() }) else null, )
+                            }
                         }
-                    } else {
-                        ViewerScreen( vm, access == AccessLevel.PARTIAL, { requestPermissions() }, { homeMode = HomeMode.GROUPS },
-                            { push(Screen.PENDING) }, { push(Screen.FOLDERS) }, { push(Screen.SETTINGS) }, { syncFromPermission() },
-                            current == Screen.HOME && !settings.guideSeen, { vm.markGuideSeen() }, inGroup, if (inGroup) ({ vm.closeGroup(); pop() }) else null, )
                     }
+                    Screen.PENDING -> PendingScreen(vm, { pop() }, { vm.closeGroup(); homeMode = HomeMode.ROVING; backStack.clear(); backStack.add(Screen.HOME) })
+                    Screen.SETTINGS -> SettingsScreen( vm, { pop() }, { push(Screen.GROUP_SIZE) }, { push(Screen.FOLDERS) }, { push(Screen.GUIDE) }, { push(Screen.PRIVACY) }, { push(Screen.ABOUT) }, )
+                    Screen.GROUP_SIZE -> GroupSizeScreen(vm, { pop() })
+                    Screen.FOLDERS -> FoldersScreen(vm, { pop() })
+                    Screen.PRIVACY -> PrivacyScreen { pop() }
+                    Screen.ABOUT -> AboutScreen { pop() }
+                    Screen.GUIDE -> GuideScreen { pop() }
                 }
-                Screen.PENDING -> PendingScreen(vm, { pop() }, { vm.closeGroup(); homeMode = HomeMode.ROVING; backStack.clear(); backStack.add(Screen.HOME) })
-                Screen.SETTINGS -> SettingsScreen( vm, { pop() }, { push(Screen.GROUP_SIZE) }, { push(Screen.FOLDERS) }, { push(Screen.GUIDE) }, { push(Screen.PRIVACY) }, { push(Screen.ABOUT) }, )
-                Screen.GROUP_SIZE -> GroupSizeScreen(vm, { pop() })
-                Screen.FOLDERS -> FoldersScreen(vm, { pop() })
-                Screen.PRIVACY -> PrivacyScreen { pop() }
-                Screen.ABOUT -> AboutScreen { pop() }
-                Screen.GUIDE -> GuideScreen { pop() }
             }
         }
     }
@@ -123,8 +138,9 @@ private fun requiredPermissions(): Array<String> = buildList {
                 else -> LazyColumn( state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 26.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp), ) {
                     items(state.groups, key = { it.title }) { group -> val count = group.photoIds.size
-                        Box( Modifier.fillMaxWidth().height(166.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)
-                                .semantics { contentDescription = "${group.title}，$count 张" }.clickable { onOpenGroup(group.title, group.photoIds) }, ) {
+                        val interaction = remember { MutableInteractionSource() }
+                        Box( Modifier.fillMaxWidth().height(166.dp).pressScale(interaction, 0.985f).clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)
+                                .semantics { contentDescription = "${group.title}，$count 张" }.clickable(interactionSource = interaction, indication = null) { onOpenGroup(group.title, group.photoIds) }, ) {
                             group.cover?.let { PhotoThumbnail(it, Modifier.fillMaxSize()) }
                             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.34f to Color.Transparent, 1f to Color(0xC2000000))))
                             Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 15.dp, end = 15.dp, bottom = 13.dp), verticalAlignment = Alignment.Bottom) {
@@ -145,6 +161,7 @@ private fun requiredPermissions(): Array<String> = buildList {
 }
 @Composable fun PendingScreen(vm: AppViewModel, onBack: () -> Unit, onContinueBrowse: () -> Unit) {
     val context = LocalContext.current
+    val view = LocalView.current
     val items by vm.pendingPhotos.collectAsState()
     val toast by vm.toast.collectAsState()
     var viewerId by remember { mutableStateOf<Long?>(null) }
@@ -189,8 +206,9 @@ private fun requiredPermissions(): Array<String> = buildList {
                     LazyVerticalGrid( columns = GridCells.Fixed(3), modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 2.dp, end = 2.dp, bottom = 100.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp), ) {
                         items(items, key = { it.id }) { photo -> val dateLabel = TimeRules.formatDate(photo.effectiveTimeMs)
-                            Box( Modifier.aspectRatio(1f).clip(RoundedCornerShape(3.dp)).background(AppColors.SurfaceElevated)
-                                    .semantics { contentDescription = "查看 $dateLabel 的照片" }.clickable { viewerId = photo.id }, ) { PhotoThumbnail(photo, Modifier.fillMaxSize()) }
+                            val interaction = remember { MutableInteractionSource() }
+                            Box( Modifier.aspectRatio(1f).pressScale(interaction, 0.985f).clip(RoundedCornerShape(3.dp)).background(AppColors.SurfaceElevated)
+                                    .semantics { contentDescription = "查看 $dateLabel 的照片" }.clickable(interactionSource = interaction, indication = null) { viewerId = photo.id }, ) { PhotoThumbnail(photo, Modifier.fillMaxSize()) }
                         }
                     }
                 }
@@ -201,23 +219,16 @@ private fun requiredPermissions(): Array<String> = buildList {
                 }
             }
         }
-        if (confirmOpen && items.isNotEmpty()) {
-            val scrimInteraction = remember { MutableInteractionSource() }
-            Box(Modifier.fillMaxSize().background(Color(0xB8000000)).clickable(interactionSource = scrimInteraction, indication = null) { confirmOpen = false })
+        SheetContainer(confirmOpen && items.isNotEmpty(), { confirmOpen = false }, Color(0xB8000000)) {
             Column( Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                     .background(AppColors.Surface).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 26.dp), ) {
                 Text("删除 ${items.size} 张照片？", style = TextStyle(fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight(680), color = AppColors.TextPrimary))
                 Spacer(Modifier.height(10.dp)); Text("会移到系统「最近删除」，30 天内可恢复。", style = AppTextStyles.Secondary); Spacer(Modifier.height(22.dp))
-                PrimaryButton("确认删除", danger = true, onClick = { confirmOpen = false; pendingRequest = items.map { it.id } })
+                PrimaryButton("确认删除", danger = true, onClick = { view.confirmTick(); confirmOpen = false; pendingRequest = items.map { it.id } })
                 Spacer(Modifier.height(5.dp)); MutedTextButton("取消", onClick = { confirmOpen = false }, modifier = Modifier.fillMaxWidth())
             }
         }
-        val currentToast = toast
-        if (currentToast != null) {
-            ToastBar(currentToast, { vm.undoLastMark() }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(
-                bottom = if (viewing != null) 88.dp else if (items.isNotEmpty() && viewerId == null) 92.dp else 22.dp
-            ))
-        }
+        ToastHost(toast, { vm.undoLastMark(view.lightTickLater()) }, Modifier.align(Alignment.BottomCenter), if (viewing != null) 88.dp else if (items.isNotEmpty() && viewerId == null) 92.dp else 22.dp)
     }
 }
 @Composable private fun PendingPhotoViewer(photo: PhotoEntity, index: Int, total: Int, onBack: () -> Unit, onRestore: () -> Unit, onMessage: (String) -> Unit) {
@@ -251,7 +262,7 @@ private fun requiredPermissions(): Array<String> = buildList {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 22.dp)) {
             PrimaryButton("移出待删除", onClick = onRestore)
         }
-        if (showInfo) PhotoInfoSheet(photo, { showInfo = false }, onMessage)
+        PhotoInfoSheet(photo, showInfo, { showInfo = false }, onMessage)
     }
 }
 private const val MAX_TRASH_BATCH = 500
@@ -263,7 +274,8 @@ private const val MAX_TRASH_BATCH = 500
     }
 }
 @Composable private fun HeaderTextAction(label: String, onClick: () -> Unit) {
-    Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(CircleShape).clickable(onClick = onClick).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).pressScale(interaction).clip(CircleShape).clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
         Text(label, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(650), color = Color.White))
     }
 }
@@ -304,7 +316,8 @@ private const val MAX_TRASH_BATCH = 500
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
                 DeckRules.GROUP_SIZES.forEachIndexed { index, size -> if (index > 0) HorizontalDivider(color = Color(0xFF1C1C1F), thickness = 1.dp)
                     val selected = settings.groupSize == size
-                    Row( Modifier.fillMaxWidth().heightIn(min = 58.dp).selectable(selected = selected, role = Role.RadioButton, onClick = { vm.setGroupSize(size) }).padding(horizontal = 16.dp),
+                    val interaction = remember(size) { MutableInteractionSource() }
+                    Row( Modifier.fillMaxWidth().heightIn(min = 58.dp).background(pressColor(interaction, Color.Transparent)).selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = { vm.setGroupSize(size) }).padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically, ) {
                         Box(Modifier.size(22.dp).clip(CircleShape).border(1.5.dp, if (selected) Color.White else Color(0xFF55555B), CircleShape), Alignment.Center) {
                             if (selected) Box(Modifier.size(12.dp).clip(CircleShape).background(Color.White))
@@ -317,7 +330,8 @@ private const val MAX_TRASH_BATCH = 500
     }
 }
 @Composable private fun SettingsRow(@DrawableRes iconRes: Int, title: String, value: String? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).background(pressColor(interaction, Color.Transparent)).clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(34.dp).clip(RoundedCornerShape(7.dp)).background(AppColors.IconTile), contentAlignment = Alignment.Center) {
             Icon(painterResource(iconRes), null, Modifier.size(18.dp), tint = Color.White)
         }
@@ -347,8 +361,9 @@ private const val MAX_TRASH_BATCH = 500
             }
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 folders.forEach { folder -> val checked = folder.bucketId in selected
-                    Row( Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)
-                            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { newValue ->
+                    val interaction = remember(folder.bucketId) { MutableInteractionSource() }
+                    Row( Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(8.dp)).background(pressColor(interaction, AppColors.Surface))
+                            .toggleable(value = checked, interactionSource = interaction, indication = null, role = Role.Checkbox, onValueChange = { newValue ->
                                 val next = selected.toMutableSet(); if (newValue) next.add(folder.bucketId) else next.remove(folder.bucketId); vm.setFolders(next)
                             }).padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, ) {
                         Box(Modifier.size(50.dp).clip(RoundedCornerShape(5.dp)).background(AppColors.SurfaceElevated)) { PhotoThumbnail(folder.cover, Modifier.fillMaxSize()) }

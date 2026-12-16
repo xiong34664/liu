@@ -313,6 +313,8 @@ object PhotoImageSupport {
         if (widthPx > 0 && heightPx > 0) { builder.size(widthPx, heightPx); builder.memoryCacheKey(memoryCacheKey(photo, widthPx, heightPx)) }
         return builder.build()
     }
+    fun isCached(context: Context, photo: PhotoEntity, widthPx: Int, heightPx: Int): Boolean =
+        context.imageLoader.memoryCache?.get(coil.memory.MemoryCache.Key(memoryCacheKey(photo, widthPx, heightPx))) != null
     fun prefetch(context: Context, photos: List<PhotoEntity>, widthPx: Int, heightPx: Int) {
         if (widthPx <= 0 || heightPx <= 0) return
         val loader = context.imageLoader
