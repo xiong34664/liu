@@ -481,21 +481,16 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
     val off = with(LocalDensity.current) { 6.dp.toPx() }
     val layer = Modifier.graphicsLayer { alpha = progress.value; translationY = if (reduced) 0f else (1f - progress.value) * off }
     Box(Modifier.fillMaxSize().background(AppColors.Background)) {
-        Column(Modifier.fillMaxSize().then(layer)) {
-            Spacer(Modifier.weight(0.30f))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
-                SummaryStat("${summary.total}", "本组", Modifier.weight(1f)); SummaryStat("${summary.viewed}", "已看", Modifier.weight(1f)); SummaryStat("${summary.pending}", "待删除", Modifier.weight(1f))
+        Column(Modifier.fillMaxSize().then(layer), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.weight(0.40f))
+            Column(Modifier.clearAndSetSemantics { contentDescription = "本组已清理 ${summary.pending} 张照片" }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("${summary.pending}", style = TextStyle(fontSize = 60.sp, lineHeight = 64.sp, fontWeight = FontWeight(600), color = Color.White, fontFeatureSettings = "tnum"))
+                Spacer(Modifier.height(9.dp))
+                Text("张照片已清理", style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFB8B8BD)))
             }
-            Spacer(Modifier.weight(0.70f))
+            Spacer(Modifier.weight(0.60f))
         }
         ToastHost(toast, onUndo, Modifier.align(Alignment.BottomCenter), 92.dp)
         PrimaryButton( "下一组", onClick = onNextGroup, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 0.dp).padding(bottom = 24.dp).then(layer), )
-    }
-}
-@Composable private fun SummaryStat(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = TextStyle(fontSize = 38.sp, lineHeight = 44.sp, fontWeight = FontWeight(600), color = Color.White, fontFeatureSettings = "tnum"))
-        Spacer(Modifier.height(5.dp))
-        Text(label, style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Color(0xFF94949B)))
     }
 }
