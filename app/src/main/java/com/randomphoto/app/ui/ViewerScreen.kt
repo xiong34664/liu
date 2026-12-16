@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -125,7 +126,6 @@ fun ViewerScreen(
     val streamReady by vm.streamReady.collectAsState()
     val upcoming by vm.upcoming.collectAsState()
     val toast by vm.toast.collectAsState()
-    val indexing by vm.indexing.collectAsState()
     val activeGroup by vm.activeGroup.collectAsState()
     val summary by vm.summary.collectAsState()
     var wasSummary by remember { mutableStateOf(false) }
@@ -182,7 +182,6 @@ fun ViewerScreen(
                 groupTitle = activeGroup?.title,
                 groupProgress = activeGroup?.let { "${it.seen} / ${it.total}" },
                 onBackGroups = onBackGroups,
-                groupsReady = !indexing,
             )
             inGroup -> EmptyState(R.drawable.ic_image, "这一组看完了") {
                 if (onBackGroups != null) PrimaryButton("返回拾忆", onClick = onBackGroups)
@@ -224,7 +223,6 @@ private fun ViewerContent(
     groupTitle: String? = null,
     groupProgress: String? = null,
     onBackGroups: (() -> Unit)? = null,
-    groupsReady: Boolean = true,
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -564,11 +562,11 @@ private fun ViewerContent(
             exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it / 3 },
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (groupMode) {
+            if (groupMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     RoundIconButton(R.drawable.ic_back, "返回拾忆", { onBackGroups?.invoke() }, size = 48.dp, iconSize = 20.dp)
                     Box(modifier = Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -587,17 +585,17 @@ private fun ViewerContent(
                             }
                         }
                     }
-                } else {
-                    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Text("流", style = TextStyle(fontSize = 22.sp, lineHeight = 24.sp, fontWeight = FontWeight(700), color = Color.White))
-                    }
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        ModeSwitch(groupsReady = groupsReady, onGroups = onOpenGroups)
-                    }
-                    RoundIconButton(R.drawable.ic_settings, "设置", onOpenSettings, size = 48.dp, iconSize = 21.dp)
-                    Spacer(Modifier.width(6.dp))
+                    QueuePill(count = pendingCount, onClick = onOpenPending)
                 }
-                QueuePill(count = pendingCount, onClick = onOpenPending)
+            } else {
+                ModeTopBar(
+                    groupsSelected = false,
+                    pendingCount = pendingCount,
+                    onSelectRoving = {},
+                    onSelectGroups = onOpenGroups,
+                    onOpenSettings = onOpenSettings,
+                    onOpenPending = onOpenPending,
+                )
             }
         }
 
@@ -686,41 +684,91 @@ private fun GestureIntentBadge(ui: ViewerUiState, modifier: Modifier = Modifier)
     }
 }
 
+/** 漫游页与拾忆列表页共用的顶栏：流 brand + 居中模式切换 + 右侧设置齿轮与待删除区入口（各 48dp）。 */
 @Composable
-private fun ModeSwitch(groupsReady: Boolean, onGroups: () -> Unit) {
-    Row(
-        modifier = Modifier.height(46.dp).clip(CircleShape).background(AppColors.Surface).padding(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
+internal fun ModeTopBar(
+    groupsSelected: Boolean,
+    pendingCount: Int,
+    onSelectRoving: () -> Unit,
+    onSelectGroups: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenPending: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp),
     ) {
-        Box(
-            modifier = Modifier.height(40.dp).widthIn(min = 68.dp).clip(CircleShape).background(Color.White).clickable { },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("漫游", style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(600), color = Color(0xFF090909)))
+        Box(modifier = Modifier.size(48.dp).align(Alignment.CenterStart), contentAlignment = Alignment.Center) {
+            Text("流", style = TextStyle(fontSize = 22.sp, lineHeight = 24.sp, fontWeight = FontWeight(700), color = Color.White))
         }
-        Box(
-            modifier = Modifier.height(40.dp).widthIn(min = 68.dp).clip(CircleShape).clickable(enabled = groupsReady, onClick = onGroups),
-            contentAlignment = Alignment.Center,
+        ModeSwitch(
+            groupsSelected = groupsSelected,
+            onSelectRoving = onSelectRoving,
+            onSelectGroups = onSelectGroups,
+            modifier = Modifier.align(Alignment.Center),
+        )
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                if (groupsReady) "拾忆" else "整理中",
-                style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(600), color = AppColors.TextSecondary),
-            )
+            RoundIconButton(R.drawable.ic_settings, "设置", onOpenSettings, size = 48.dp, iconSize = 21.dp)
+            QueuePill(count = pendingCount, onClick = onOpenPending, compact = true)
         }
     }
 }
 
 @Composable
-private fun QueuePill(count: Int, onClick: () -> Unit) {
+private fun ModeSwitch(
+    groupsSelected: Boolean,
+    onSelectRoving: () -> Unit,
+    onSelectGroups: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.height(48.dp).clip(CircleShape).background(AppColors.Surface),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ModeTab("漫游", selected = !groupsSelected, onClick = onSelectRoving)
+        ModeTab("拾忆", selected = groupsSelected, onClick = onSelectGroups)
+    }
+}
+
+@Composable
+private fun ModeTab(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
-        modifier = Modifier.size(width = 56.dp, height = 48.dp).clip(CircleShape).background(AppColors.Surface)
+        modifier = Modifier.height(48.dp).widthIn(min = 56.dp).clip(CircleShape)
+            .background(if (selected) Color.White else Color.Transparent)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = TextStyle(
+                fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(600),
+                color = if (selected) Color(0xFF090909) else AppColors.TextSecondary,
+            ),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun QueuePill(count: Int, onClick: () -> Unit, compact: Boolean = false) {
+    Box(
+        modifier = Modifier.size(width = if (compact) 48.dp else 56.dp, height = 48.dp).clip(CircleShape).background(AppColors.Surface)
             .semantics { contentDescription = "待删除区，$count 张" }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(R.drawable.ic_archive), null, Modifier.size(19.dp).offset(x = (-4).dp, y = 3.dp), tint = Color.White)
+        Icon(
+            painterResource(R.drawable.ic_archive), null,
+            Modifier.size(19.dp).offset(x = if (compact) (-6).dp else (-4).dp, y = if (compact) 5.dp else 3.dp),
+            tint = Color.White,
+        )
         Box(
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp)
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = if (compact) 1.dp else 2.dp, end = if (compact) 1.dp else 2.dp)
                 .heightIn(min = 20.dp).widthIn(min = 20.dp).clip(CircleShape)
                 .background(AppColors.DeleteSignal).border(2.dp, Color.Black, CircleShape).padding(horizontal = 4.dp),
             contentAlignment = Alignment.Center,

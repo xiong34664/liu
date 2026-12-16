@@ -61,7 +61,7 @@ object DeckSessionRules {
     fun summary(groupIds: List<Long>, groupSize: Int, viewedPositions: Set<Int>, pendingIds: Set<Long>): GroupSummary =
         GroupSummary(groupSize, viewedPositions.count { it in groupIds.indices }, groupIds.count { it in pendingIds })
 }
-/** 回忆组固定顺序列表：进入时锁定顺序，上下滑只移下标，看完一轮重置；不涉及每组张数/总结。 */
+/** 拾忆组固定顺序列表：进入时锁定顺序，上下滑只移下标，看完一轮重置；不涉及每组张数/总结。 */
 class MemoryGroupSequence(private val ids: List<Long>) {
     var index: Int = 0; private set
     var cycles: Int = 0; private set

@@ -50,7 +50,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }.sortedWith(compareByDescending<FolderUiItem> { it.count }.thenBy { it.name })
     }.flowOn(Dispatchers.Default).distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    /** 回忆组只在列表页订阅时计算。 */
+    /** 拾忆组只在列表页订阅时计算。 */
     val groupsState: StateFlow<GroupsUiState> =
         combine(repo.photos, repo.pendingIdsFlow, _settings) { all, pendingIdsRaw, s ->
             val pendingIds = pendingIdsRaw.toHashSet()
@@ -102,7 +102,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var resolvedBoundary: Long? = null
     private var resolvedPending: Set<Long>? = null
     private var resolvedDeck: List<Long>? = null
-    // 回忆组固定顺序会话
+    // 拾忆组固定顺序会话
     private var activeGroupInfo: ActiveGroupInfo? = null
     private var memorySequence: MemoryGroupSequence? = null
     private var memoryPhotosById: Map<Long, PhotoEntity> = emptyMap()
@@ -531,7 +531,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         toastJob?.cancel(); _toast.value = ToastState(message, actionLabel, serial)
         toastJob = viewModelScope.launch { delay(durationMs); if (_toast.value?.serial == serial) _toast.value = null }
     }
-    // ---- 回忆组浏览（固定顺序，不受每组张数/总结影响） ----
+    // ---- 拾忆组浏览（固定顺序，不受每组张数/总结影响） ----
     private fun usableMemory(id: Long): Boolean { val photo = memoryPhotosById[id] ?: return false; return id !in pendingIds && inScope(photo, _settings.value) }
     private fun updateMemoryGroupStateLocked() {
         val info = activeGroupInfo ?: return; val seq = memorySequence ?: return

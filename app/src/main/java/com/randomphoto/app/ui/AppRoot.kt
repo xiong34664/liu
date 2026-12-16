@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +20,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
 private enum class AccessLevel { NONE, PARTIAL, FULL }
-private enum class Screen { HOME, GROUPS, GROUP_VIEWER, PENDING, SETTINGS, GROUP_SIZE, FOLDERS, PRIVACY, ABOUT, GUIDE }
+private enum class Screen { HOME, GROUP_VIEWER, PENDING, SETTINGS, GROUP_SIZE, FOLDERS, PRIVACY, ABOUT, GUIDE }
+private enum class HomeMode { ROVING, GROUPS }
 @Composable
 fun AppRoot(vm: AppViewModel) {
     val context = LocalContext.current
@@ -62,39 +64,46 @@ fun AppRoot(vm: AppViewModel) {
         )
         else -> {
             val backStack = remember { mutableStateListOf(Screen.HOME) }
+            var homeMode by remember { mutableStateOf(HomeMode.ROVING) }
+            val groupsListState = rememberLazyListState()
             fun push(screen: Screen) { backStack.add(screen) }
             fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
             val current = backStack.last()
             when (current) {
                 Screen.HOME, Screen.GROUP_VIEWER -> {
                     val inGroup = current == Screen.GROUP_VIEWER
-                    ViewerScreen(
-                        vm = vm,
-                        partialAccess = access == AccessLevel.PARTIAL,
-                        onExpandPermission = { requestPermissions() },
-                        onOpenGroups = { push(Screen.GROUPS) },
-                        onOpenPending = { push(Screen.PENDING) },
-                        onOpenFolders = { push(Screen.FOLDERS) },
-                        onOpenSettings = { push(Screen.SETTINGS) },
-                        onRecheck = { syncFromPermission() },
-                        showGuide = current == Screen.HOME && !settings.guideSeen,
-                        onGuideDismissed = { vm.markGuideSeen() },
-                        inGroup = inGroup,
-                        onBackGroups = if (inGroup) {
-                            { vm.closeGroup(); pop() }
-                        } else null,
-                    )
+                    if (!inGroup && homeMode == HomeMode.GROUPS) {
+                        GroupsScreen(
+                            vm = vm,
+                            listState = groupsListState,
+                            onSelectRoving = { homeMode = HomeMode.ROVING },
+                            onOpenSettings = { push(Screen.SETTINGS) },
+                            onOpenPending = { push(Screen.PENDING) },
+                            onOpenGroup = { title, photoIds -> vm.openGroup(title, photoIds); push(Screen.GROUP_VIEWER) },
+                        )
+                    } else {
+                        ViewerScreen(
+                            vm = vm,
+                            partialAccess = access == AccessLevel.PARTIAL,
+                            onExpandPermission = { requestPermissions() },
+                            onOpenGroups = { homeMode = HomeMode.GROUPS },
+                            onOpenPending = { push(Screen.PENDING) },
+                            onOpenFolders = { push(Screen.FOLDERS) },
+                            onOpenSettings = { push(Screen.SETTINGS) },
+                            onRecheck = { syncFromPermission() },
+                            showGuide = current == Screen.HOME && !settings.guideSeen,
+                            onGuideDismissed = { vm.markGuideSeen() },
+                            inGroup = inGroup,
+                            onBackGroups = if (inGroup) {
+                                { vm.closeGroup(); pop() }
+                            } else null,
+                        )
+                    }
                 }
-                Screen.GROUPS -> GroupsScreen(
-                    vm = vm,
-                    onBack = { pop() },
-                    onOpenSettings = { push(Screen.SETTINGS) },
-                    onOpenGroup = { title, photoIds -> vm.openGroup(title, photoIds); push(Screen.GROUP_VIEWER) },
-                )
                 Screen.PENDING -> PendingScreen(
                     vm = vm,
                     onBack = { pop() },
-                    onContinueBrowse = { vm.closeGroup(); backStack.clear(); backStack.add(Screen.HOME) },
+                    onContinueBrowse = { vm.closeGroup(); homeMode = HomeMode.ROVING; backStack.clear(); backStack.add(Screen.HOME) },
                 )
                 Screen.SETTINGS -> SettingsScreen(
                     vm = vm,

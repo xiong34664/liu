@@ -3,7 +3,7 @@ package com.randomphoto.app.domain
 import java.time.ZoneId
 
 /**
- * 回忆组基础分组规则（M1 仅数据规则与单测，列表 UI 留到 M2）：
+ * 拾忆组基础分组规则（M1 仅数据规则与单测，列表 UI 留到 M2）：
  * 分组键 = 城市（无 GPS 归「未知地点」）+ 本地时区月份；
  * 同组 ≥3 张单独成组，不足 3 张统一归入「其他回忆」；按最近照片时间倒序。
  */
