@@ -1,0 +1,279 @@
+package com.randomphoto.app.domain
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
+import java.text.SimpleDateFormat
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.util.*
+import kotlin.math.*
+import kotlin.random.Random
+// ---- 时间回退规则：DATE_TAKEN -> DATE_ADDED -> DATE_MODIFIED；展示按本地时区 ----
+object TimeRules {
+    private val dateTimeFormatter = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm", Locale.CHINA)
+    private val dateFormatter = DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.CHINA)
+    private val clockFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+    fun resolveTimestamp(dateTakenMs: Long?, dateAddedMs: Long?, dateModifiedMs: Long?): Long = dateTakenMs?.takeIf { it > 0L } ?: dateAddedMs?.takeIf { it > 0L } ?: dateModifiedMs?.takeIf { it > 0L } ?: 0L
+    fun formatDateTime(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String = if (ms <= 0L) "" else dateTimeFormatter.format(Instant.ofEpochMilli(ms).atZone(zone))
+    fun formatDate(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String = if (ms <= 0L) "" else dateFormatter.format(Instant.ofEpochMilli(ms).atZone(zone))
+    fun formatClock(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String = if (ms <= 0L) "" else clockFormatter.format(Instant.ofEpochMilli(ms).atZone(zone))
+    /** 本地时区的 yyyy-MM，用于月份分组。 */
+    fun monthKey(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val date = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+        return "${date.year}-${date.monthValue.toString().padStart(2, '0')}"
+    }
+    fun yearMonthLabel(monthKey: String): String {
+        val parts = monthKey.split('-')
+        if (parts.size != 2) return monthKey
+        val year = parts[0].toIntOrNull() ?: return monthKey
+        val month = parts[1].toIntOrNull() ?: return monthKey
+        return "${year}年${month}月"
+    }
+}
+/** 文件名、路径、文件信息、拍摄参数等纯展示规则。 */
+object PhotoFormat {
+    private val exifFormats = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue() = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply { isLenient = false }
+    }
+    fun formatSize(bytes: Long): String = when {
+        bytes <= 0L -> "0 B"
+        bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+        bytes >= 1024L -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
+        else -> "$bytes B"
+    }
+    fun formatKind(mime: String?, displayName: String, isUltraHdr: Boolean, isMotionPhoto: Boolean): String {
+        val m = mime?.lowercase(Locale.US).orEmpty(); val ext = displayName.substringAfterLast('.', "").lowercase(Locale.US)
+        val base = when {
+            m == "image/jpeg" || m == "image/jpg" || ext == "jpg" || ext == "jpeg" -> "JPEG"
+            m == "image/png" || ext == "png" -> "PNG"
+            m == "image/webp" || ext == "webp" -> "WEBP"
+            m == "image/gif" || ext == "gif" -> "GIF"
+            m == "image/heif" || ext == "heif" -> "HEIF"
+            m == "image/heic" || ext == "heic" -> "HEIC"
+            ext.isNotBlank() -> ext.uppercase(Locale.US)
+            else -> "未知格式"
+        }
+        if (isMotionPhoto) return if (base == "JPEG" || base == "HEIF" || base == "HEIC") "Motion Photo · $base" else "Motion Photo"
+        if (isUltraHdr) return if (base == "JPEG") "Ultra HDR JPEG" else "Ultra HDR $base"
+        return base
+    }
+    fun formatFileInfo(width: Int, height: Int, sizeBytes: Long, mime: String?, displayName: String, isUltraHdr: Boolean, isMotionPhoto: Boolean): String = buildString {
+        if (width > 0 && height > 0) append("$width × $height").append(" · ")
+        append(formatSize(sizeBytes)).append(" · "); append(formatKind(mime, displayName, isUltraHdr, isMotionPhoto))
+    }
+    /** 缺失项省略；全部缺失返回 null（界面显示「未记录拍摄参数」）。 */
+    fun formatCameraParams(focalLengthMm: Double?, aperture: Double?, exposureTimeSec: Double?, iso: Int?): String? {
+        val parts = ArrayList<String>(4)
+        if (focalLengthMm != null && focalLengthMm > 0.0) {
+            val rounded = (focalLengthMm * 10).roundToInt() / 10.0
+            parts.add(if (abs(rounded - rounded.roundToInt()) < 0.05) "${rounded.roundToInt()} mm" else String.format(Locale.US, "%.1f mm", rounded))
+        }
+        if (aperture != null && aperture > 0.0) parts.add("f/" + String.format(Locale.US, "%.1f", aperture))
+        if (exposureTimeSec != null && exposureTimeSec > 0.0) {
+            parts.add(if (exposureTimeSec >= 1.0) String.format(Locale.US, "%.1f", exposureTimeSec) + " s" else "1/${(1.0 / exposureTimeSec).roundToInt()} s")
+        }
+        if (iso != null && iso > 0) parts.add("ISO $iso")
+        return if (parts.isEmpty()) null else parts.joinToString(" · ")
+    }
+    /** 解析 EXIF 的 "yyyy:MM:dd HH:mm:ss"（按本地时区）。 */
+    fun parseExifDateTime(raw: String?): Long? {
+        if (raw.isNullOrBlank()) return null
+        return try { val format = exifFormats.get()!!; format.timeZone = TimeZone.getDefault(); format.parse(raw.trim())?.time } catch (_: Exception) { null }
+    }
+    /** 规范化相对目录，如 "DCIM/Camera/" -> "/DCIM/Camera/"。 */
+    fun normalizeRelativePath(relativePath: String?): String {
+        val trimmed = relativePath?.trim().orEmpty().trim('/')
+        return if (trimmed.isEmpty()) "/" else "/$trimmed/"
+    }
+    fun fullPath(relativePath: String?, displayName: String, storageRoot: String = "/storage/emulated/0"): String = storageRoot.trimEnd('/') + normalizeRelativePath(relativePath) + displayName
+    fun folderDisplayName(relativePath: String?, displayName: String): String {
+        val dir = normalizeRelativePath(relativePath)
+        return if (dir == "/") "" else dir.trim('/').substringAfterLast('/')
+    }
+    /** 主画面地址行：有城市用城市；有 GPS 但尚无城市库时归「未知地点」；无 GPS 返回 null（只显示时间）。 */
+    fun addressLabel(city: String?, lat: Double?, lng: Double?): String? {
+        city?.takeIf { it.isNotBlank() }?.let { return it }
+        return if (lat != null && lng != null) "未知地点" else null
+    }
+}
+// ---- 离线最近城市索引：1° 网格 + 环形扩展 + 球面距离下界剪枝 ----
+data class CityPoint(val lat: Double, val lng: Double, val name: String)
+class CityIndex(points: List<CityPoint>) {
+    private val names = Array(points.size) { points[it].name }
+    private val lats = DoubleArray(points.size) { Math.toRadians(points[it].lat) }
+    private val lngs = DoubleArray(points.size) { Math.toRadians(points[it].lng) }
+    private val cells: Map<Int, IntArray> = HashMap<Int, MutableList<Int>>().also { map -> points.forEachIndexed { i, p -> map.getOrPut(cellKey(p.lat, p.lng)) { ArrayList() }.add(i) }
+    }.mapValues { it.value.toIntArray() }
+    fun nearest(lat: Double, lng: Double): String? {
+        if (names.isEmpty() || lat.isNaN() || lng.isNaN()) return null
+        val qLat = lat.coerceIn(-90.0, 90.0); val qLng = normalizeLng(lng)
+        val latCell = floor(qLat).toInt().coerceIn(-90, 89); val lngCell = floor(qLng).toInt().coerceIn(-180, 179)
+        val qLatRad = Math.toRadians(qLat); val qLngRad = Math.toRadians(qLng)
+        var bestIndex = -1; var bestKm = Double.MAX_VALUE
+        fun checkCell(cellLat: Int, cellLng: Int) {
+            if (cellLat < -90 || cellLat > 89) return
+            val bucket = cells[cellKeyOfCell(cellLat, normalizeLngCell(cellLng))] ?: return
+            for (idx in bucket) { val d = distanceKm(qLatRad, qLngRad, lats[idx], lngs[idx]); if (d < bestKm) { bestKm = d; bestIndex = idx } }
+        }
+        var r = 0
+        while (r <= 180) {
+            if (r > 0 && bestIndex >= 0) {
+                // 第 r 圈任意网格距查询点：上下边纬度差 ≥ r-1；左右边经度差 ≥ r-1 时的最短球面距离。
+                val gap = r - 1
+                val sideDeg = if (gap <= 90) Math.toDegrees(asin(cos(qLatRad) * sin(Math.toRadians(gap.toDouble())))) else 90.0 - abs(qLat)
+                if (111.195 * min(gap.toDouble(), sideDeg) >= bestKm) break
+            }
+            if (r == 0) checkCell(latCell, lngCell) else {
+                for (dLng in -r..r) { checkCell(latCell - r, lngCell + dLng); checkCell(latCell + r, lngCell + dLng) }
+                for (dLat in -r + 1..r - 1) { checkCell(latCell + dLat, lngCell - r); checkCell(latCell + dLat, lngCell + r) }
+            }
+            r++ }
+        return if (bestIndex >= 0) names[bestIndex] else null
+    }
+    private fun distanceKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val dLat = lat2 - lat1; val dLng = lng2 - lng1
+        val s = sin(dLat / 2) * sin(dLat / 2) + cos(lat1) * cos(lat2) * sin(dLng / 2) * sin(dLng / 2)
+        return 2 * EARTH_RADIUS_KM * asin(sqrt(s.coerceIn(0.0, 1.0)))
+    }
+    private fun normalizeLng(lng: Double): Double = ((lng + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+    private fun normalizeLngCell(lngCell: Int): Int = ((lngCell + 180) % 360 + 360) % 360 - 180
+    private fun cellKey(lat: Double, lng: Double): Int = cellKeyOfCell(floor(lat.coerceIn(-90.0, 89.999999)).toInt(), floor(normalizeLng(lng)).toInt().coerceIn(-180, 179))
+    private fun cellKeyOfCell(latCell: Int, lngCell: Int): Int = (latCell + 90) * 360 + (lngCell + 180)
+    private companion object { const val EARTH_RADIUS_KM = 6371.0 }
+}
+// ---- 随机分组牌堆规则（纯逻辑，可注入种子随机单测） ----
+object DeckRules {
+    val GROUP_SIZES = listOf(10, 30, 50, 100)
+    const val DEFAULT_GROUP_SIZE = 10
+    fun normalizeGroupSize(value: Int): Int = if (value in GROUP_SIZES) value else DEFAULT_GROUP_SIZE
+    /** 均匀 Fisher–Yates；换轮首张与上张相同则与下标 1..size-1 的随机位置交换一次。 */
+    fun shuffle(ids: List<Long>, boundary: Long? = null, random: Random = Random.Default): List<Long> {
+        val out = ids.toMutableList()
+        for (i in out.lastIndex downTo 1) { val j = random.nextInt(i + 1); val tmp = out[i]; out[i] = out[j]; out[j] = tmp }
+        return ensureBoundary(out, boundary, random)
+    }
+    fun candidates(scopeIds: List<Long>, pendingIds: Set<Long>): List<Long> = scopeIds.filter { it !in pendingIds }
+    fun newRound(scopeIds: List<Long>, pendingIds: Set<Long>, boundary: Long?, random: Random = Random.Default): List<Long> = shuffle(candidates(scopeIds, pendingIds), boundary, random)
+    fun ensureBoundary(ids: List<Long>, boundary: Long?, random: Random = Random.Default): List<Long> {
+        if (ids.size <= 1 || boundary == null || ids[0] != boundary) return ids
+        val out = ids.toMutableList(); val j = 1 + random.nextInt(out.size - 1)
+        val tmp = out[0]; out[0] = out[j]; out[j] = tmp
+        return out
+    }
+    fun slice(ids: List<Long>, start: Int, limit: Int): List<Long> = if (start < 0 || start >= ids.size || limit <= 0) emptyList() else ids.subList(start, minOf(ids.size, start + limit)).toList()
+    fun parsePositions(value: String?): Set<Int> = value?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.filter { it >= 0 }?.toSet().orEmpty()
+    fun formatPositions(positions: Set<Int>): String = positions.sorted().joinToString(",")
+}
+data class GroupTarget(val needsNewRound: Boolean, val startPos: Int, val size: Int, val ids: List<Long>)
+data class GroupSummary(val total: Int, val viewed: Int, val pending: Int)
+object DeckSessionRules {
+    /** 下一组目标：仍在当前牌堆内按最新设置切片；牌堆耗尽则需新一轮。 */
+    fun target(deck: List<Long>, groupStartPos: Int, groupSize: Int, setting: Int): GroupTarget {
+        val nextStart = groupStartPos + groupSize
+        if (nextStart >= deck.size) return GroupTarget(true, 0, 0, emptyList())
+        val size = minOf(DeckRules.normalizeGroupSize(setting), deck.size - nextStart)
+        return GroupTarget(false, nextStart, size, deck.subList(nextStart, nextStart + size).toList())
+    }
+    fun firstGroup(deck: List<Long>, setting: Int): GroupTarget {
+        if (deck.isEmpty()) return GroupTarget(false, 0, 0, emptyList())
+        val size = minOf(DeckRules.normalizeGroupSize(setting), deck.size)
+        return GroupTarget(false, 0, size, deck.subList(0, size).toList())
+    }
+    fun resumeIndex(ids: List<Long>, savedIndex: Int, usable: (Long) -> Boolean): Int {
+        if (ids.isEmpty()) return -1
+        val start = savedIndex.coerceIn(0, ids.lastIndex)
+        for (i in start until ids.size) if (usable(ids[i])) return i
+        for (i in 0 until start) if (usable(ids[i])) return i
+        return -1
+    }
+    fun nextUsableIndex(ids: List<Long>, fromExclusive: Int, usable: (Long) -> Boolean): Int {
+        for (i in (fromExclusive + 1) until ids.size) if (usable(ids[i])) return i
+        return -1
+    }
+    fun prevUsableIndex(ids: List<Long>, fromExclusive: Int, usable: (Long) -> Boolean): Int {
+        for (i in (fromExclusive - 1) downTo 0) if (usable(ids[i])) return i
+        return -1
+    }
+    fun canResume(hasSession: Boolean, roundPending: Boolean, groupStartPos: Int, groupSize: Int, deckSize: Int): Boolean =
+        hasSession && !roundPending && groupSize > 0 && groupStartPos >= 0 && groupStartPos + groupSize <= deckSize
+    fun summary(groupIds: List<Long>, groupSize: Int, viewedPositions: Set<Int>, pendingIds: Set<Long>): GroupSummary =
+        GroupSummary(groupSize, viewedPositions.count { it in groupIds.indices }, groupIds.count { it in pendingIds })
+}
+/** 拾忆组固定顺序列表：进入时锁定顺序，上下滑只移下标，看完一轮重置；不涉及每组张数/总结。 */
+class MemoryGroupSequence(private val ids: List<Long>) {
+    var index: Int = 0; private set
+    var cycles: Int = 0; private set
+    private val viewed = LinkedHashSet<Long>()
+    val size: Int get() = ids.size
+    fun current(): Long? = ids.getOrNull(index)
+    fun reset(usable: (Long) -> Boolean): Long? {
+        viewed.clear(); index = ids.indexOfFirst(usable)
+        if (index < 0) { index = 0; return null }
+        return ids[index].also { viewed.add(it) }
+    }
+    fun next(usable: (Long) -> Boolean): Long? {
+        if (ids.isEmpty()) return null
+        for (step in 1..ids.size) {
+            val i = (index + step) % ids.size
+            if (!usable(ids[i])) continue
+            if (index + step >= ids.size) { viewed.clear(); cycles++ }
+            index = i; viewed.add(ids[i]); return ids[i]
+        }
+        return null
+    }
+    fun prev(usable: (Long) -> Boolean): Long? {
+        if (ids.isEmpty()) return null
+        for (step in 1..ids.size) {
+            val i = (index - step + ids.size * 2) % ids.size
+            if (!usable(ids[i])) continue
+            index = i; viewed.add(ids[i]); return ids[i]
+        }
+        return null
+    }
+    fun restore(id: Long, usable: (Long) -> Boolean): Long? {
+        val i = ids.indexOf(id)
+        if (i < 0 || !usable(id)) return null
+        index = i; viewed.add(id); return id
+    }
+    fun viewedCount(usable: (Long) -> Boolean): Int = viewed.count(usable)
+}
+// ---- 拾忆分组规则：城市（无 GPS 归「未知地点」）× 本地月份；≥3 张成组，不足归「其他回忆」 ----
+object GroupingRules {
+    const val UNKNOWN_CITY = "未知地点"; const val OTHER_TITLE = "其他回忆"; const val MIN_GROUP_SIZE = 3
+    fun group(photos: List<GroupPhoto>, zone: ZoneId = ZoneId.systemDefault()): List<PhotoGroup> {
+        if (photos.isEmpty()) return emptyList()
+        val buckets = LinkedHashMap<Pair<String, String>, MutableList<GroupPhoto>>()
+        for (photo in photos) {
+            val city = photo.city?.takeIf { it.isNotBlank() } ?: UNKNOWN_CITY
+            buckets.getOrPut(TimeRules.monthKey(photo.takenAtMs, zone) to city) { mutableListOf() }.add(photo)
+        }
+        val strong = ArrayList<PhotoGroup>(buckets.size); val leftover = ArrayList<GroupPhoto>()
+        for ((key, items) in buckets) {
+            if (items.size >= MIN_GROUP_SIZE) {
+                val sorted = items.sortedByDescending { it.takenAtMs }
+                strong.add(PhotoGroup("${TimeRules.yearMonthLabel(key.first)} · ${key.second}", key.second, key.first, sorted.map { it.id }, sorted.first().takenAtMs))
+            } else leftover.addAll(items)
+        }
+        strong.sortByDescending { it.latestAtMs }
+        if (leftover.isNotEmpty()) {
+            val sorted = leftover.sortedByDescending { it.takenAtMs }
+            strong.add(PhotoGroup(OTHER_TITLE, "", "", sorted.map { it.id }, sorted.first().takenAtMs, isOther = true))
+        }
+        return strong
+    }
+}
+data class GroupPhoto(val id: Long, val city: String?, val takenAtMs: Long)
+data class PhotoGroup(val title: String, val city: String, val month: String, val photoIds: List<Long>, val latestAtMs: Long, val isOther: Boolean = false)
+// ---- 手势规则 ----
+internal enum class GestureDownAction { HANDLE, DRAIN }
+internal fun gestureDownAction(isFlying: Boolean): GestureDownAction = if (isFlying) GestureDownAction.DRAIN else GestureDownAction.HANDLE
+/**
+ * 每次手势循环先挂起等待按下事件；若照片正在飞出，则排空到所有手指抬起并忽略本次手势。
+ * 不能先同步早退：Compose 的 awaitEachGesture 在块返回后若当前事件已全部抬起会立即再次进入，造成主线程空转（ANR）。
+ */
+internal suspend fun AwaitPointerEventScope.awaitUsableDown(isFlying: Boolean): PointerInputChange? {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    if (gestureDownAction(isFlying) == GestureDownAction.HANDLE) return down
+    do { val event = awaitPointerEvent() } while (event.changes.any { it.pressed })
+    return null
+}

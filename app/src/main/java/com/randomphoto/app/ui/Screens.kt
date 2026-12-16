@@ -1,0 +1,438 @@
+package com.randomphoto.app.ui
+import android.Manifest
+import android.app.Activity
+import android.content.*
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.*
+import androidx.activity.compose.*
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.*
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.randomphoto.app.R
+import com.randomphoto.app.data.*
+import com.randomphoto.app.domain.*
+private enum class AccessLevel { NONE, PARTIAL, FULL }
+private enum class Screen { HOME, GROUP_VIEWER, PENDING, SETTINGS, GROUP_SIZE, FOLDERS, PRIVACY, ABOUT, GUIDE }
+private enum class HomeMode { ROVING, GROUPS }
+@Composable fun AppRoot(vm: AppViewModel) {
+    val context = LocalContext.current
+    val settings by vm.settings.collectAsState()
+    val settingsLoaded by vm.settingsLoaded.collectAsState()
+    var access by remember { mutableStateOf(checkAccess(context)) }
+    var lastSyncAt by remember { mutableStateOf(0L) }
+    fun syncFromPermission() {
+        val newAccess = checkAccess(context); access = newAccess
+        val now = System.currentTimeMillis()
+        if (newAccess != AccessLevel.NONE && now - lastSyncAt < 500L) return
+        lastSyncAt = now
+        if (newAccess != AccessLevel.NONE) vm.onPermissionGranted(hasLocationPermission(context))
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { syncFromPermission() }
+    fun requestPermissions() = permissionLauncher.launch(requiredPermissions())
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) syncFromPermission() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    when {
+        !settingsLoaded -> Box(Modifier.fillMaxSize().background(AppColors.Background))
+        !settings.welcomeDone -> WelcomeScreen({ vm.markWelcomeDone(); requestPermissions() }, { vm.markWelcomeDone() })
+        access == AccessLevel.NONE -> DeniedScreen( onOpenSettings = {
+                try { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) } catch (_: Exception) {}
+            }, onRecheck = { if (checkAccess(context) == AccessLevel.NONE) requestPermissions() else syncFromPermission() }, )
+        else -> {
+            val backStack = remember { mutableStateListOf(Screen.HOME) }
+            var homeMode by remember { mutableStateOf(HomeMode.ROVING) }
+            val groupsListState = rememberLazyListState()
+            fun push(screen: Screen) { backStack.add(screen) }
+            fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+            when (val current = backStack.last()) {
+                Screen.HOME, Screen.GROUP_VIEWER -> {
+                    val inGroup = current == Screen.GROUP_VIEWER
+                    if (!inGroup && homeMode == HomeMode.GROUPS) {
+                        GroupsScreen(vm, groupsListState, { homeMode = HomeMode.ROVING }, { push(Screen.SETTINGS) }, { push(Screen.PENDING) }) { title, photoIds ->
+                            vm.openGroup(title, photoIds); push(Screen.GROUP_VIEWER)
+                        }
+                    } else {
+                        ViewerScreen( vm, access == AccessLevel.PARTIAL, { requestPermissions() }, { homeMode = HomeMode.GROUPS },
+                            { push(Screen.PENDING) }, { push(Screen.FOLDERS) }, { push(Screen.SETTINGS) }, { syncFromPermission() },
+                            current == Screen.HOME && !settings.guideSeen, { vm.markGuideSeen() }, inGroup, if (inGroup) ({ vm.closeGroup(); pop() }) else null, )
+                    }
+                }
+                Screen.PENDING -> PendingScreen(vm, { pop() }, { vm.closeGroup(); homeMode = HomeMode.ROVING; backStack.clear(); backStack.add(Screen.HOME) })
+                Screen.SETTINGS -> SettingsScreen( vm, { pop() }, { push(Screen.GROUP_SIZE) }, { push(Screen.FOLDERS) }, { push(Screen.GUIDE) }, { push(Screen.PRIVACY) }, { push(Screen.ABOUT) }, )
+                Screen.GROUP_SIZE -> GroupSizeScreen(vm, { pop() })
+                Screen.FOLDERS -> FoldersScreen(vm, { pop() })
+                Screen.PRIVACY -> PrivacyScreen { pop() }
+                Screen.ABOUT -> AboutScreen { pop() }
+                Screen.GUIDE -> GuideScreen { pop() }
+            }
+        }
+    }
+}
+private fun checkAccess(context: Context): AccessLevel = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> when {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED -> AccessLevel.FULL
+        Build.VERSION.SDK_INT >= 34 && ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED -> AccessLevel.PARTIAL
+        else -> AccessLevel.NONE
+    }
+    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED -> AccessLevel.FULL
+    else -> AccessLevel.NONE
+}
+private fun hasLocationPermission(context: Context): Boolean = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED
+private fun requiredPermissions(): Array<String> = buildList {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.READ_MEDIA_IMAGES)
+    else @Suppress("DEPRECATION") add(Manifest.permission.READ_EXTERNAL_STORAGE)
+    if (Build.VERSION.SDK_INT >= 34) add(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+    add(Manifest.permission.ACCESS_MEDIA_LOCATION)
+}.toTypedArray()
+@Composable fun GroupsScreen( vm: AppViewModel, listState: LazyListState, onSelectRoving: () -> Unit, onOpenSettings: () -> Unit, onOpenPending: () -> Unit, onOpenGroup: (title: String, photoIds: List<Long>) -> Unit, ) {
+    val state by vm.groupsState.collectAsState()
+    val pendingCount by vm.pendingCount.collectAsState()
+    Box(Modifier.fillMaxSize().background(AppColors.Background)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Spacer(Modifier.height(56.dp))
+            when {
+                state.indexing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = AppTextStyles.Secondary) }
+                state.groups.isEmpty() -> EmptyState(R.drawable.ic_image, "还没有拾忆", "至少 3 张带有相同月份与地点的照片，才会组成一组回忆。") {}
+                else -> LazyColumn( state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 26.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp), ) {
+                    items(state.groups, key = { it.title }) { group -> val count = group.photoIds.size
+                        Box( Modifier.fillMaxWidth().height(166.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)
+                                .semantics { contentDescription = "${group.title}，$count 张" }.clickable { onOpenGroup(group.title, group.photoIds) }, ) {
+                            group.cover?.let { PhotoThumbnail(it, Modifier.fillMaxSize()) }
+                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.34f to Color.Transparent, 1f to Color(0xC2000000))))
+                            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 15.dp, end = 15.dp, bottom = 13.dp), verticalAlignment = Alignment.Bottom) {
+                                Text( group.title, style = TextStyle(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight(680), color = Color.White),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), )
+                                Spacer(Modifier.width(12.dp))
+                                Box(Modifier.clip(CircleShape).background(Color(0xB3000000)).padding(horizontal = 8.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
+                                    Text("$count 张", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight(650), color = Color.White, fontFeatureSettings = "tnum"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        ModeTopBar(true, pendingCount, onSelectRoving, {}, onOpenSettings, onOpenPending, Modifier.align(Alignment.TopCenter))
+    }
+}
+@Composable fun PendingScreen(vm: AppViewModel, onBack: () -> Unit, onContinueBrowse: () -> Unit) {
+    val context = LocalContext.current
+    val items by vm.pendingPhotos.collectAsState()
+    val toast by vm.toast.collectAsState()
+    var viewerId by remember { mutableStateOf<Long?>(null) }
+    var confirmOpen by remember { mutableStateOf(false) }
+    var pendingRequest by remember { mutableStateOf<List<Long>?>(null) }
+    var currentBatchIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+    var remainingIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+    val viewing = viewerId?.let { id -> items.firstOrNull { it.id == id } }
+    LaunchedEffect(viewerId, items) { if (viewerId != null && viewing == null) viewerId = null }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result -> val batch = currentBatchIds; currentBatchIds = emptyList()
+        if (result.resultCode == Activity.RESULT_OK) {
+            val remaining = remainingIds; remainingIds = emptyList()
+            vm.onTrashBatchSucceeded(batch, allDone = remaining.isEmpty())
+            if (remaining.isNotEmpty()) pendingRequest = remaining
+        } else { remainingIds = emptyList(); vm.onTrashFailed(showFailure = false) }
+    }
+    LaunchedEffect(pendingRequest) {
+        val requestIds = pendingRequest ?: return@LaunchedEffect
+        pendingRequest = null
+        val batch = requestIds.take(MAX_TRASH_BATCH)
+        currentBatchIds = batch; remainingIds = requestIds.drop(MAX_TRASH_BATCH)
+        try {
+            val uris = batch.map { ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it) }
+            val pendingIntent = MediaStore.createTrashRequest(context.contentResolver, uris, true)
+            launcher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+        } catch (_: Exception) { currentBatchIds = emptyList(); remainingIds = emptyList(); vm.onTrashFailed(showFailure = true) }
+    }
+    BackHandler { when { viewerId != null -> viewerId = null; confirmOpen -> confirmOpen = false; else -> onBack() } }
+    Box(Modifier.fillMaxSize().background(AppColors.Background)) {
+        if (viewing != null) {
+            PendingPhotoViewer(viewing, items.indexOfFirst { it.id == viewing.id }.coerceAtLeast(0), items.size, { viewerId = null }, { vm.restorePending(viewing.id); viewerId = null }, { vm.showMessage(it) })
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RoundIconButton(R.drawable.ic_back, "返回", onBack, background = Color(0xFF18181A))
+                    Spacer(Modifier.width(8.dp)); Text("待删除", style = AppTextStyles.PageTitle); Spacer(Modifier.width(7.dp))
+                    Text(items.size.toString(), style = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight(500), color = AppColors.TextMeta, fontFeatureSettings = "tnum"))
+                }
+                if (items.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) { EmptyState(R.drawable.ic_archive, "待删除区是空的") { PrimaryButton("继续浏览", onClick = onContinueBrowse) } }
+                } else {
+                    LazyVerticalGrid( columns = GridCells.Fixed(3), modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 2.dp, end = 2.dp, bottom = 100.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp), ) {
+                        items(items, key = { it.id }) { photo -> val dateLabel = TimeRules.formatDate(photo.effectiveTimeMs)
+                            Box( Modifier.aspectRatio(1f).clip(RoundedCornerShape(3.dp)).background(AppColors.SurfaceElevated)
+                                    .semantics { contentDescription = "查看 $dateLabel 的照片" }.clickable { viewerId = photo.id }, ) { PhotoThumbnail(photo, Modifier.fillMaxSize()) }
+                        }
+                    }
+                }
+            }
+            if (items.isNotEmpty()) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(AppColors.Background).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)) {
+                    PrimaryButton("确认删除 ${items.size} 张", onClick = { confirmOpen = true }, danger = true)
+                }
+            }
+        }
+        if (confirmOpen && items.isNotEmpty()) {
+            val scrimInteraction = remember { MutableInteractionSource() }
+            Box(Modifier.fillMaxSize().background(Color(0xB8000000)).clickable(interactionSource = scrimInteraction, indication = null) { confirmOpen = false })
+            Column( Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .background(AppColors.Surface).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 26.dp), ) {
+                Text("删除 ${items.size} 张照片？", style = TextStyle(fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight(680), color = AppColors.TextPrimary))
+                Spacer(Modifier.height(10.dp)); Text("会移到系统「最近删除」，30 天内可恢复。", style = AppTextStyles.Secondary); Spacer(Modifier.height(22.dp))
+                PrimaryButton("确认删除", danger = true, onClick = { confirmOpen = false; pendingRequest = items.map { it.id } })
+                Spacer(Modifier.height(5.dp)); MutedTextButton("取消", onClick = { confirmOpen = false }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        val currentToast = toast
+        if (currentToast != null) {
+            ToastBar(currentToast, { vm.undoLastMark() }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(
+                bottom = if (viewing != null) 88.dp else if (items.isNotEmpty() && viewerId == null) 92.dp else 22.dp
+            ))
+        }
+    }
+}
+@Composable private fun PendingPhotoViewer(photo: PhotoEntity, index: Int, total: Int, onBack: () -> Unit, onRestore: () -> Unit, onMessage: (String) -> Unit) {
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val screenWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
+    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.roundToPx() }
+    var showInfo by remember(photo.id) { mutableStateOf(false) }
+    BackHandler(enabled = showInfo) { showInfo = false }
+    val address = photo.addressLabel
+    val photoDescription = buildString {
+        append("照片")
+        val time = TimeRules.formatDateTime(photo.effectiveTimeMs)
+        if (time.isNotEmpty()) append("，").append(time)
+        if (address != null) append("，").append(address)
+    }
+    Box(Modifier.fillMaxSize().background(AppColors.Background)) {
+        PhotoImageView(photo, screenWidthPx, screenHeightPx, Modifier.fillMaxSize(), contentDescription = photoDescription)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xA6000000), 0.24f to Color.Transparent, 0.62f to Color.Transparent, 1f to Color(0xD1000000))))
+        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIconButton(R.drawable.ic_back, "返回待删除区", onBack, background = Color(0xFF18181A))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Text("${index + 1} / $total", style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight(650), color = Color.White, fontFeatureSettings = "tnum"))
+            }
+            RoundIconButton(R.drawable.ic_info, "照片信息", { showInfo = true }, background = Color(0xFF18181A))
+        }
+        Column(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 110.dp)) {
+            Text(TimeRules.formatDate(photo.effectiveTimeMs), style = AppTextStyles.PhotoDate.copy(fontFeatureSettings = "tnum"))
+            if (address != null) { Spacer(Modifier.height(3.dp)); Text(address, style = AppTextStyles.SmallSecondary, maxLines = 1) }
+        }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 22.dp)) {
+            PrimaryButton("移出待删除", onClick = onRestore)
+        }
+        if (showInfo) PhotoInfoSheet(photo, { showInfo = false }, onMessage)
+    }
+}
+private const val MAX_TRASH_BATCH = 500
+@Composable private fun PageHeader(title: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
+    Row( Modifier.fillMaxWidth().statusBarsPadding().padding(start = if (onBack != null) 8.dp else 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).height(48.dp),
+        verticalAlignment = Alignment.CenterVertically, ) {
+        if (onBack != null) { RoundIconButton(R.drawable.ic_back, "返回", onBack, background = Color(0xFF18181A)); Spacer(Modifier.width(8.dp)) }
+        Text(title, style = AppTextStyles.PageTitle, modifier = Modifier.weight(1f)); actions()
+    }
+}
+@Composable private fun HeaderTextAction(label: String, onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(CircleShape).clickable(onClick = onClick).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+        Text(label, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(650), color = Color.White))
+    }
+}
+@Composable private fun SectionLabel(text: String) {
+    Text(text, style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight(600), color = AppColors.TextMeta), modifier = Modifier.padding(bottom = 9.dp))
+}
+@Composable fun SettingsScreen( vm: AppViewModel, onBack: () -> Unit, onOpenGroupSize: () -> Unit, onOpenFolders: () -> Unit, onOpenGuide: () -> Unit, onOpenPrivacy: () -> Unit, onOpenAbout: () -> Unit, ) {
+    val settings by vm.settings.collectAsState()
+    val folders by vm.folders.collectAsState()
+    val selectedCount = if (!settings.scopeConfigured) folders.size else folders.count { it.bucketId in settings.selectedFolders }
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+        PageHeader("设置", onBack)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 32.dp)) {
+            SectionLabel("浏览")
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
+                SettingsRow(R.drawable.ic_image, "每组张数", "${settings.groupSize} 张", onOpenGroupSize)
+                HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                SettingsRow(R.drawable.ic_folder, "文件夹", "$selectedCount / ${folders.size}", onOpenFolders)
+                HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                SettingsRow(R.drawable.ic_hand, "手势说明", onClick = onOpenGuide)
+            }
+            Spacer(Modifier.height(26.dp)); SectionLabel("其他")
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
+                SettingsRow(R.drawable.ic_shield, "隐私", onClick = onOpenPrivacy)
+                HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                SettingsRow(R.drawable.ic_info, "关于", "流 1.1", onOpenAbout)
+            }
+        }
+    }
+}
+@Composable fun GroupSizeScreen(vm: AppViewModel, onBack: () -> Unit) {
+    val settings by vm.settings.collectAsState()
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+        PageHeader("每组张数", onBack)
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 4.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
+                DeckRules.GROUP_SIZES.forEachIndexed { index, size -> if (index > 0) HorizontalDivider(color = Color(0xFF1C1C1F), thickness = 1.dp)
+                    val selected = settings.groupSize == size
+                    Row( Modifier.fillMaxWidth().heightIn(min = 58.dp).selectable(selected = selected, role = Role.RadioButton, onClick = { vm.setGroupSize(size) }).padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically, ) {
+                        Box(Modifier.size(22.dp).clip(CircleShape).border(1.5.dp, if (selected) Color.White else Color(0xFF55555B), CircleShape), Alignment.Center) {
+                            if (selected) Box(Modifier.size(12.dp).clip(CircleShape).background(Color.White))
+                        }
+                        Spacer(Modifier.width(14.dp)); Text("$size 张", style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Color.White))
+                    }
+                }
+            }
+        }
+    }
+}
+@Composable private fun SettingsRow(@DrawableRes iconRes: Int, title: String, value: String? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(7.dp)).background(AppColors.IconTile), contentAlignment = Alignment.Center) {
+            Icon(painterResource(iconRes), null, Modifier.size(18.dp), tint = Color.White)
+        }
+        Spacer(Modifier.width(12.dp)); Text(title, style = AppTextStyles.RowTitle, modifier = Modifier.weight(1f))
+        if (value != null) Text(value, style = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
+        Spacer(Modifier.width(6.dp)); Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(18.dp), tint = AppColors.TextMeta)
+    }
+}
+@Composable fun FoldersScreen(vm: AppViewModel, onBack: () -> Unit) {
+    val settings by vm.settings.collectAsState()
+    val folders by vm.folders.collectAsState()
+    val allIds = remember(folders) { folders.map { it.bucketId }.toSet() }
+    val selected = if (!settings.scopeConfigured) allIds else settings.selectedFolders
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+        PageHeader("文件夹", onBack, actions = {
+            if (selected.size < folders.size) HeaderTextAction("全选") { vm.setFolders(allIds) }
+            if (selected.isNotEmpty() && folders.isNotEmpty()) HeaderTextAction("清空") { vm.setFolders(emptySet()) }
+        })
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 26.dp)) {
+            if (folders.isEmpty()) Text("相册里还没有照片", style = AppTextStyles.Secondary, modifier = Modifier.padding(20.dp))
+            if (folders.isNotEmpty() && selected.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Surface).padding(16.dp)) {
+                    Text("当前未选择任何文件夹，无法浏览照片。", style = AppTextStyles.Secondary); Spacer(Modifier.height(12.dp))
+                    PrimaryButton("全选文件夹", onClick = { vm.setFolders(allIds) })
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                folders.forEach { folder -> val checked = folder.bucketId in selected
+                    Row( Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)
+                            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { newValue ->
+                                val next = selected.toMutableSet(); if (newValue) next.add(folder.bucketId) else next.remove(folder.bucketId); vm.setFolders(next)
+                            }).padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, ) {
+                        Box(Modifier.size(50.dp).clip(RoundedCornerShape(5.dp)).background(AppColors.SurfaceElevated)) { PhotoThumbnail(folder.cover, Modifier.fillMaxSize()) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(folder.name, style = AppTextStyles.RowTitle); Spacer(Modifier.height(2.dp))
+                            Text("${folder.count} 张照片", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, color = AppColors.TextMeta, fontFeatureSettings = "tnum"))
+                        }
+                        Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (checked) Color.White else Color.Transparent)
+                            .border(1.5.dp, if (checked) Color.White else Color(0xFF505056), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                            if (checked) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(15.dp), tint = Color(0xFF080808))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+@Composable fun PrivacyScreen(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+        PageHeader("隐私", onBack)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp)) {
+            Box(Modifier.size(62.dp).clip(RoundedCornerShape(16.dp)).background(AppColors.IconTileDark), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(29.dp), tint = Color.White)
+            }
+            Spacer(Modifier.height(20.dp))
+            Text("照片只在本机处理", style = TextStyle(fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight(680), color = AppColors.TextPrimary))
+            Spacer(Modifier.height(10.dp)); Text("照片只在本机读取，不会上传。", style = AppTextStyles.Secondary); Spacer(Modifier.height(22.dp))
+            PrivacyHeading("会读取")
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
+                PrivacyRow(R.drawable.ic_image, "照片与文件夹", Color.White)
+                HorizontalDivider(color = Color(0xFF1D1D20), thickness = 1.dp)
+                PrivacyRow(R.drawable.ic_info, "拍摄时间、位置", Color.White)
+            }
+            Spacer(Modifier.height(24.dp)); PrivacyHeading("不会申请")
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) { PrivacyRow(R.drawable.ic_x, "网络访问权限", AppColors.TextSecondary) }
+        }
+    }
+}
+@Composable private fun PrivacyHeading(text: String) {
+    Text(text, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(500), color = AppColors.TextSecondary), modifier = Modifier.padding(bottom = 7.dp))
+}
+@Composable private fun PrivacyRow(@DrawableRes iconRes: Int, label: String, tint: Color) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(iconRes), null, Modifier.size(18.dp), tint = tint); Spacer(Modifier.width(11.dp))
+        Text(label, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = AppColors.TextPrimary))
+    }
+}
+@Composable private fun AppLogo(size: Int = 60, iconSize: Int = 29) {
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape(15.dp)).background(AppColors.IconTileDark), contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_image), null, Modifier.size(iconSize.dp), tint = Color.White)
+    }
+}
+@Composable fun AboutScreen(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+        PageHeader("关于", onBack)
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            AppLogo(); Spacer(Modifier.height(20.dp))
+            Text("流", style = TextStyle(fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight(680), color = AppColors.TextPrimary))
+            Spacer(Modifier.height(8.dp))
+            Text("版本 1.1", style = TextStyle(fontSize = 14.sp, lineHeight = 22.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
+            Spacer(Modifier.weight(1f))
+            Text("离线城市数据：GeoNames · CC BY 4.0", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, color = AppColors.TextMeta), modifier = Modifier.navigationBarsPadding().padding(bottom = 28.dp))
+        }
+    }
+}
+@Composable fun WelcomeScreen(onContinue: () -> Unit, onSkip: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(AppColors.Background).systemBarsPadding().padding(start = 26.dp, end = 26.dp, top = 34.dp, bottom = 20.dp)) {
+        AppLogo(); Spacer(Modifier.height(34.dp))
+        Text("访问相册", style = TextStyle(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight(700), color = AppColors.TextPrimary))
+        Spacer(Modifier.height(14.dp))
+        Text("照片只在本机读取，不会上传。", style = TextStyle(fontSize = 16.sp, lineHeight = 25.sp, color = AppColors.TextSecondary))
+        Spacer(Modifier.weight(1f)); PrimaryButton("继续", onClick = onContinue); Spacer(Modifier.height(5.dp))
+        MutedTextButton("暂不", onClick = onSkip, modifier = Modifier.fillMaxWidth())
+    }
+}
+@Composable fun DeniedScreen(onOpenSettings: () -> Unit, onRecheck: () -> Unit) {
+    EmptyState(R.drawable.ic_lock, "没有相册权限", "请在系统设置中允许访问。") {
+        PrimaryButton("去系统设置", onClick = onOpenSettings); MutedTextButton("重新检查", onClick = onRecheck)
+    }
+}
+@Composable fun GuideScreen(onDismiss: () -> Unit) {
+    BackHandler(onBack = onDismiss)
+    Box(Modifier.fillMaxSize().background(AppColors.Background)) { GuideOverlay(pinned = true, onDismiss = onDismiss) }
+}
