@@ -198,6 +198,11 @@ object DeckSessionRules {
         hasSession && !roundPending && groupSize > 0 && groupStartPos >= 0 && groupStartPos + groupSize <= deckSize
     fun summary(groupIds: List<Long>, groupSize: Int, viewedPositions: Set<Int>, pendingIds: Set<Long>): GroupSummary =
         GroupSummary(groupSize, viewedPositions.count { it in groupIds.indices }, groupIds.count { it in pendingIds })
+    /** 进入新组（含漫游顶栏刷新）时只保留落在此组范围内的旧已看位置，并记入首张。 */
+    fun viewedAfterResume(savedViewed: Set<Int>, ids: List<Long>, first: Int): Set<Int> =
+        savedViewed.filterTo(HashSet()) { it in ids.indices }.apply { add(first) }
+    /** 漫游顶栏刷新入口守卫：拾忆模式及拾忆组内浏览不触发换组。 */
+    fun canRefreshRoving(inMemoryGroup: Boolean): Boolean = !inMemoryGroup
 }
 /** 拾忆组固定顺序列表：进入时锁定顺序，上下滑只移下标，看完一轮重置；不涉及每组张数/总结。 */
 class MemoryGroupSequence(private val ids: List<Long>) {

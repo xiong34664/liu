@@ -351,7 +351,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                     QueuePill(count = pendingCount, onClick = onOpenPending)
                 }
             } else {
-                ModeTopBar(false, pendingCount, {}, onOpenGroups, onOpenSettings, onOpenPending)
+                ModeTopBar(false, pendingCount, {}, onOpenGroups, onOpenSettings, onOpenPending, onRefreshRoving = { vm.skipToNextGroup() })
             }
         }
         // LIVE 标识（右上小号）
@@ -394,9 +394,11 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
 }
 /** 漫游页与拾忆列表页共用的顶栏：流 brand + 居中模式切换 + 右侧设置齿轮与待删除区入口（各 48dp）。 */
 @Composable internal fun ModeTopBar( groupsSelected: Boolean, pendingCount: Int, onSelectRoving: () -> Unit, onSelectGroups: () -> Unit,
-    onOpenSettings: () -> Unit, onOpenPending: () -> Unit, modifier: Modifier = Modifier, ) {
+    onOpenSettings: () -> Unit, onOpenPending: () -> Unit, modifier: Modifier = Modifier, onRefreshRoving: (() -> Unit)? = null, ) {
     Box(modifier = modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp)) {
-        Box(Modifier.size(48.dp).align(Alignment.CenterStart), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).align(Alignment.CenterStart)
+            .then(if (onRefreshRoving != null) Modifier.semantics { contentDescription = "换一组" }.clickable(role = Role.Button, onClick = onRefreshRoving) else Modifier),
+            contentAlignment = Alignment.Center) {
             Text("流", style = TextStyle(fontSize = 22.sp, lineHeight = 24.sp, fontWeight = FontWeight(700), color = Color.White))
         }
         ModeSwitch(groupsSelected, onSelectRoving, onSelectGroups, Modifier.align(Alignment.Center))

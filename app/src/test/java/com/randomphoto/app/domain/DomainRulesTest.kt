@@ -1,6 +1,7 @@
 package com.randomphoto.app.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -477,5 +478,87 @@ class MemoryGroupSequenceTest {
         assertEquals(5L, seq.restore(5L, usable))
         assertEquals(5L, seq.current())
         assertEquals(7L, seq.prev(usable))
+    }
+}
+
+class RovingRefreshRulesTest {
+    private fun pool(n: Int) = (1L..n.toLong()).toList()
+
+    @Test
+    fun refreshJumpsToNextSliceWithoutDuplicatesAndUsesLatestGroupSize() {
+        val deck = DeckRules.shuffle(pool(25), null, kotlin.random.Random(7))
+        val first = DeckSessionRules.firstGroup(deck, 10)
+        val second = DeckSessionRules.target(deck, first.startPos, first.size, 10)
+        assertFalse(second.needsNewRound)
+        assertEquals(10, second.startPos)
+        assertEquals(deck.subList(10, 20), second.ids)
+        val third = DeckSessionRules.target(deck, second.startPos, second.size, 10)
+        assertFalse(third.needsNewRound)
+        assertEquals(5, third.size)
+        assertEquals(deck.subList(20, 25), third.ids)
+        val all = first.ids + second.ids + third.ids
+        assertEquals(deck.size, all.size)
+        assertEquals(deck.size, all.toSet().size)
+
+        val wide = DeckSessionRules.target(pool(50), 0, 10, 30)
+        assertFalse(wide.needsNewRound)
+        assertEquals(10, wide.startPos)
+        assertEquals(30, wide.size)
+        assertEquals(pool(50).subList(10, 40), wide.ids)
+    }
+
+    @Test
+    fun refreshKeepsPendingMarksAndExcludesThemFromNewRound() {
+        val pending = mutableSetOf<Long>()
+        val all = pool(30)
+        val first = DeckSessionRules.firstGroup(all, 10)
+        assertEquals((1L..10L).toList(), first.ids)
+        pending.add(3L) // 当前组内标记待删
+        assertEquals(setOf(3L), pending)
+        val next = DeckSessionRules.target(all, first.startPos, first.size, 10)
+        assertEquals((11L..20L).toList(), next.ids)
+        // 已标记待删的照片不会出现在后续新轮牌堆中，当前标记本身不被清空
+        val nextRound = DeckRules.newRound(all, pending, boundary = 10L, random = kotlin.random.Random(2))
+        assertTrue(nextRound.none { it in pending })
+        assertEquals(setOf(3L), pending)
+        // 漫游刷新后新组内已标记待删的照片仍不可用
+        val usable = { id: Long -> id !in pending }
+        assertEquals(0, DeckSessionRules.resumeIndex(next.ids, 0, usable))
+        val withPending = listOf(3L, 4L)
+        val idx = DeckSessionRules.resumeIndex(withPending, 0, usable)
+        assertEquals(1, idx)
+        assertEquals(4L, withPending[idx])
+    }
+
+    @Test
+    fun refreshDoesNotCarryUnviewedPhotosAsViewed() {
+        val nextIds = listOf(5L, 6L, 7L, 8L)
+        val freshViewed = DeckSessionRules.viewedAfterResume(emptySet(), nextIds, 0)
+        assertEquals(setOf(0), freshViewed)
+        val freshSummary = DeckSessionRules.summary(nextIds, nextIds.size, freshViewed, emptySet())
+        assertEquals(1, freshSummary.viewed)
+        assertEquals(4, freshSummary.total)
+        // 恢复会话时保留组内旧位置；刷新进入新组时不传入旧已看集合，只记首张
+        assertEquals(setOf(1, 2), DeckSessionRules.viewedAfterResume(setOf(1, 2), nextIds, 1))
+        assertEquals(setOf(0), DeckSessionRules.viewedAfterResume(setOf(7), nextIds, 0))
+    }
+
+    @Test
+    fun refreshOnLastGroupStartsNewRoundFirstPhotoWithBoundary() {
+        val deck = pool(20)
+        val last = DeckSessionRules.target(deck, 10, 10, 10)
+        assertTrue(last.needsNewRound)
+        val lastViewed = deck.last()
+        val newDeck = DeckRules.newRound(deck, emptySet(), lastViewed, kotlin.random.Random(9))
+        assertTrue(newDeck.first() != lastViewed)
+        val first = DeckSessionRules.firstGroup(newDeck, 10)
+        assertEquals(newDeck.subList(0, 10), first.ids)
+        assertEquals(0, first.startPos)
+    }
+
+    @Test
+    fun memoryGroupNeverTriggersRovingRefresh() {
+        assertTrue(DeckSessionRules.canRefreshRoving(inMemoryGroup = false))
+        assertFalse(DeckSessionRules.canRefreshRoving(inMemoryGroup = true))
     }
 }

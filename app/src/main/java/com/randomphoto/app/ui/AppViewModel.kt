@@ -9,6 +9,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.*
 import kotlin.random.Random
+import kotlin.math.roundToInt
 data class ToastState(val message: String, val actionLabel: String? = null, val serial: Long = 0L)
 private data class UndoState(val photoId: Long, val index: Int)
 data class GroupsUiState(val indexing: Boolean = true, val groups: List<GroupUiItem> = emptyList())
@@ -81,6 +82,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
     private var memoryPhotosById: Map<Long, PhotoEntity> = emptyMap()
     private var undoJob: Job? = null; private var toastJob: Job? = null; private var toastSerial = 0L
     private var exifJob: Job? = null; private var lastLocationPermission: Boolean? = null
+    private var preloadJob: Job? = null
     // 会话持久化单写队列：合并连续滑动产生的 DataStore 写入，不阻塞手势路径
     private val sessionOps = MutableStateFlow<SessionOp?>(null)
     init {
@@ -192,7 +194,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
             val first = DeckSessionRules.resumeIndex(slice, idx, ::usableRandom)
             if (first >= 0) {
                 groupStartPos = pos; groupSizeLocked = slice.size; groupIds = slice; currentIndex = first
-                viewedPositions.clear(); viewedPositions.addAll(viewed.filter { it in slice.indices }); viewedPositions.add(first)
+                viewedPositions.clear(); viewedPositions.addAll(DeckSessionRules.viewedAfterResume(viewed, slice, first))
                 inSummary = false; _summary.value = null
                 val photo = map.getValue(slice[first]); lastViewedPhotoId = photo.id; setCurrent(photo); return true
             }
@@ -296,8 +298,31 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
         Log.i("FlowPerf", "summary_click")
         launchStream { nextGroupFromSummaryLocked() }
     }
+    /** 漫游顶栏「流」：立即放弃当前组进入下一组，不展示总结页；拾忆模式不触发。 */
+    fun skipToNextGroup() {
+        Log.i("FlowPerf", "refresh_group_click")
+        launchStream {
+            if (!DeckSessionRules.canRefreshRoving(activeGroupInfo != null) || inSummary || deckIds.isEmpty() || groupIds.isEmpty()) return@launchStream
+            advanceRandomGroupLocked()
+            preloadNewGroupFirstLocked(_currentPhoto.value)
+        }
+    }
+    private fun preloadNewGroupFirstLocked(photo: PhotoEntity?) {
+        val target = photo ?: return
+        preloadJob?.cancel(); preloadJob = null
+        val app = getApplication<Application>()
+        val config = app.resources.configuration
+        val density = app.resources.displayMetrics.density
+        val widthPx = (config.screenWidthDp * density).roundToInt(); val heightPx = (config.screenHeightDp * density).roundToInt()
+        if (widthPx <= 0 || heightPx <= 0) return
+        if (PhotoHdrDecoder.isHdrCandidate(target)) preloadJob = viewModelScope.launch(Dispatchers.IO) { PhotoHdrDecoder.decode(app, target, widthPx, heightPx) }
+        else PhotoImageSupport.prefetch(app, listOf(target), widthPx, heightPx)
+    }
     private suspend fun nextGroupFromSummaryLocked() {
         if (!inSummary) return
+        advanceRandomGroupLocked()
+    }
+    private suspend fun advanceRandomGroupLocked() {
         val setting = _settings.value.groupSize
         val target = DeckSessionRules.target(deckIds, groupStartPos, groupSizeLocked, setting)
         if (target.needsNewRound && (nextGroup == null || nextGroup?.deck == null)) {
