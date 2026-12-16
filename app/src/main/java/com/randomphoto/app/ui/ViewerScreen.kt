@@ -48,10 +48,6 @@ private class GestureTracker {
     var pan by mutableStateOf(Offset.Zero)
     var dragOffset by mutableStateOf(Offset.Zero)
     var rotation by mutableFloatStateOf(0f)
-    private var intentRes by mutableStateOf<Int?>(null)
-    var intentDanger by mutableStateOf(false); private set
-    var intentProgress by mutableFloatStateOf(0f); private set
-    val intentIcon: Int? get() = intentRes
     var enterY by mutableFloatStateOf(0f); var enterAlpha by mutableFloatStateOf(1f)
     var enterScale by mutableFloatStateOf(1f); var alphaScale by mutableFloatStateOf(1f)
     var enterJob: Job? = null; var zoomJob: Job? = null; var settleJob: Job? = null
@@ -62,8 +58,6 @@ private class GestureTracker {
     var imageSize by mutableStateOf(if (photo.width > 0 && photo.height > 0) IntSize(photo.width, photo.height) else IntSize.Zero)
     var lastTap by mutableStateOf<TapRecord?>(null)
     var singleTapJob by mutableStateOf<Job?>(null)
-    fun setIntent(res: Int, danger: Boolean, progress: Float) { intentRes = res; intentDanger = danger; intentProgress = progress }
-    fun clearIntent() { intentRes = null }
     fun resetVisuals() { dragOffset = Offset.Zero; rotation = 0f; enterY = 0f; enterAlpha = 1f; enterScale = 1f; alphaScale = 1f }
 }
 private data class FitBox(val width: Float, val height: Float)
@@ -267,7 +261,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                             if (ignoreUntilUp) { if (pressedCount == 0) break; continue }
                             if (pressedCount >= 2) {
                                 tracker.cancel(); tracker.held = false; endLive(); ui.singleTapJob?.cancel(); ui.lastTap = null
-                                ui.settleJob?.cancel(); ui.enterJob?.cancel(); ui.zoomJob?.cancel(); ui.resetVisuals(); ui.clearIntent()
+                                ui.settleJob?.cancel(); ui.enterJob?.cancel(); ui.zoomJob?.cancel(); ui.resetVisuals()
                                 val pts = points.values.toList(); val a = pts[pts.size - 2]; val b = pts[pts.size - 1]
                                 pinchInfo = PinchInfo(max(1f, (a - b).getDistance()), ui.zoom, ui.pan, (a + b) / 2f); pinchActive = true; ui.chromeVisible = false
                                 event.changes.forEach { if (it.pressed) it.consume() }; continue
@@ -285,7 +279,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                                         handleTap(finalPos, width, height)
                                     } else {
                                         val finalAxis = if (axis == 0) (if (abs(delta.x) > abs(delta.y)) 1 else 2) else axis; val elapsed = (upTime - downTime).coerceAtLeast(1L)
-                                        val vx = abs(delta.x) / elapsed; val vy = abs(delta.y) / elapsed; val rubber = finalAxis == 2 && delta.y > 0f && !bounds.first; ui.clearIntent()
+                                        val vx = abs(delta.x) / elapsed; val vy = abs(delta.y) / elapsed; val rubber = finalAxis == 2 && delta.y > 0f && !bounds.first
                                         if (finalAxis == 1 && (abs(ui.dragOffset.x) > width * 0.22f || vx > 0.55f)) {
                                             val dir = if (ui.dragOffset.x < 0f) -1f else 1f
                                             val startOffset = ui.dragOffset; val startRot = ui.rotation; val startAlpha = ui.alphaScale * ui.enterAlpha
@@ -301,7 +295,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                                                     vm.markPending(photo.id)
                                                 } finally {
                                                     // ViewModel 未接受或动画被取消时恢复交互，避免画面停在飞出位置锁死
-                                                    ui.isFlying = false; ui.resetVisuals(); ui.clearIntent()
+                                                    ui.isFlying = false; ui.resetVisuals()
                                                 }
                                             }
                                         } else if (finalAxis == 2 && !rubber && (abs(ui.dragOffset.y) > height * 0.15f || vy > 0.55f)) {
@@ -339,13 +333,10 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                             if (axis == 1) {
                                 val x = dragBase.x + delta.x; ui.dragOffset = Offset(x, dragBase.y)
                                 ui.rotation = if (reduced) 0f else (baseRot + delta.x / width * 6f).coerceIn(-8f, 8f)
-                                ui.setIntent(if (x < 0f) R.drawable.ic_arrow_left else R.drawable.ic_arrow_right, true, (0.55f + 0.45f * abs(x) / (width * 0.22f)).coerceIn(0.55f, 1f))
                             } else if (delta.y > 0f && !bounds.first) {
                                 ui.dragOffset = Offset(dragBase.x, dragBase.y + rubberLimit * (1f - exp(-abs(delta.y) / rubberDamp))); ui.rotation = 0f
-                                ui.setIntent(R.drawable.ic_arrow_down, false, 0.5f)
                             } else {
                                 ui.dragOffset = Offset(dragBase.x, dragBase.y + delta.y); ui.rotation = 0f
-                                ui.setIntent(if (delta.y < 0f) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down, false, (0.55f + 0.45f * abs(ui.dragOffset.y) / (height * 0.15f)).coerceIn(0.55f, 1f))
                             }
                             activeChange.consume()
                         }
@@ -375,7 +366,6 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient( 0f to Color(0xA6000000), 0.24f to Color.Transparent, 0.62f to Color.Transparent, 1f to Color(0xD1000000), )))
             }
         }
-        GestureIntentBadge(ui, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 104.dp))
         ChromeFade(ui.chromeVisible && !ui.showInfoSheet, Modifier.align(Alignment.TopCenter), true) {
             if (groupMode) {
                 Row( Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically, ) {
@@ -427,17 +417,6 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
         ToastHost(toast, { vm.undoLastMark(view.lightTickLater()) }, Modifier.align(Alignment.BottomCenter), 22.dp)
         PhotoInfoSheet(photo = photo, visible = ui.showInfoSheet, onDismiss = { ui.showInfoSheet = false }, onMessage = { vm.showMessage(it) })
     }
-}
-@Composable private fun GestureIntentBadge(ui: ViewerUiState, modifier: Modifier = Modifier) {
-    val reduced = rememberReducedMotion()
-    var lastIcon by remember { mutableStateOf<Int?>(null) }
-    val iconNow = ui.intentIcon
-    SideEffect { if (iconNow != null) lastIcon = iconNow }
-    val iconRes = iconNow ?: lastIcon ?: return
-    val active = iconNow != null && !ui.showInfoSheet
-    val fade = animateFloatAsState(if (active) 1f else 0f, tween(if (active) 0 else 100, easing = Motion.EaseInOut), label = "badgeA")
-    val scale = animateFloatAsState(if (active) 1f else 0.86f, tween(if (reduced) 0 else 100, easing = Motion.EaseOut), label = "badgeS")
-    Box( modifier = modifier.size(46.dp).clip(CircleShape).background(AppColors.Surface).graphicsLayer { alpha = ui.intentProgress * fade.value; scaleX = if (reduced) 1f else scale.value; scaleY = if (reduced) 1f else scale.value }, contentAlignment = Alignment.Center, ) { Icon(painterResource(iconRes), null, Modifier.size(20.dp), tint = if (ui.intentDanger) AppColors.DeleteSignal else Color.White) }
 }
 /** 漫游页与拾忆列表页共用的顶栏：流 brand + 居中模式切换 + 右侧设置齿轮与待删除区入口（各 48dp）。 */
 @Composable internal fun ModeTopBar( groupsSelected: Boolean, pendingCount: Int, onSelectRoving: () -> Unit, onSelectGroups: () -> Unit,
