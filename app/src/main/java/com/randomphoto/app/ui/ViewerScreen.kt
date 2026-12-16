@@ -429,7 +429,8 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
     val active = progress > 0f && !sheetOpen
     val fade = animateFloatAsState(if (active) progress else 0f, tween(if (active) 0 else 100, easing = Motion.EaseInOut), label = "badgeA")
     val scale = animateFloatAsState(if (active) 1f else 0.86f, tween(if (reduced) 0 else 100, easing = Motion.EaseOut), label = "badgeS")
-    Box( modifier = modifier.size(46.dp).clip(CircleShape).background(AppColors.Surface).graphicsLayer { alpha = if (active) progress else fade.value; scaleX = if (reduced) 1f else scale.value; scaleY = if (reduced) 1f else scale.value }, contentAlignment = Alignment.Center, ) { Icon(painterResource(R.drawable.ic_x), null, Modifier.size(20.dp), tint = AppColors.DeleteSignal) }
+    // ponytail: graphicsLayer must precede background/clip so alpha hides the whole badge, not just the icon.
+    Box( modifier = modifier.size(46.dp).graphicsLayer { alpha = if (active) progress else fade.value; scaleX = if (reduced) 1f else scale.value; scaleY = if (reduced) 1f else scale.value }.clip(CircleShape).background(AppColors.Surface), contentAlignment = Alignment.Center, ) { Icon(painterResource(R.drawable.ic_x), null, Modifier.size(20.dp), tint = AppColors.DeleteSignal) }
 }
 /** 漫游页与拾忆列表页共用的顶栏：流 brand + 居中模式切换 + 右侧设置齿轮与待删除区入口（各 48dp）。 */
 @Composable internal fun ModeTopBar( groupsSelected: Boolean, pendingCount: Int, onSelectRoving: () -> Unit, onSelectGroups: () -> Unit,
