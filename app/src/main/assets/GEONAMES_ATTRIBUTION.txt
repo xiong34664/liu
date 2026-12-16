@@ -1,0 +1,7 @@
+Offline city data derived from GeoNames (https://www.geonames.org/)
+cities15000 dataset, licensed under Creative Commons Attribution 4.0
+International (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+
+Modified: extracted coordinates and display names; Chinese names come from
+the GeoNames alternate names column (converted to Simplified Chinese) and
+fall back to the ASCII name when no Chinese name is available.
