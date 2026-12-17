@@ -439,6 +439,20 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
         if (_currentId.value == null) { startNewRoundLocked(lastViewedPhotoId); return@launchStream }
         if (isLastGroupOfDeck()) { resetPreparedRoundLocked(); refreshNextPreviewLocked(); updateUpcomingLocked() }
     }
+    fun restorePendingBatch(ids: List<Long>) = launchStream {
+        if (ids.isEmpty()) return@launchStream
+        repo.removePending(ids); pendingIds.removeAll(ids.toHashSet())
+        if (activeGroupInfo != null) {
+            if (_currentId.value == null) {
+                val seq = memorySequence ?: return@launchStream
+                val restored = ids.firstOrNull { usableMemory(it) }?.let { seq.restore(it, ::usableMemory) }
+                setCurrent((restored ?: seq.reset(::usableMemory))?.let { memoryPhotosById[it] })
+            }
+            updateMemoryGroupStateLocked(); return@launchStream
+        }
+        if (_currentId.value == null) { startNewRoundLocked(lastViewedPhotoId); return@launchStream }
+        if (isLastGroupOfDeck()) { resetPreparedRoundLocked(); refreshNextPreviewLocked(); updateUpcomingLocked() }
+    }
     fun onTrashBatchSucceeded(ids: List<Long>, allDone: Boolean) {
         if (ids.isEmpty()) return
         launchStream {

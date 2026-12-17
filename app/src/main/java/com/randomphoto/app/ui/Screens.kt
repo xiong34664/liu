@@ -212,6 +212,7 @@ private fun requiredPermissions(): Array<String> = buildList {
         }
     }
 }
+@OptIn(ExperimentalFoundationApi::class)
 @Composable fun PendingScreen(vm: AppViewModel, onBack: () -> Unit, onContinueBrowse: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -219,6 +220,17 @@ private fun requiredPermissions(): Array<String> = buildList {
     val toast by vm.toast.collectAsState()
     var viewerId by remember { mutableStateOf<Long?>(null) }
     var confirmOpen by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(emptySet<Long>()) }
+    val orderedIds = items.map { it.id }
+    val selectedCount = PendingSelectionRules.count(selected, orderedIds)
+    val allSelected = PendingSelectionRules.isAllSelected(selected, orderedIds)
+    fun exitSelection() { selecting = false; selected = emptySet() }
+    LaunchedEffect(items) {
+        if (items.isEmpty()) exitSelection()
+        else if (selected.any { it !in orderedIds }) selected = selected.filterTo(HashSet()) { it in orderedIds }
+    }
+    LaunchedEffect(viewerId) { if (viewerId != null) exitSelection() }
     var pendingRequest by remember { mutableStateOf<List<Long>?>(null) }
     var currentBatchIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     var remainingIds by remember { mutableStateOf<List<Long>>(emptyList()) }
@@ -242,16 +254,23 @@ private fun requiredPermissions(): Array<String> = buildList {
             launcher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
         } catch (_: Exception) { currentBatchIds = emptyList(); remainingIds = emptyList(); vm.onTrashFailed(showFailure = true) }
     }
-    BackHandler { when { viewerId != null -> viewerId = null; confirmOpen -> confirmOpen = false; else -> onBack() } }
+    BackHandler { when { viewerId != null -> viewerId = null; confirmOpen -> confirmOpen = false; selecting -> exitSelection(); else -> onBack() } }
     Box(Modifier.fillMaxSize().background(AppColors.Background)) {
         if (viewing != null) {
             PendingPhotoViewer(viewing, items.indexOfFirst { it.id == viewing.id }.coerceAtLeast(0), items.size, { viewerId = null }, { vm.restorePending(viewing.id); viewerId = null }, { vm.showMessage(it) })
         } else {
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RoundIconButton(R.drawable.ic_back, "返回", onBack, background = Color(0xFF18181A))
-                    Spacer(Modifier.width(8.dp)); Text("待删除", style = AppTextStyles.PageTitle); Spacer(Modifier.width(7.dp))
-                    Text(items.size.toString(), style = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight(500), color = AppColors.TextMeta, fontFeatureSettings = "tnum"))
+                    RoundIconButton(R.drawable.ic_back, if (selecting) "退出选择" else "返回", { if (selecting) exitSelection() else onBack() }, background = Color(0xFF18181A))
+                    Spacer(Modifier.width(8.dp))
+                    if (selecting) {
+                        Text("已选 $selectedCount", style = AppTextStyles.PageTitle, modifier = Modifier.weight(1f))
+                        HeaderTextAction(if (allSelected) "取消全选" else "全选") { selected = PendingSelectionRules.toggleAll(selected, orderedIds) }
+                        HeaderTextAction("取消") { exitSelection() }
+                    } else {
+                        Text("待删除", style = AppTextStyles.PageTitle); Spacer(Modifier.width(7.dp))
+                        Text(items.size.toString(), style = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight(500), color = AppColors.TextMeta, fontFeatureSettings = "tnum"))
+                    }
                 }
                 if (items.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) { EmptyState(R.drawable.ic_archive, "待删除区是空的") { PrimaryButton("继续浏览", onClick = onContinueBrowse) } }
@@ -260,19 +279,44 @@ private fun requiredPermissions(): Array<String> = buildList {
                         horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp), ) {
                         items(items, key = { it.id }) { photo -> val dateLabel = TimeRules.formatDate(photo.effectiveTimeMs)
                             val interaction = remember { MutableInteractionSource() }
-                            Box( Modifier.aspectRatio(1f).pressScale(interaction, 0.985f).clip(RoundedCornerShape(3.dp)).background(AppColors.SurfaceElevated)
-                                    .semantics { contentDescription = "查看 $dateLabel 的照片" }.clickable(interactionSource = interaction, indication = null) { viewerId = photo.id }, ) { PhotoThumbnail(photo, Modifier.fillMaxSize()) }
+                            val checked = photo.id in selected
+                            val base = Modifier.aspectRatio(1f).pressScale(interaction, 0.985f).clip(RoundedCornerShape(3.dp)).background(AppColors.SurfaceElevated)
+                            val tileModifier = if (selecting) base
+                                .toggleable(value = checked, interactionSource = interaction, indication = null, role = Role.Checkbox) { selected = PendingSelectionRules.toggle(selected, photo.id) }
+                                .semantics { contentDescription = "选择 $dateLabel 的照片" }
+                            else base
+                                .combinedClickable(interactionSource = interaction, indication = null, onClickLabel = "查看大图", onLongClickLabel = "进入多选",
+                                    onClick = { viewerId = photo.id }, onLongClick = { confirmOpen = false; selecting = true; selected = setOf(photo.id) })
+                                .semantics { contentDescription = "查看 $dateLabel 的照片" }
+                            Box(tileModifier) {
+                                PhotoThumbnail(photo, Modifier.fillMaxSize())
+                                if (selecting) {
+                                    Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).clip(RoundedCornerShape(6.dp))
+                                            .background(if (checked) Color.White else Color(0x66000000))
+                                            .border(1.5.dp, if (checked) Color.White else Color.White.copy(alpha = 0.78f), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                                        if (checked) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(15.dp), tint = Color(0xFF080808))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
             if (items.isNotEmpty()) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(AppColors.Background).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)) {
-                    PrimaryButton("确认删除 ${items.size} 张", onClick = { confirmOpen = true }, danger = true)
+                    if (selecting) {
+                        PrimaryButton("移出待删除 $selectedCount", enabled = selectedCount > 0, onClick = {
+                            val targets = PendingSelectionRules.targets(selected, orderedIds)
+                            if (targets.isNotEmpty()) { view.confirmTick(); vm.restorePendingBatch(targets) }
+                            exitSelection()
+                        })
+                    } else {
+                        PrimaryButton("确认删除 ${items.size} 张", onClick = { confirmOpen = true }, danger = true)
+                    }
                 }
             }
         }
-        SheetContainer(confirmOpen && items.isNotEmpty(), { confirmOpen = false }, Color(0xB8000000)) {
+        SheetContainer(confirmOpen && items.isNotEmpty() && !selecting, { confirmOpen = false }, Color(0xB8000000)) {
             Column( Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                     .background(AppColors.Surface).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 26.dp), ) {
                 Text("删除 ${items.size} 张照片？", style = TextStyle(fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight(680), color = AppColors.TextPrimary))
