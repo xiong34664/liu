@@ -21,6 +21,8 @@ data class GroupUiItem(val group: PhotoGroup, val cover: PhotoEntity?, val isAnn
     val photoIds: List<Long> get() = group.photoIds
 }
 data class ActiveGroupUiState(val title: String, val seen: Int, val total: Int)
+/** 当前张固定顺序下的相邻张（prev = 下滑方向，next = 上滑方向）；边界为 null。 */
+data class PhotoNeighbors(val prev: PhotoEntity? = null, val next: PhotoEntity? = null)
 data class FolderUiItem(val bucketId: String, val name: String, val count: Int, val cover: PhotoEntity)
 private data class ActiveGroupInfo(val title: String, val ids: List<Long>)
 private data class ScopeParams(val allScope: Boolean, val buckets: List<String>)
@@ -78,10 +80,31 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
     val nav: StateFlow<PhotoNav> = _nav.asStateFlow()
     private val _bounds = MutableStateFlow(true to true)
     val navBounds: StateFlow<Pair<Boolean, Boolean>> = _bounds.asStateFlow()
+    private val _neighbors = MutableStateFlow(PhotoNeighbors())
+    val neighbors: StateFlow<PhotoNeighbors> = _neighbors.asStateFlow()
+    private fun updateNeighborsLocked() {
+        val curId = _currentId.value
+        val prevId: Long?; val nextId: Long?
+        if (curId == null) { prevId = null; nextId = null }
+        else if (activeGroupInfo != null) {
+            val seq = memorySequence
+            prevId = seq?.peekPrev(::usableMemory); nextId = seq?.peekNext(::usableMemory)
+        } else if (!inSummary && groupIds.isNotEmpty()) {
+            val p = DeckSessionRules.prevUsableIndex(groupIds, currentIndex, ::usableRandom)
+            val n = DeckSessionRules.nextUsableIndex(groupIds, currentIndex, ::usableRandom)
+            prevId = if (p >= 0) groupIds[p] else null; nextId = if (n >= 0) groupIds[n] else null
+        } else { prevId = null; nextId = null }
+        val photos = if (activeGroupInfo != null) memoryPhotosById else groupPhotoById
+        _neighbors.value = PhotoNeighbors(
+            prev = prevId?.takeIf { it != curId }?.let { photos[it] },
+            next = nextId?.takeIf { it != curId }?.let { photos[it] },
+        )
+    }
     private fun setCurrent(photo: PhotoEntity?, nav: PhotoNav = PhotoNav.NONE) {
         _currentId.value = photo?.id; _nav.value = nav
         _bounds.value = if (photo == null) false to false else activeGroupInfo?.let { g -> g.ids.any(::usableMemory).let { it to it } }
             ?: ((DeckSessionRules.prevUsableIndex(groupIds, currentIndex, ::usableRandom) >= 0) to (DeckSessionRules.nextUsableIndex(groupIds, currentIndex, ::usableRandom) >= 0))
+        updateNeighborsLocked()
         _currentPhoto.value = photo
     }
     private val _streamReady = MutableStateFlow(false)
@@ -301,6 +324,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
     }
     private fun isAtTailLocked(): Boolean = activeGroupInfo == null && (groupIds.isEmpty() || DeckSessionRules.nextUsableIndex(groupIds, currentIndex, ::usableRandom) < 0)
     private fun updateUpcomingLocked() {
+        updateNeighborsLocked()
         if (activeGroupInfo != null) { _upcoming.value = emptyList(); return }
         if (inSummary) { _upcoming.value = listOfNotNull(nextGroupFirstPhotoLocked()); return }
         if (deckIds.isEmpty()) { _upcoming.value = emptyList(); return }
@@ -457,6 +481,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
         }
         if (_currentId.value == null) { startNewRoundLocked(lastViewedPhotoId); return@launchStream }
         if (isLastGroupOfDeck()) { resetPreparedRoundLocked(); refreshNextPreviewLocked(); updateUpcomingLocked() }
+        else updateNeighborsLocked()
     }
     fun restorePendingBatch(ids: List<Long>) = launchStream {
         if (ids.isEmpty()) return@launchStream
@@ -471,6 +496,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
         }
         if (_currentId.value == null) { startNewRoundLocked(lastViewedPhotoId); return@launchStream }
         if (isLastGroupOfDeck()) { resetPreparedRoundLocked(); refreshNextPreviewLocked(); updateUpcomingLocked() }
+        else updateNeighborsLocked()
     }
     fun onTrashBatchSucceeded(ids: List<Long>, allDone: Boolean) {
         if (ids.isEmpty()) return
@@ -506,6 +532,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
     // ---- 拾忆组浏览（固定顺序，不受每组张数/总结影响） ----
     private fun usableMemory(id: Long): Boolean { val photo = memoryPhotosById[id] ?: return false; return id !in pendingIds && inScope(photo, _settings.value) }
     private fun updateMemoryGroupStateLocked() {
+        updateNeighborsLocked()
         val info = activeGroupInfo ?: return; val seq = memorySequence ?: return
         val total = info.ids.count(::usableMemory)
         _activeGroup.value = ActiveGroupUiState(info.title, seq.viewedCount(::usableMemory).coerceAtMost(total), total)

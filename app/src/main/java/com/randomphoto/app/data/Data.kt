@@ -21,6 +21,8 @@ import coil.request.ImageRequest
 import com.randomphoto.app.domain.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.*
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -404,6 +406,8 @@ object PhotoHdrDecoder {
     private const val CACHE_LIMIT = 2
     private const val MAX_DECODE_PIXELS = 4_000_000.0
     private val cache = object : LinkedHashMap<String, Bitmap>(4, 0.75f, true) {}
+    // 双卡跟手：全进程 HDR 在途解码串行化，避免两张 HDR 同时解码造成内存峰值。
+    private val decodeMutex = Mutex()
     private fun cacheKey(photo: PhotoEntity) = "${photo.id}:${photo.dateModifiedMs}"
     private fun isHeic(photo: PhotoEntity): Boolean {
         val mime = photo.mime?.lowercase(Locale.US).orEmpty()
@@ -428,10 +432,13 @@ object PhotoHdrDecoder {
     suspend fun decode(context: Context, photo: PhotoEntity, targetWidthPx: Int, targetHeightPx: Int): Bitmap? = withContext(Dispatchers.IO) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return@withContext null
             cached(photo)?.let { return@withContext it }
-            val bitmap = decodeOnce(context, photo, targetWidthPx, targetHeightPx, desiredHdr = true)
-                ?: decodeOnce(context, photo, targetWidthPx, targetHeightPx, desiredHdr = false)
-            if (bitmap != null) putCache(photo, bitmap)
-            bitmap
+            decodeMutex.withLock {
+                cached(photo)?.let { return@withLock it }
+                val bitmap = decodeOnce(context, photo, targetWidthPx, targetHeightPx, desiredHdr = true)
+                    ?: decodeOnce(context, photo, targetWidthPx, targetHeightPx, desiredHdr = false)
+                if (bitmap != null) putCache(photo, bitmap)
+                bitmap
+            }
         }
     private fun decodeOnce(context: Context, photo: PhotoEntity, targetWidthPx: Int, targetHeightPx: Int, desiredHdr: Boolean): Bitmap? {
         return try {

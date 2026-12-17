@@ -32,6 +32,8 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 private data class TapRecord(val position: Offset, val timeMs: Long)
 private data class PinchInfo(val startDistance: Float, val startZoom: Float, val startPan: Offset, val startMid: Offset)
+private data class EnterHandoff(val dir: Int, val startY: Float, val startAlpha: Float, val durationMs: Int)
+private class EnterHandoffHolder { var value: EnterHandoff? = null }
 private val EaseOut = CubicBezierEasing(0.2f, 0.72f, 0.25f, 1f)
 private val EaseFly = CubicBezierEasing(0.22f, 0.56f, 0.35f, 1f)
 private class GestureTracker {
@@ -53,6 +55,8 @@ private class GestureTracker {
     var deleteIntentProgress by mutableFloatStateOf(0f)
     var enterY by mutableFloatStateOf(0f); var enterAlpha by mutableFloatStateOf(1f)
     var enterScale by mutableFloatStateOf(1f); var alphaScale by mutableFloatStateOf(1f)
+    var enterMs: Int = -1
+    var dualDir by mutableIntStateOf(0)
     var enterJob: Job? = null; var zoomJob: Job? = null; var settleJob: Job? = null
     var livePlaying by mutableStateOf(false)
     var showInfoSheet by mutableStateOf(false)
@@ -61,7 +65,7 @@ private class GestureTracker {
     var imageSize by mutableStateOf(if (photo.width > 0 && photo.height > 0) IntSize(photo.width, photo.height) else IntSize.Zero)
     var lastTap by mutableStateOf<TapRecord?>(null)
     var singleTapJob by mutableStateOf<Job?>(null)
-    fun resetVisuals() { panOver = Offset.Zero; dragOffset = Offset.Zero; rotation = 0f; deleteIntentProgress = 0f; enterY = 0f; enterAlpha = 1f; enterScale = 1f; alphaScale = 1f }
+    fun resetVisuals() { panOver = Offset.Zero; dragOffset = Offset.Zero; rotation = 0f; deleteIntentProgress = 0f; enterY = 0f; enterAlpha = 1f; enterScale = 1f; alphaScale = 1f; dualDir = 0 }
 }
 private data class FitBox(val width: Float, val height: Float)
 private fun fitSize(viewW: Float, viewH: Float, intrinsic: IntSize): FitBox {
@@ -97,6 +101,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
     val current by vm.currentPhoto.collectAsState()
     val streamReady by vm.streamReady.collectAsState()
     val upcoming by vm.upcoming.collectAsState()
+    val neighbors by vm.neighbors.collectAsState()
     val toast by vm.toast.collectAsState()
     val activeGroup by vm.activeGroup.collectAsState()
     val summary by vm.summary.collectAsState()
@@ -105,15 +110,20 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
         if (summary != null) { if (!wasSummary) view.lightTick(); wasSummary = true }
         else if (wasSummary) { withFrameNanos { }; Log.i("FlowPerf", "first_frame_next_group"); wasSummary = false }
     }
-    LaunchedEffect(current?.id, upcoming, screenWidthPx, screenHeightPx) {
+    LaunchedEffect(current?.id, upcoming, neighbors, screenWidthPx, screenHeightPx) {
         val shown = current ?: return@LaunchedEffect
-        val targets = upcoming.asSequence().filter { it.id != shown.id }.take(3).toList()
+        val targets = (listOfNotNull(neighbors.prev, neighbors.next) + upcoming).filter { it.id != shown.id }.distinctBy { it.id }.take(3)
         val sdrTargets = targets.filter { !PhotoHdrDecoder.isHdrCandidate(it) }
         if (sdrTargets.isNotEmpty()) PhotoImageSupport.prefetch(context.applicationContext, sdrTargets, screenWidthPx, screenHeightPx)
         val hdrLimit = if (PhotoHdrDecoder.isHdrCandidate(shown)) 1 else 2
         for (hdrPhoto in targets.filter { PhotoHdrDecoder.isHdrCandidate(it) }.take(hdrLimit)) {
             PhotoHdrDecoder.decode(context.applicationContext, hdrPhoto, screenWidthPx, screenHeightPx)
         }
+        // 双卡跟手中的相邻 HDR 只显示基础图；提前预热基础图，避免手势路径触发解码；HDR 本体仍由当前张的既有路径加载。
+        val baseTargets = listOfNotNull(neighbors.prev, neighbors.next).filter {
+            it.id != shown.id && PhotoHdrDecoder.isHdrCandidate(it) && !PhotoImageSupport.isCached(context.applicationContext, it, screenWidthPx, screenHeightPx)
+        }
+        if (baseTargets.isNotEmpty()) PhotoImageSupport.prefetch(context.applicationContext, baseTargets, screenWidthPx, screenHeightPx)
     }
     Box(modifier = Modifier.fillMaxSize().background(AppColors.Background)) {
         when {
@@ -151,19 +161,36 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
     val view = LocalView.current
     val nav by vm.nav.collectAsState()
     val bounds by vm.navBounds.collectAsState()
-    val ui = remember(photo.id) { ViewerUiState(photo).apply { when (nav) {
-        PhotoNav.NEXT -> { enterY = if (reduced) 0f else 0.14f * screenHeightPx; enterAlpha = if (reduced) 0f else 0.72f }
-        PhotoNav.PREV -> { enterY = if (reduced) 0f else -0.14f * screenHeightPx; enterAlpha = if (reduced) 0f else 0.72f }
-        PhotoNav.GROUP -> { enterY = if (reduced) 0f else 0.06f * screenHeightPx; enterAlpha = 0f }
-        PhotoNav.RESTORE -> { enterAlpha = if (reduced) 0f else 0.5f; enterScale = if (reduced) 1f else 0.97f }
-        PhotoNav.NONE -> Unit
-    } } }
+    val neighbors by vm.neighbors.collectAsState()
+    val neighborsNow = rememberUpdatedState(neighbors)
+    val enterHandoff = remember { EnterHandoffHolder() }
+    val ui = remember(photo.id) {
+        val handoff = enterHandoff.value?.takeIf { !reduced && ((it.dir == 1 && nav == PhotoNav.NEXT) || (it.dir == -1 && nav == PhotoNav.PREV)) }
+        enterHandoff.value = null
+        ViewerUiState(photo).apply {
+            when (nav) {
+                PhotoNav.NEXT, PhotoNav.PREV -> if (handoff != null) {
+                    enterY = handoff.startY; enterAlpha = handoff.startAlpha; enterMs = handoff.durationMs
+                } else {
+                    enterY = if (reduced) 0f else (if (nav == PhotoNav.NEXT) 1f else -1f) * 0.14f * screenHeightPx; enterAlpha = if (reduced) 0f else 0.72f
+                }
+                PhotoNav.GROUP -> { enterY = if (reduced) 0f else 0.06f * screenHeightPx; enterAlpha = 0f }
+                PhotoNav.RESTORE -> { enterAlpha = if (reduced) 0f else 0.5f; enterScale = if (reduced) 1f else 0.97f }
+                PhotoNav.NONE -> Unit
+            }
+        }
+    }
     var liveVisible by remember(photo.id) { mutableStateOf(false) }; var liveReady by remember(photo.id) { mutableStateOf(false) }
     LaunchedEffect(ui.showInfoSheet) { if (ui.showInfoSheet) ui.deleteIntentProgress = 0f }
     val tracker = remember(photo.id) { GestureTracker() }
     LaunchedEffect(photo.id) {
         if (nav == PhotoNav.NONE) return@LaunchedEffect
-        val dur = when (nav) { PhotoNav.NEXT, PhotoNav.PREV -> if (reduced) Motion.FAST else Motion.ENTER; PhotoNav.GROUP -> if (reduced) Motion.FAST else Motion.NEXT_GROUP_IN; else -> if (reduced) Motion.FAST else Motion.RESTORE }
+        val dur = when (nav) {
+            PhotoNav.NEXT, PhotoNav.PREV -> when { ui.enterMs >= 0 -> ui.enterMs; reduced -> Motion.FAST; else -> Motion.ENTER }
+            PhotoNav.GROUP -> if (reduced) Motion.FAST else Motion.NEXT_GROUP_IN
+            else -> if (reduced) Motion.FAST else Motion.RESTORE
+        }
+        if (dur <= 0) { ui.enterY = 0f; ui.enterAlpha = 1f; ui.enterScale = 1f; return@LaunchedEffect }
         val sy = ui.enterY; val sa = ui.enterAlpha; val ss = ui.enterScale
         ui.enterJob = launch { animate(0f, 1f, animationSpec = tween(dur, easing = Motion.EaseOut)) { t, _ -> ui.enterY = sy * (1f - t); ui.enterAlpha = sa + (1f - sa) * t; ui.enterScale = ss + (1f - ss) * t }; ui.enterY = 0f; ui.enterAlpha = 1f; ui.enterScale = 1f }
     }
@@ -344,13 +371,23 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                                                 }
                                             }
                                         } else if (finalAxis == 2 && !rubber && (abs(ui.dragOffset.y) > height * 0.15f || vy > 0.55f)) {
-                                            ui.resetVisuals(); if (delta.y < 0f) vm.goNext() else vm.goPrev()
+                                            val dir = DualCardMotion.directionFor(delta.y)
+                                            val nextPhoto = neighborsNow.value.next?.takeIf { it.id != photo.id }
+                                            val prevPhoto = neighborsNow.value.prev?.takeIf { it.id != photo.id }
+                                            val follow = DualCardMotion.follow(ui.dragOffset.y, height, dir, nextPhoto != null, prevPhoto != null, reducedNow.value, ui.zoom > 1.01f)
+                                            if (follow.active) {
+                                                // 相邻卡从当前位移/透明度接管，新张只补完剩余位移；旧张保持当前视觉直到切换，避免回跳。
+                                                enterHandoff.value = EnterHandoff(follow.direction, follow.adjacentTranslationY, follow.adjacentAlpha, follow.releaseMs)
+                                                if (delta.y < 0f) vm.goNext() else vm.goPrev()
+                                            } else {
+                                                ui.resetVisuals(); if (delta.y < 0f) vm.goNext() else vm.goPrev()
+                                            }
                                         } else if (reduced) ui.resetVisuals() else {
                                             val startOffset = ui.dragOffset; val startRot = ui.rotation; val startAlpha = ui.alphaScale
                                             ui.settleJob?.cancel()
                                             ui.settleJob = scope.launch {
                                                 animate(0f, 1f, animationSpec = tween(if (rubber) Motion.REBOUND else Motion.SNAP, easing = Motion.EaseOut)) { t, _ -> ui.dragOffset = startOffset * (1f - t); ui.rotation = startRot * (1f - t); ui.alphaScale = startAlpha + (1f - startAlpha) * t }
-                                                ui.dragOffset = Offset.Zero; ui.rotation = 0f; ui.alphaScale = 1f
+                                                ui.dragOffset = Offset.Zero; ui.rotation = 0f; ui.alphaScale = 1f; ui.dualDir = 0
                                             }
                                         }
                                     }
@@ -377,6 +414,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                                     ui.alphaScale = (ui.alphaScale * ui.enterAlpha / f).coerceAtMost(1f); ui.dragOffset = Offset(ui.dragOffset.x, newY)
                                 }
                                 ui.enterY = 0f; ui.enterAlpha = 1f; ui.enterScale = 1f; dragBase = ui.dragOffset; baseRot = ui.rotation
+                                if (axis == 1) ui.dualDir = 0
                             }
                             if (axis == 1) {
                                 val x = dragBase.x + delta.x; ui.dragOffset = Offset(x, dragBase.y)
@@ -389,13 +427,34 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                                 ui.dragOffset = Offset(dragBase.x, dragBase.y + delta.y); ui.rotation = 0f
                                 ui.deleteIntentProgress = 0f
                             }
+                            if (axis == 2) {
+                                val dir = DualCardMotion.directionFor(delta.y)
+                                val hasNext = neighborsNow.value.next?.takeIf { it.id != photo.id } != null
+                                val hasPrev = neighborsNow.value.prev?.takeIf { it.id != photo.id } != null
+                                val nextDir = if (DualCardMotion.canFollow(dir, hasNext, hasPrev, reducedNow.value, false)) dir else 0
+                                if (ui.dualDir != nextDir) ui.dualDir = nextDir
+                            }
                             activeChange.consume()
                         } } finally { tracker.release(); ui.deleteIntentProgress = 0f }
                     }
                 }, ) {
+            val adjacentPhoto = when (ui.dualDir) { 1 -> neighbors.next; -1 -> neighbors.prev; else -> null }?.takeIf { it.id != photo.id }
+            if (adjacentPhoto != null) {
+                // 相邻卡与当前张同一位移保持一屏间距跟随进入；仅改 graphicsLayer，HDR 相邻卡只用基础图避免双 HDR 峰值。
+                Box(modifier = Modifier.fillMaxSize().graphicsLayer {
+                    val viewportHeight = size.height.coerceAtLeast(1f)
+                    val follow = DualCardMotion.follow(ui.dragOffset.y, viewportHeight, ui.dualDir, true, true, reduced, ui.zoom > 1.01f)
+                    translationY = follow.adjacentTranslationY
+                    alpha = if (follow.active) follow.adjacentAlpha else 0f
+                }) {
+                    PhotoImageView( photo = adjacentPhoto, widthPx = screenWidthPx, heightPx = screenHeightPx, modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit, allowHdr = false, )
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient( 0f to Color(0xA6000000), 0.24f to Color.Transparent, 0.62f to Color.Transparent, 1f to Color(0xD1000000), )))
+                }
+            }
             Box(modifier = Modifier.fillMaxSize().graphicsLayer {
                 val viewportHeight = size.height.coerceAtLeast(1f)
-                val dragAlpha = if (ui.dragOffset.y != 0f && ui.zoom <= 1.01f) (1f - abs(ui.dragOffset.y) / viewportHeight * 1.1f).coerceAtLeast(0.48f) else 1f
+                val dragAlpha = if (ui.zoom <= 1.01f) DualCardMotion.currentDragAlpha(ui.dragOffset.y, viewportHeight) else 1f
                 scaleX = ui.zoom * ui.enterScale; scaleY = ui.zoom * ui.enterScale
                 translationX = ui.pan.x + ui.panOver.x + ui.dragOffset.x; translationY = ui.pan.y + ui.panOver.y + ui.dragOffset.y + ui.enterY; rotationZ = ui.rotation
                 alpha = (dragAlpha * ui.alphaScale * ui.enterAlpha).coerceIn(0f, 1f)

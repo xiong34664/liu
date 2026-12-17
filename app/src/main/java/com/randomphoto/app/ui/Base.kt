@@ -217,11 +217,12 @@ fun openWithGallery(context: Context, photo: PhotoEntity): Boolean {
 }
 /** 全屏照片渲染层：HDR 候选走 ImageDecoder+Gainmap，失败自动降级 Coil SDR；默认 Contain 完整显示。 */
 @Composable fun PhotoImageView( photo: PhotoEntity, widthPx: Int, heightPx: Int, modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Fit, contentDescription: String? = null, onImageSize: ((IntSize) -> Unit)? = null, ) {
+    contentScale: ContentScale = ContentScale.Fit, contentDescription: String? = null, onImageSize: ((IntSize) -> Unit)? = null,
+    allowHdr: Boolean = true, ) {
     val context = LocalContext.current
     val reduced = rememberReducedMotion()
     var hdrFailed by remember(photo.id, photo.dateModifiedMs) { mutableStateOf(false) }
-    if (PhotoHdrDecoder.isHdrCandidate(photo) && !hdrFailed) {
+    if (allowHdr && PhotoHdrDecoder.isHdrCandidate(photo) && !hdrFailed) {
         val bitmap by produceState<Bitmap?>(null, photo.id, photo.dateModifiedMs, widthPx, heightPx) {
             val decoded = PhotoHdrDecoder.decode(context.applicationContext, photo, widthPx, heightPx)
             if (decoded == null) hdrFailed = true

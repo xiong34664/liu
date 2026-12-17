@@ -231,6 +231,23 @@ class MemoryGroupSequence(private val ids: List<Long>) {
         }
         return null
     }
+    /** 只读预览相邻项，不移动下标、不改已看/循环计数；双卡跟手用作相邻卡。 */
+    fun peekPrev(usable: (Long) -> Boolean): Long? {
+        if (ids.isEmpty()) return null
+        for (step in 1..ids.size) {
+            val i = (index - step + ids.size * 2) % ids.size
+            if (usable(ids[i])) return ids[i]
+        }
+        return null
+    }
+    fun peekNext(usable: (Long) -> Boolean): Long? {
+        if (ids.isEmpty()) return null
+        for (step in 1..ids.size) {
+            val i = (index + step) % ids.size
+            if (usable(ids[i])) return ids[i]
+        }
+        return null
+    }
     fun restore(id: Long, usable: (Long) -> Boolean): Long? {
         val i = ids.indexOf(id)
         if (i < 0 || !usable(id)) return null
