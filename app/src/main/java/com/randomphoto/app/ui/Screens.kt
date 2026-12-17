@@ -41,7 +41,7 @@ import com.randomphoto.app.R
 import com.randomphoto.app.data.*
 import com.randomphoto.app.domain.*
 private enum class AccessLevel { NONE, PARTIAL, FULL }
-private enum class Screen { HOME, GROUP_VIEWER, PENDING, SETTINGS, GROUP_SIZE, FOLDERS, PRIVACY, ABOUT, GUIDE }
+private enum class Screen { HOME, GROUP_VIEWER, PENDING, SETTINGS, GROUP_SIZE, FOLDERS, PRIVACY, ABOUT, GUIDE, SIMILAR_PHOTOS }
 private enum class HomeMode { ROVING, GROUPS }
 @Composable fun AppRoot(vm: AppViewModel) {
     val context = LocalContext.current
@@ -90,6 +90,7 @@ private enum class HomeMode { ROVING, GROUPS }
                 when (current) {
                     Screen.HOME, Screen.GROUP_VIEWER -> {
                         val inGroup = current == Screen.GROUP_VIEWER
+                        val groupBackLabel = if (inGroup && backStack.getOrNull(backStack.lastIndex - 1) == Screen.SIMILAR_PHOTOS) "返回相似照片" else "返回拾忆"
                         Crossfade(targetState = homeMode, animationSpec = tween(if (reduced) Motion.FAST else 150, easing = Motion.EaseInOut), label = "homeMode") { mode ->
                             if (!inGroup && mode == HomeMode.GROUPS) {
                                 GroupsScreen(vm, groupsListState, groupsQuery, { groupsQuery = it }, { homeMode = HomeMode.ROVING }, { push(Screen.SETTINGS) }, { push(Screen.PENDING) }) { title, photoIds ->
@@ -98,12 +99,13 @@ private enum class HomeMode { ROVING, GROUPS }
                             } else {
                                 ViewerScreen( vm, access == AccessLevel.PARTIAL, { requestPermissions() }, { homeMode = HomeMode.GROUPS },
                                     { push(Screen.PENDING) }, { push(Screen.FOLDERS) }, { push(Screen.SETTINGS) }, { syncFromPermission() },
-                                    current == Screen.HOME && !settings.guideSeen, { vm.markGuideSeen() }, inGroup, if (inGroup) ({ vm.closeGroup(); pop() }) else null, )
+                                    current == Screen.HOME && !settings.guideSeen, { vm.markGuideSeen() }, inGroup, if (inGroup) ({ vm.closeGroup(); pop() }) else null, groupBackLabel, )
                             }
                         }
                     }
                     Screen.PENDING -> PendingScreen(vm, { pop() }, { vm.closeGroup(); homeMode = HomeMode.ROVING; backStack.clear(); backStack.add(Screen.HOME) })
-                    Screen.SETTINGS -> SettingsScreen( vm, { pop() }, { push(Screen.GROUP_SIZE) }, { push(Screen.FOLDERS) }, { push(Screen.GUIDE) }, { push(Screen.PRIVACY) }, { push(Screen.ABOUT) }, )
+                    Screen.SETTINGS -> SettingsScreen( vm, { pop() }, { push(Screen.GROUP_SIZE) }, { push(Screen.FOLDERS) }, { push(Screen.GUIDE) }, { push(Screen.PRIVACY) }, { push(Screen.ABOUT) }, { push(Screen.SIMILAR_PHOTOS) }, )
+                    Screen.SIMILAR_PHOTOS -> SimilarPhotosScreen(vm, { pop() }) { title, photoIds -> vm.openGroup(title, photoIds); push(Screen.GROUP_VIEWER) }
                     Screen.GROUP_SIZE -> GroupSizeScreen(vm, { pop() })
                     Screen.FOLDERS -> FoldersScreen(vm, { pop() })
                     Screen.PRIVACY -> PrivacyScreen { pop() }
@@ -379,7 +381,7 @@ private const val MAX_TRASH_BATCH = 500
 @Composable private fun SectionLabel(text: String) {
     Text(text, style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight(600), color = AppColors.TextMeta), modifier = Modifier.padding(bottom = 9.dp))
 }
-@Composable fun SettingsScreen( vm: AppViewModel, onBack: () -> Unit, onOpenGroupSize: () -> Unit, onOpenFolders: () -> Unit, onOpenGuide: () -> Unit, onOpenPrivacy: () -> Unit, onOpenAbout: () -> Unit, ) {
+@Composable fun SettingsScreen( vm: AppViewModel, onBack: () -> Unit, onOpenGroupSize: () -> Unit, onOpenFolders: () -> Unit, onOpenGuide: () -> Unit, onOpenPrivacy: () -> Unit, onOpenAbout: () -> Unit, onOpenSimilar: () -> Unit, ) {
     val context = LocalContext.current
     val settings by vm.settings.collectAsState()
     val folders by vm.folders.collectAsState()
@@ -396,6 +398,8 @@ private const val MAX_TRASH_BATCH = 500
                 SettingsRow(R.drawable.ic_folder, "文件夹", "$selectedCount / ${folders.size}", onOpenFolders)
                 HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
                 SettingsRow(R.drawable.ic_hand, "手势说明", onClick = onOpenGuide)
+                HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                SettingsRow(R.drawable.ic_image, "相似照片", onClick = onOpenSimilar)
             }
             Spacer(Modifier.height(26.dp)); SectionLabel("其他")
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
@@ -404,6 +408,35 @@ private const val MAX_TRASH_BATCH = 500
                 SettingsRow(R.drawable.ic_info, "关于", if (versionName.isBlank()) "流" else "流 $versionName", onOpenAbout)
             }
         }
+    }
+}
+@Composable fun SimilarPhotosScreen(vm: AppViewModel, onBack: () -> Unit, onOpenCategory: (title: String, photoIds: List<Long>) -> Unit) {
+    val state by vm.cleanupState.collectAsState()
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+        PageHeader("相似照片", onBack)
+        when {
+            !state.ready -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = AppTextStyles.Secondary) }
+            state.categories.isEmpty() -> EmptyState(R.drawable.ic_image, "还没有可清理的照片") {}
+            else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 26.dp)) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
+                    state.categories.forEachIndexed { index, category ->
+                        if (index > 0) HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                        CleanupRow(category.title, category.count) { onOpenCategory(category.title, category.ids) }
+                    }
+                }
+            }
+        }
+    }
+}
+@Composable private fun CleanupRow(title: String, count: Int, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).background(pressColor(interaction, Color.Transparent)).clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = AppTextStyles.RowTitle, modifier = Modifier.weight(1f))
+        Text("$count 张", style = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
+        Spacer(Modifier.width(6.dp))
+        Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(18.dp), tint = AppColors.TextMeta)
     }
 }
 @Composable fun GroupSizeScreen(vm: AppViewModel, onBack: () -> Unit) {

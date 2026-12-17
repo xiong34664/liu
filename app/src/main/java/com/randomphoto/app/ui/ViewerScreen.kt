@@ -82,7 +82,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
 }
 @Composable fun ViewerScreen( vm: AppViewModel, partialAccess: Boolean, onExpandPermission: () -> Unit, onOpenGroups: () -> Unit,
     onOpenPending: () -> Unit, onOpenFolders: () -> Unit, onOpenSettings: () -> Unit, onRecheck: () -> Unit,
-    showGuide: Boolean, onGuideDismissed: () -> Unit, inGroup: Boolean = false, onBackGroups: (() -> Unit)? = null, ) {
+    showGuide: Boolean, onGuideDismissed: () -> Unit, inGroup: Boolean = false, onBackGroups: (() -> Unit)? = null, groupBackLabel: String = "返回拾忆", ) {
     BackHandler(enabled = inGroup) { onBackGroups?.invoke() }
     val context = LocalContext.current
     val view = LocalView.current
@@ -120,8 +120,8 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
             !streamReady -> Unit
             summary != null -> SummaryScreen(summary!!, toast, { vm.nextGroupFromSummary() }, { vm.undoLastMark(view.lightTickLater()) })
             current != null -> ViewerContent( vm, current!!, pendingCount, toast, partialAccess, onExpandPermission, onOpenGroups, onOpenPending, onOpenSettings,
-                screenWidthPx, screenHeightPx, inGroup, activeGroup?.title, activeGroup?.let { "${it.seen} / ${it.total}" }, onBackGroups, )
-            inGroup -> EmptyState(R.drawable.ic_image, "这一组看完了") { if (onBackGroups != null) PrimaryButton("返回拾忆", onClick = onBackGroups) }
+                screenWidthPx, screenHeightPx, inGroup, activeGroup?.title, activeGroup?.let { "${it.seen} / ${it.total}" }, onBackGroups, groupBackLabel, )
+            inGroup -> EmptyState(R.drawable.ic_image, "这一组看完了") { if (onBackGroups != null) PrimaryButton(groupBackLabel, onClick = onBackGroups) }
             !hasPhotos -> EmptyState(R.drawable.ic_image, "相册里还没有照片", "拍下照片后再回来。") { SecondaryButton("重新检查", onClick = onRecheck) }
             !hasScopedPhotos -> EmptyState(R.drawable.ic_folder, "没有可浏览的照片", "请选择至少一个文件夹。") { PrimaryButton("选择文件夹", onClick = onOpenFolders) }
             else -> EmptyState(R.drawable.ic_image, "这一轮看完了", "从待删除区恢复照片，或调整文件夹。") {
@@ -142,7 +142,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
 }
 @Composable private fun ViewerContent( vm: AppViewModel, photo: PhotoEntity, pendingCount: Int, toast: ToastState?, partialAccess: Boolean,
     onExpandPermission: () -> Unit, onOpenGroups: () -> Unit, onOpenPending: () -> Unit, onOpenSettings: () -> Unit,
-    screenWidthPx: Int, screenHeightPx: Int, groupMode: Boolean, groupTitle: String?, groupProgress: String?, onBackGroups: (() -> Unit)?, ) {
+    screenWidthPx: Int, screenHeightPx: Int, groupMode: Boolean, groupTitle: String?, groupProgress: String?, onBackGroups: (() -> Unit)?, groupBackLabel: String = "返回拾忆", ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val reduced = rememberReducedMotion()
@@ -420,7 +420,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
         ChromeFade(ui.chromeVisible && !ui.showInfoSheet, Modifier.align(Alignment.TopCenter), true) {
             if (groupMode) {
                 Row( Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically, ) {
-                    RoundIconButton(R.drawable.ic_back, "返回拾忆", { onBackGroups?.invoke() }, size = 48.dp, iconSize = 20.dp)
+                    RoundIconButton(R.drawable.ic_back, groupBackLabel, { onBackGroups?.invoke() }, size = 48.dp, iconSize = 20.dp)
                     Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text( groupTitle.orEmpty(), style = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight(650), color = Color.White),

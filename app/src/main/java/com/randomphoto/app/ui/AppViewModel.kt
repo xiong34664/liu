@@ -14,6 +14,7 @@ data class ToastState(val message: String, val actionLabel: String? = null, val 
 enum class PhotoNav { NONE, NEXT, PREV, GROUP, RESTORE }
 private data class UndoState(val photoId: Long, val index: Int)
 data class GroupsUiState(val indexing: Boolean = true, val groups: List<GroupUiItem> = emptyList())
+data class CleanupUiState(val ready: Boolean = false, val categories: List<CleanupCategory> = emptyList())
 data class GroupUiItem(val group: PhotoGroup, val cover: PhotoEntity?, val isAnniversary: Boolean = false) {
     val title: String get() = group.title
     val photoIds: List<Long> get() = group.photoIds
@@ -55,6 +56,11 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
             GroupsUiState(false, groups.map { g -> GroupUiItem(g, g.photoIds.firstOrNull()?.let { byId[it] }, isAnniversary = g === anniversary) })
         }
     }.flowOn(Dispatchers.Default).state(GroupsUiState())
+    /** 相似照片清理分类：只读元数据（路径/大小），不依赖 EXIF 索引；待删/范围/恢复变化时自动重算。 */
+    val cleanupState: StateFlow<CleanupUiState> = combine(repo.photos, repo.pendingIdsFlow, _settings) { all, pendingRaw, s ->
+        val photos = all.map { CleanupPhoto(it.id, it.bucketId, it.relativePath, it.folder, it.displayName, it.size, it.effectiveTimeMs) }
+        CleanupUiState(true, CleanupRules.categorize(photos, pendingRaw.toHashSet(), !s.scopeConfigured, if (s.scopeConfigured) s.selectedFolders else emptySet()))
+    }.flowOn(Dispatchers.Default).distinctUntilChanged().state(CleanupUiState())
     private val _currentId = MutableStateFlow<Long?>(null)
     private val _currentPhoto = MutableStateFlow<PhotoEntity?>(null)
     val currentPhoto: StateFlow<PhotoEntity?> = _currentPhoto.asStateFlow()
