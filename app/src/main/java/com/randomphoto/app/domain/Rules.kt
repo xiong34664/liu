@@ -462,3 +462,35 @@ object SimilarRules {
         return groups.sortedWith(compareByDescending<SimilarGroup> { it.timeMs }.thenBy { it.photoIds.min() })
     }
 }
+// ---- 清理统计（9.7）：成功回调后按本地自然月累计张数与估算字节；纯逻辑可单测 ----
+data class CleanupMonthStat(val monthKey: String, val count: Int, val bytes: Long)
+data class CleanupTotals(val count: Int, val bytes: Long)
+object CleanupStatsRules {
+    const val TABLE_NAME = "cleanup_stat"
+    const val CREATE_TABLE_SQL = "CREATE TABLE IF NOT EXISTS `cleanup_stat` (`monthKey` TEXT NOT NULL, `count` INTEGER NOT NULL, `bytes` INTEGER NOT NULL, PRIMARY KEY(`monthKey`))"
+    fun monthKey(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): String = TimeRules.monthKey(nowMs, zone)
+    fun yearKey(monthKey: String): String = monthKey.substringBefore('-')
+    fun sum(stats: List<CleanupMonthStat>): CleanupTotals = CleanupTotals(stats.sumOf { it.count }, stats.sumOf { it.bytes })
+    fun forMonth(stats: List<CleanupMonthStat>, monthKey: String): CleanupTotals = sum(stats.filter { it.monthKey == monthKey })
+    fun forYear(stats: List<CleanupMonthStat>, yearKey: String): CleanupTotals = sum(stats.filter { yearKey(it.monthKey) == yearKey })
+    /**
+     * 一次「系统回收站删除成功」回调的写入记录：只统计数据库里仍存在的照片（按 id 去重，避免重复计数）；
+     * 未知/负数 size 按 0；没有任何已知照片返回 null（不写入）。取消/失败不调用此口径。
+     */
+    fun record(ids: List<Long>, sizeById: Map<Long, Long>, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): CleanupMonthStat? {
+        val known = ids.distinct().filter { it in sizeById }
+        if (known.isEmpty()) return null
+        return CleanupMonthStat(monthKey(nowMs, zone), known.size, known.sumOf { (sizeById[it] ?: 0L).coerceAtLeast(0L) })
+    }
+    fun formatBytes(bytes: Long): String {
+        val b = bytes.coerceAtLeast(0L)
+        return when {
+            b >= 1024L * 1024L * 1024L -> String.format(Locale.US, "%.1f GB", b / (1024.0 * 1024.0 * 1024.0))
+            b >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", b / (1024.0 * 1024.0))
+            b >= 1024L -> String.format(Locale.US, "%.1f KB", b / 1024.0)
+            else -> "$b B"
+        }
+    }
+    fun summaryLine(total: CleanupTotals): String = "已清理 ${total.count} 张 · 估算释放 ${formatBytes(total.bytes)}"
+    const val CALIBER_NOTE = "已移入系统回收站 · 估算释放空间"
+}

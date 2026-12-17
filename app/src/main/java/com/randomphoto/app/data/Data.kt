@@ -37,6 +37,7 @@ val PhotoEntity.addressLabel: String? get() = PhotoFormat.addressLabel(city, lat
 val PhotoEntity.fullPath: String get() = PhotoFormat.fullPath(relativePath, displayName)
 @Entity(tableName = "deck") data class DeckEntity(@PrimaryKey val pos: Int, val photoId: Long)
 @Entity(tableName = "pending_delete") data class PendingDeleteEntity(@PrimaryKey val photoId: Long, val markedAt: Long)
+@Entity(tableName = "cleanup_stat") data class CleanupStatEntity(@PrimaryKey val monthKey: String, val count: Int, val bytes: Long)
 data class PhotoSyncKey(
     @ColumnInfo(name = "id") val id: Long, @ColumnInfo(name = "dateModifiedMs") val dateModifiedMs: Long,
     @ColumnInfo(name = "exifIndexed") val exifIndexed: Boolean, )
@@ -76,11 +77,17 @@ data class PhotoSyncKey(
     @Query("SELECT photo.* FROM photo INNER JOIN pending_delete ON photo.id = pending_delete.photoId ORDER BY pending_delete.markedAt DESC")
     fun observePendingPhotos(): Flow<List<PhotoEntity>>
 }
-@Database(entities = [PhotoEntity::class, PendingDeleteEntity::class, DeckEntity::class], version = 3, exportSchema = false)
+@Dao interface CleanupStatDao {
+    @Query("INSERT INTO cleanup_stat (monthKey, count, bytes) VALUES (:monthKey, :count, :bytes) ON CONFLICT(monthKey) DO UPDATE SET count = count + :count, bytes = bytes + :bytes")
+    suspend fun add(monthKey: String, count: Int, bytes: Long)
+    @Query("SELECT * FROM cleanup_stat ORDER BY monthKey") fun observeAll(): Flow<List<CleanupStatEntity>>
+}
+@Database(entities = [PhotoEntity::class, PendingDeleteEntity::class, DeckEntity::class, CleanupStatEntity::class], version = 4, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun photoDao(): PhotoDao
     abstract fun pendingDeleteDao(): PendingDeleteDao
     abstract fun deckDao(): DeckDao
+    abstract fun cleanupStatDao(): CleanupStatDao
     companion object {
         @Volatile private var instance: AppDatabase? = null
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -95,9 +102,14 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `photo` ADD COLUMN `dHashIndexed` INTEGER NOT NULL DEFAULT 0")
             }
         }
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(CleanupStatsRules.CREATE_TABLE_SQL)
+            }
+        }
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "random_photo.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
     }
 }
@@ -109,7 +121,9 @@ class PhotoRepository(context: Context) {
     private val photoDao = db.photoDao()
     private val deckDao = db.deckDao()
     private val pendingDao = db.pendingDeleteDao()
+    private val cleanupDao = db.cleanupStatDao()
     val photos: Flow<List<PhotoEntity>> = photoDao.observeAll()
+    val cleanupStats: Flow<List<CleanupStatEntity>> = cleanupDao.observeAll()
     val pendingPhotos: Flow<List<PhotoEntity>> = pendingDao.observePendingPhotos()
     val pendingCount: Flow<Int> = pendingDao.observeCount()
     val pendingIdsFlow: Flow<List<Long>> = pendingDao.observeIds()
@@ -330,8 +344,11 @@ class PhotoRepository(context: Context) {
     suspend fun removePending(photoId: Long) { pendingDao.delete(photoId) }
     suspend fun removePending(ids: List<Long>) { ids.chunked(500).forEach { chunk -> pendingDao.deleteByIds(chunk) } }
     suspend fun pendingIds(): List<Long> = pendingDao.getIds()
-    /** 系统回收站删除成功后移除本地记录。 */
-    suspend fun deleteTrashedRecords(ids: List<Long>) {
+    /** 系统回收站删除成功回调：先按本地自然月累计张数与估算字节（仅统计仍存在的照片），再移除本地记录；同一事务保证一次回调只记一次。 */
+    suspend fun confirmTrashed(ids: List<Long>) = db.withTransaction {
+        val photos = getPhotos(ids)
+        val stat = CleanupStatsRules.record(ids, photos.associate { it.id to it.size }, System.currentTimeMillis())
+        if (stat != null) cleanupDao.add(stat.monthKey, stat.count, stat.bytes)
         ids.chunked(500).forEach { chunk -> photoDao.deleteByIds(chunk); pendingDao.deleteByIds(chunk) }
     }
     companion object {
