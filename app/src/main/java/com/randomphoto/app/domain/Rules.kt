@@ -265,6 +265,20 @@ object GroupingRules {
 }
 data class GroupPhoto(val id: Long, val city: String?, val takenAtMs: Long)
 data class PhotoGroup(val title: String, val city: String, val month: String, val photoIds: List<Long>, val latestAtMs: Long, val isOther: Boolean = false)
+// ---- 那年今日：本地时区同月同日、年份 < 当前年；多个历史年份取最近一年 ----
+object AnniversaryRules {
+    fun group(photos: List<GroupPhoto>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): PhotoGroup? {
+        val matched = photos.filter { photo ->
+            val date = Instant.ofEpochMilli(photo.takenAtMs).atZone(zone).toLocalDate()
+            date.year < today.year && date.monthValue == today.monthValue && date.dayOfMonth == today.dayOfMonth
+        }
+        if (matched.isEmpty()) return null
+        val year = matched.maxOf { Instant.ofEpochMilli(it.takenAtMs).atZone(zone).year }
+        val selected = matched.filter { Instant.ofEpochMilli(it.takenAtMs).atZone(zone).year == year }.sortedByDescending { it.takenAtMs }
+        val yearsAgo = today.year - year
+        return PhotoGroup("$yearsAgo 年前的今天 · ${selected.size} 张", "", "", selected.map { it.id }, selected.first().takenAtMs)
+    }
+}
 // ---- 放大后拖动：橡皮筋阻尼 / fling 落点 / 边界钳制（纯逻辑，可单测） ----
 object ZoomPanRules {
     const val RUBBER_LIMIT_DP = 24f
