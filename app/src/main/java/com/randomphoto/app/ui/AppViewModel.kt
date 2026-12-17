@@ -46,7 +46,9 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
         else combine(repo.photos, repo.pendingIdsFlow, _settings) { all, pendingRaw, s -> val pendingIds = pendingRaw.toHashSet()
             val scoped = all.filter { it.id !in pendingIds && inScope(it, s) }
             val byId = scoped.associateBy { it.id }
-            val groups = GroupingRules.group(scoped.map { GroupPhoto(it.id, it.city, it.effectiveTimeMs) })
+            val groupPhotos = scoped.map { GroupPhoto(it.id, it.city, it.effectiveTimeMs) }
+            val anniversary = AnniversaryRules.group(groupPhotos, java.time.LocalDate.now())
+            val groups = listOfNotNull(anniversary) + GroupingRules.group(groupPhotos)
             GroupsUiState(false, groups.map { g -> GroupUiItem(g.title, g.photoIds, g.photoIds.firstOrNull()?.let { byId[it] }) })
         }
     }.flowOn(Dispatchers.Default).state(GroupsUiState())
