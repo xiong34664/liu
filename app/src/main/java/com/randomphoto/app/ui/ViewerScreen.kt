@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
@@ -46,6 +47,7 @@ private class GestureTracker {
     var chromeVisible by mutableStateOf(true)
     var zoom by mutableFloatStateOf(1f)
     var pan by mutableStateOf(Offset.Zero)
+    var panOver by mutableStateOf(Offset.Zero)
     var dragOffset by mutableStateOf(Offset.Zero)
     var rotation by mutableFloatStateOf(0f)
     var deleteIntentProgress by mutableFloatStateOf(0f)
@@ -59,7 +61,7 @@ private class GestureTracker {
     var imageSize by mutableStateOf(if (photo.width > 0 && photo.height > 0) IntSize(photo.width, photo.height) else IntSize.Zero)
     var lastTap by mutableStateOf<TapRecord?>(null)
     var singleTapJob by mutableStateOf<Job?>(null)
-    fun resetVisuals() { dragOffset = Offset.Zero; rotation = 0f; deleteIntentProgress = 0f; enterY = 0f; enterAlpha = 1f; enterScale = 1f; alphaScale = 1f }
+    fun resetVisuals() { panOver = Offset.Zero; dragOffset = Offset.Zero; rotation = 0f; deleteIntentProgress = 0f; enterY = 0f; enterAlpha = 1f; enterScale = 1f; alphaScale = 1f }
 }
 private data class FitBox(val width: Float, val height: Float)
 private fun fitSize(viewW: Float, viewH: Float, intrinsic: IntSize): FitBox {
@@ -126,6 +128,12 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                 PrimaryButton("查看待删除", onClick = onOpenPending); MutedTextButton("调整浏览范围", onClick = onOpenFolders)
             }
         }
+        // 漫游首屏：相册索引/首图未就绪时只显示一行「整理中」，就绪后淡出接入浏览。
+        AnimatedVisibility( visible = !streamReady,
+            enter = fadeIn(tween(if (reduced) Motion.FAST else Motion.IMG_IN, easing = Motion.EaseOut)),
+            exit = fadeOut(tween(if (reduced) Motion.FAST else Motion.IMG_IN, easing = Motion.EaseInOut)), ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = AppTextStyles.Secondary) }
+        }
         if (current == null && summary == null) {
             ToastHost(toast, { vm.undoLastMark(view.lightTickLater()) }, Modifier.align(Alignment.BottomCenter), 22.dp)
         }
@@ -138,6 +146,8 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val reduced = rememberReducedMotion()
+    // pointerInput 协程按 photo.id 常驻，需读最新值才能在系统切换「减少动态效果」后即时生效。
+    val reducedNow = rememberUpdatedState(reduced)
     val view = LocalView.current
     val nav by vm.nav.collectAsState()
     val bounds by vm.navBounds.collectAsState()
@@ -171,7 +181,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
         }
     }
     fun toggleZoom(tap: Offset, width: Float, height: Float) {
-        ui.zoomJob?.cancel(); val startZoom = ui.zoom; val startPan = ui.pan
+        ui.zoomJob?.cancel(); ui.settleJob?.cancel(); ui.settleJob = null; ui.panOver = Offset.Zero; val startZoom = ui.zoom; val startPan = ui.pan
         val toZoom: Float; val toPan: Offset
         if (startZoom <= 1.01f) {
             ui.chromeVisible = false; val bound = maxPan(ui, width, height, 2f); toZoom = 2f
@@ -198,6 +208,27 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
             }
         }
     }
+    /** 放大后松手：有越界则 200ms EaseOut 回位到边界内；否则按末速度轻 fling 并硬钳制落点。减少动态效果下即时钳制。 */
+    fun finishZoomPan(vx: Float, vy: Float, width: Float, height: Float) {
+        val bound = maxPan(ui, width, height, ui.zoom)
+        ui.settleJob?.cancel(); ui.settleJob = null
+        val over = ui.panOver
+        if (reducedNow.value) { ui.panOver = Offset.Zero; ui.pan = Offset(ZoomPanRules.clampPan(ui.pan.x, bound.x), ZoomPanRules.clampPan(ui.pan.y, bound.y)); return }
+        if (over != Offset.Zero) {
+            ui.settleJob = scope.launch {
+                animate(0f, 1f, animationSpec = tween(Motion.REBOUND, easing = Motion.EaseOut)) { t, _ -> ui.panOver = over * (1f - t) }
+                ui.panOver = Offset.Zero
+            }
+            return
+        }
+        val target = Offset(ZoomPanRules.flingTarget(ui.pan.x, vx, bound.x, Motion.FLING), ZoomPanRules.flingTarget(ui.pan.y, vy, bound.y, Motion.FLING))
+        if ((target - ui.pan).getDistance() < 0.5f) { ui.pan = target; return }
+        val start = ui.pan
+        ui.settleJob = scope.launch {
+            animate(0f, 1f, animationSpec = tween(Motion.FLING, easing = Motion.EaseOut)) { t, _ -> ui.pan = start + (target - start) * t }
+            ui.pan = target
+        }
+    }
     val edgePx = with(density) { 24.dp.toPx() }
     val axisLockPx = with(density) { 8.dp.toPx() }
     val rubberLimit = with(density) { 24.dp.toPx() }
@@ -206,9 +237,17 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
         Box( modifier = Modifier.fillMaxSize()
                 .semantics {
                     contentDescription = photoDescription
-                    customActions = listOf(CustomAccessibilityAction("标记待删除") {
-                        if (!ui.isFlying && !ui.livePlaying && !ui.showInfoSheet && ui.zoom <= 1.01f) { vm.markPending(photo.id); true } else false
-                    })
+                    customActions = buildList {
+                        val idle = { !ui.isFlying && !ui.livePlaying && !ui.showInfoSheet && ui.zoom <= 1.01f }
+                        add(CustomAccessibilityAction("标记待删除") { if (idle()) { vm.markPending(photo.id); true } else false })
+                        if (bounds.first) add(CustomAccessibilityAction("上一张") { if (idle()) { vm.goPrev(); true } else false })
+                        if (bounds.second) add(CustomAccessibilityAction("下一张") { if (idle()) { vm.goNext(); true } else false })
+                        if (photo.isMotionPhoto) add(CustomAccessibilityAction("播放 LIVE") {
+                            if (ui.isFlying || ui.showInfoSheet || ui.zoom > 1.01f) false
+                            else if (ui.livePlaying) { endLive(); true }
+                            else { ui.livePlaying = true; liveVisible = true; liveReady = false; true }
+                        })
+                    }
                 }
                 .pointerInput(photo.id) {
                     awaitEachGesture {
@@ -224,6 +263,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                         }
                         val startPos = first.position; val downTime = first.uptimeMillis
                         val zoomedAtDown = ui.zoom > 1.01f; var panAtDown = ui.pan
+                        val velocityTracker = if (zoomedAtDown) VelocityTracker().apply { addPosition(downTime, startPos) } else null
                         val points = mutableMapOf<PointerId, Offset>(first.id to first.position)
                         val activeId = first.id
                         var axis = 0; var moved = false
@@ -269,6 +309,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                                 event.changes.forEach { if (it.pressed) it.consume() }; continue
                             }
                             val activeChange = event.changes.firstOrNull { it.id == activeId }
+                            if (zoomedAtDown && activeChange != null) velocityTracker?.addPosition(activeChange.uptimeMillis, activeChange.position)
                             if (activeChange == null || !activeChange.pressed) {
                                 ui.deleteIntentProgress = 0f
                                 val finalPos = activeChange?.position ?: startPos; val upTime = activeChange?.uptimeMillis ?: downTime
@@ -278,6 +319,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                                     val delta = finalPos - startPos
                                     if (zoomedAtDown) {
                                         if (!moved && delta.getDistance() < axisLockPx) handleTap(finalPos, width, height)
+                                        else { val v = velocityTracker?.calculateVelocity(); finishZoomPan(v?.x ?: 0f, v?.y ?: 0f, width, height) }
                                     } else if (axis == 0 && delta.getDistance() < axisLockPx) {
                                         handleTap(finalPos, width, height)
                                     } else {
@@ -316,12 +358,15 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                                 break
                             }
                             val delta = activeChange.position - startPos
-                            if (!moved && delta.getDistance() > axisLockPx) { moved = true; tracker.cancel(); if (zoomedAtDown) { ui.zoomJob?.cancel(); panAtDown = ui.pan } }
+                            if (!moved && delta.getDistance() > axisLockPx) { moved = true; tracker.cancel(); if (zoomedAtDown) { ui.zoomJob?.cancel(); ui.settleJob?.cancel(); ui.settleJob = null; ui.panOver = Offset.Zero; panAtDown = ui.pan } }
                             if (tracker.held) { activeChange.consume(); continue }
                             if (zoomedAtDown) {
                                 if (!moved) continue
                                 val bound = maxPan(ui, width, height, ui.zoom)
-                                ui.pan = Offset((panAtDown.x + delta.x).coerceIn(-bound.x, bound.x), (panAtDown.y + delta.y).coerceIn(-bound.y, bound.y))
+                                val rawX = panAtDown.x + delta.x; val rawY = panAtDown.y + delta.y
+                                val px = ZoomPanRules.clampPan(rawX, bound.x); val py = ZoomPanRules.clampPan(rawY, bound.y)
+                                ui.pan = Offset(px, py)
+                                ui.panOver = Offset(ZoomPanRules.rubberBand(rawX - px, rubberLimit, rubberDamp), ZoomPanRules.rubberBand(rawY - py, rubberLimit, rubberDamp))
                                 activeChange.consume(); continue
                             }
                             if (!moved) continue
@@ -352,7 +397,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                 val viewportHeight = size.height.coerceAtLeast(1f)
                 val dragAlpha = if (ui.dragOffset.y != 0f && ui.zoom <= 1.01f) (1f - abs(ui.dragOffset.y) / viewportHeight * 1.1f).coerceAtLeast(0.48f) else 1f
                 scaleX = ui.zoom * ui.enterScale; scaleY = ui.zoom * ui.enterScale
-                translationX = ui.pan.x + ui.dragOffset.x; translationY = ui.pan.y + ui.dragOffset.y + ui.enterY; rotationZ = ui.rotation
+                translationX = ui.pan.x + ui.panOver.x + ui.dragOffset.x; translationY = ui.pan.y + ui.panOver.y + ui.dragOffset.y + ui.enterY; rotationZ = ui.rotation
                 alpha = (dragAlpha * ui.alphaScale * ui.enterAlpha).coerceIn(0f, 1f)
             }) {
                 PhotoImageView( photo = photo, widthPx = screenWidthPx, heightPx = screenHeightPx, modifier = Modifier.fillMaxSize(),
@@ -388,7 +433,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
                     QueuePill(count = pendingCount, onClick = onOpenPending)
                 }
             } else {
-                ModeTopBar(false, pendingCount, {}, onOpenGroups, onOpenSettings, onOpenPending, onRefreshRoving = { vm.skipToNextGroup() })
+                ModeTopBar(false, pendingCount, {}, onOpenGroups, onOpenSettings, onOpenPending, onBrandClick = { vm.skipToNextGroup() })
             }
         }
         // LIVE 标识（右上小号）
@@ -434,11 +479,11 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
 }
 /** 漫游页与拾忆列表页共用的顶栏：流 brand + 居中模式切换 + 右侧设置齿轮与待删除区入口（各 48dp）。 */
 @Composable internal fun ModeTopBar( groupsSelected: Boolean, pendingCount: Int, onSelectRoving: () -> Unit, onSelectGroups: () -> Unit,
-    onOpenSettings: () -> Unit, onOpenPending: () -> Unit, modifier: Modifier = Modifier, onRefreshRoving: (() -> Unit)? = null, ) {
+    onOpenSettings: () -> Unit, onOpenPending: () -> Unit, modifier: Modifier = Modifier, onBrandClick: (() -> Unit)? = null, ) {
     val streamInteraction = remember { MutableInteractionSource() }
     Box(modifier = modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp)) {
         Box(Modifier.size(48.dp).align(Alignment.CenterStart)
-            .then(if (onRefreshRoving != null) Modifier.semantics { contentDescription = "换一组" }.pressScale(streamInteraction).clickable(interactionSource = streamInteraction, indication = null, role = Role.Button, onClick = onRefreshRoving) else Modifier),
+            .then(if (onBrandClick != null) Modifier.semantics { contentDescription = if (groupsSelected) "随机进入一组拾忆" else "换一组" }.pressScale(streamInteraction).clickable(interactionSource = streamInteraction, indication = null, role = Role.Button, onClick = onBrandClick) else Modifier),
             contentAlignment = Alignment.Center) {
             Text("流", style = TextStyle(fontSize = 22.sp, lineHeight = 24.sp, fontWeight = FontWeight(700), color = Color.White))
         }

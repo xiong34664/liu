@@ -21,7 +21,7 @@ object Motion {
     val EaseFly = CubicBezierEasing(0.22f, 0.56f, 0.35f, 1f)
     val EaseIn = CubicBezierEasing(0.4f, 0f, 1f, 1f)
     const val PRESS_IN = 90; const val PRESS_OUT = 140; const val FAST = 120; const val TAB = 140
-    const val FLY = 220; const val ZOOM = 220; const val SNAP = 260; const val REBOUND = 200; const val ENTER = 260; const val RESTORE = 200
+    const val FLY = 220; const val ZOOM = 220; const val SNAP = 260; const val REBOUND = 200; const val FLING = 250; const val ENTER = 260; const val RESTORE = 200
     const val TOAST_IN = 180; const val TOAST_OUT = 140; const val CHROME_IN = 160; const val CHROME_OUT = 140; const val NEXT_GROUP_IN = 180
     const val LIVE_IN = 120; const val LIVE_OUT = 100; const val IMG_IN = 160; const val SUMMARY_IN = 220; const val SHEET_IN = 260; const val SHEET_OUT = 180
     const val PAGE_IN = 180; const val PAGE_OUT = 120; const val GUIDE_IN = 200; const val GUIDE_OUT = 160

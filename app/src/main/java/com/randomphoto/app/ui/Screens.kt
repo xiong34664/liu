@@ -156,7 +156,8 @@ private fun requiredPermissions(): Array<String> = buildList {
                 }
             }
         }
-        ModeTopBar(true, pendingCount, onSelectRoving, {}, onOpenSettings, onOpenPending, Modifier.align(Alignment.TopCenter))
+        ModeTopBar(true, pendingCount, onSelectRoving, {}, onOpenSettings, onOpenPending, Modifier.align(Alignment.TopCenter),
+            onBrandClick = { state.groups.randomOrNull()?.let { group -> onOpenGroup(group.title, group.photoIds) } })
     }
 }
 @Composable fun PendingScreen(vm: AppViewModel, onBack: () -> Unit, onContinueBrowse: () -> Unit) {
@@ -283,8 +284,10 @@ private const val MAX_TRASH_BATCH = 500
     Text(text, style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight(600), color = AppColors.TextMeta), modifier = Modifier.padding(bottom = 9.dp))
 }
 @Composable fun SettingsScreen( vm: AppViewModel, onBack: () -> Unit, onOpenGroupSize: () -> Unit, onOpenFolders: () -> Unit, onOpenGuide: () -> Unit, onOpenPrivacy: () -> Unit, onOpenAbout: () -> Unit, ) {
+    val context = LocalContext.current
     val settings by vm.settings.collectAsState()
     val folders by vm.folders.collectAsState()
+    val versionName = remember(context) { appVersionName(context) }
     val selectedCount = if (!settings.scopeConfigured) folders.size else folders.count { it.bucketId in settings.selectedFolders }
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(AppColors.Background)) {
@@ -302,7 +305,7 @@ private const val MAX_TRASH_BATCH = 500
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
                 SettingsRow(R.drawable.ic_shield, "隐私", onClick = onOpenPrivacy)
                 HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
-                SettingsRow(R.drawable.ic_info, "关于", "流 1.1", onOpenAbout)
+                SettingsRow(R.drawable.ic_info, "关于", if (versionName.isBlank()) "流" else "流 $versionName", onOpenAbout)
             }
         }
     }
@@ -419,6 +422,8 @@ private const val MAX_TRASH_BATCH = 500
     }
 }
 @Composable fun AboutScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val versionName = remember(context) { appVersionName(context) }
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(AppColors.Background)) {
         PageHeader("关于", onBack)
@@ -426,7 +431,7 @@ private const val MAX_TRASH_BATCH = 500
             AppLogo(); Spacer(Modifier.height(20.dp))
             Text("流", style = TextStyle(fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight(680), color = AppColors.TextPrimary))
             Spacer(Modifier.height(8.dp))
-            Text("版本 1.1", style = TextStyle(fontSize = 14.sp, lineHeight = 22.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
+            Text(if (versionName.isBlank()) "版本" else "版本 $versionName", style = TextStyle(fontSize = 14.sp, lineHeight = 22.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
             Spacer(Modifier.weight(1f))
             Text("离线城市数据：GeoNames · CC BY 4.0", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, color = AppColors.TextMeta), modifier = Modifier.navigationBarsPadding().padding(bottom = 28.dp))
         }
@@ -447,7 +452,34 @@ private const val MAX_TRASH_BATCH = 500
         PrimaryButton("去系统设置", onClick = onOpenSettings); MutedTextButton("重新检查", onClick = onRecheck)
     }
 }
+/** 设置 → 手势说明：6 条「图标 + 一句话」；首次 3 秒引导仍用 GuideOverlay。 */
+private val guideItems: List<Pair<Int, String>> = listOf(
+    R.drawable.ic_tap to "单击：显示或隐藏控件",
+    R.drawable.ic_zoom to "双击：放大 2×，再双击还原",
+    R.drawable.ic_pinch to "双指捏合：缩放 1×–4×",
+    R.drawable.ic_hand to "放大后单指拖动：查看照片细节",
+    R.drawable.ic_live to "长按 LIVE 照片：原地播放，松手停止",
+    R.drawable.ic_switch to "点「流」：换一组（拾忆下随机进一组）",
+)
 @Composable fun GuideScreen(onDismiss: () -> Unit) {
     BackHandler(onBack = onDismiss)
-    Box(Modifier.fillMaxSize().background(AppColors.Background)) { GuideOverlay(pinned = true, onDismiss = onDismiss) }
+    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+        PageHeader("手势说明", onDismiss)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
+                guideItems.forEachIndexed { index, (iconRes, text) ->
+                    if (index > 0) HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(34.dp).clip(RoundedCornerShape(7.dp)).background(AppColors.IconTile), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(iconRes), null, Modifier.size(18.dp), tint = Color.White)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(text, style = AppTextStyles.RowTitle)
+                    }
+                }
+            }
+        }
+    }
 }
+private fun appVersionName(context: Context): String =
+    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()

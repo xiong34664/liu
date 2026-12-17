@@ -265,6 +265,24 @@ object GroupingRules {
 }
 data class GroupPhoto(val id: Long, val city: String?, val takenAtMs: Long)
 data class PhotoGroup(val title: String, val city: String, val month: String, val photoIds: List<Long>, val latestAtMs: Long, val isOther: Boolean = false)
+// ---- 放大后拖动：橡皮筋阻尼 / fling 落点 / 边界钳制（纯逻辑，可单测） ----
+object ZoomPanRules {
+    const val RUBBER_LIMIT_DP = 24f
+    const val RUBBER_DAMP_DP = 64f
+    const val FLING_MS = 250
+    fun clampPan(value: Float, bound: Float): Float = value.coerceIn(-bound, bound)
+    /** 越界量经橡皮筋阻尼映射到 [-limitPx, limitPx]：方向跟随越界，渐近但不超过上限。 */
+    fun rubberBand(overshootPx: Float, limitPx: Float, dampPx: Float): Float {
+        if (overshootPx == 0f || limitPx <= 0f || dampPx <= 0f) return 0f
+        val sign = if (overshootPx > 0f) 1f else -1f
+        return sign * limitPx * (1f - exp(-abs(overshootPx) / dampPx))
+    }
+    /** 松手轻 fling 落点：线性减速（平均速度减半），落点硬钳制在 ±bound 内，不甩出边界。 */
+    fun flingTarget(start: Float, velocityPxPerSec: Float, bound: Float, durationMs: Int = FLING_MS): Float {
+        val seconds = durationMs.coerceAtLeast(0) / 1000f
+        return clampPan(start + velocityPxPerSec * seconds * 0.5f, bound)
+    }
+}
 // ---- 手势规则 ----
 internal enum class GestureDownAction { HANDLE, DRAIN }
 internal fun gestureDownAction(isFlying: Boolean): GestureDownAction = if (isFlying) GestureDownAction.DRAIN else GestureDownAction.HANDLE
