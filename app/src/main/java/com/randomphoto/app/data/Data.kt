@@ -271,6 +271,7 @@ class PhotoRepository(context: Context) {
     suspend fun loadDeckIds(): List<Long> = deckDao.getAllIds()
     suspend fun addPending(photoId: Long) { pendingDao.insert(PendingDeleteEntity(photoId, System.currentTimeMillis())) }
     suspend fun removePending(photoId: Long) { pendingDao.delete(photoId) }
+    suspend fun removePending(ids: List<Long>) { ids.chunked(500).forEach { chunk -> pendingDao.deleteByIds(chunk) } }
     suspend fun pendingIds(): List<Long> = pendingDao.getIds()
     /** 系统回收站删除成功后移除本地记录。 */
     suspend fun deleteTrashedRecords(ids: List<Long>) {

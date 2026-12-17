@@ -368,3 +368,13 @@ internal suspend fun AwaitPointerEventScope.awaitUsableDown(isFlying: Boolean): 
     do { val event = awaitPointerEvent() } while (event.changes.any { it.pressed })
     return null
 }
+// ---- 待删除区多选：选择集合 / 全选切换 / 批量移出目标与计数（纯逻辑，可单测） ----
+object PendingSelectionRules {
+    fun toggle(selected: Set<Long>, id: Long): Set<Long> = if (id in selected) selected - id else selected + id
+    fun count(selected: Set<Long>, orderedIds: List<Long>): Int = orderedIds.count { it in selected }
+    fun isAllSelected(selected: Set<Long>, orderedIds: List<Long>): Boolean = orderedIds.isNotEmpty() && orderedIds.all { it in selected }
+    /** 未全选时全选当前列表；已全选时清空。 */
+    fun toggleAll(selected: Set<Long>, orderedIds: List<Long>): Set<Long> = if (isAllSelected(selected, orderedIds)) emptySet() else orderedIds.toSet()
+    /** 批量移出目标保持当前列表顺序，忽略列表中已不存在的选中 id。 */
+    fun targets(selected: Set<Long>, orderedIds: List<Long>): List<Long> = orderedIds.filter { it in selected }
+}
