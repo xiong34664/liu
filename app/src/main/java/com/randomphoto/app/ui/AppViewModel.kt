@@ -41,6 +41,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
         }.state(false)
     val pendingCount: StateFlow<Int> = repo.pendingCount.state(0)
     val pendingPhotos: StateFlow<List<PhotoEntity>> = repo.pendingPhotos.state(emptyList())
+    val cleanupStats: StateFlow<List<CleanupStatEntity>> = repo.cleanupStats.state(emptyList())
     /** 文件夹聚合在后台线程计算，设置页/文件夹页订阅时才收集照片表。 */
     val folders: StateFlow<List<FolderUiItem>> = repo.photos.map { photos ->
         photos.groupBy { it.bucketId }.map { (id, list) -> FolderUiItem(id, list.first().folder, list.size, list.maxByOrNull { it.effectiveTimeMs } ?: list.first()) }
@@ -474,7 +475,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
     fun onTrashBatchSucceeded(ids: List<Long>, allDone: Boolean) {
         if (ids.isEmpty()) return
         launchStream {
-            repo.deleteTrashedRecords(ids); val removed = ids.toHashSet(); pendingIds.removeAll(removed)
+            repo.confirmTrashed(ids); val removed = ids.toHashSet(); pendingIds.removeAll(removed)
             if (activeGroupInfo != null) {
                 memoryPhotosById = memoryPhotosById - removed; val curId = _currentId.value
                 if ((curId != null && curId in removed) || curId == null) {

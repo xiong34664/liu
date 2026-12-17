@@ -115,7 +115,7 @@ private enum class HomeMode { ROVING, GROUPS }
                     Screen.GROUP_SIZE -> GroupSizeScreen(vm, { pop() })
                     Screen.FOLDERS -> FoldersScreen(vm, { pop() })
                     Screen.PRIVACY -> PrivacyScreen { pop() }
-                    Screen.ABOUT -> AboutScreen { pop() }
+                    Screen.ABOUT -> AboutScreen(vm) { pop() }
                     Screen.GUIDE -> GuideScreen { pop() }
                 }
             }
@@ -594,9 +594,16 @@ private const val MAX_TRASH_BATCH = 500
         Icon(painterResource(R.drawable.ic_image), null, Modifier.size(iconSize.dp), tint = Color.White)
     }
 }
-@Composable fun AboutScreen(onBack: () -> Unit) {
+@Composable fun AboutScreen(vm: AppViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val versionName = remember(context) { appVersionName(context) }
+    val stats by vm.cleanupStats.collectAsState()
+    val nowMs = remember { System.currentTimeMillis() }
+    val monthKey = CleanupStatsRules.monthKey(nowMs)
+    val mapped = remember(stats) { stats.map { CleanupMonthStat(it.monthKey, it.count, it.bytes) } }
+    val total = remember(mapped) { CleanupStatsRules.sum(mapped) }
+    val month = remember(mapped, monthKey) { CleanupStatsRules.forMonth(mapped, monthKey) }
+    val year = remember(mapped, monthKey) { CleanupStatsRules.forYear(mapped, CleanupStatsRules.yearKey(monthKey)) }
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(AppColors.Background)) {
         PageHeader("关于", onBack)
@@ -605,6 +612,14 @@ private const val MAX_TRASH_BATCH = 500
             Text("流", style = TextStyle(fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight(680), color = AppColors.TextPrimary))
             Spacer(Modifier.height(8.dp))
             Text(if (versionName.isBlank()) "版本" else "版本 $versionName", style = TextStyle(fontSize = 14.sp, lineHeight = 22.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
+            Spacer(Modifier.height(28.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text(CleanupStatsRules.summaryLine(total), style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(550), color = AppColors.TextPrimary, fontFeatureSettings = "tnum"))
+                Spacer(Modifier.height(4.dp))
+                Text(CleanupStatsRules.CALIBER_NOTE, style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, color = AppColors.TextMeta))
+                Spacer(Modifier.height(8.dp))
+                Text("今年 ${year.count} 张 · 本月 ${month.count} 张", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
+            }
             Spacer(Modifier.weight(1f))
             Text("离线城市数据：GeoNames · CC BY 4.0", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, color = AppColors.TextMeta), modifier = Modifier.navigationBarsPadding().padding(bottom = 28.dp))
         }
