@@ -14,7 +14,10 @@ data class ToastState(val message: String, val actionLabel: String? = null, val 
 enum class PhotoNav { NONE, NEXT, PREV, GROUP, RESTORE }
 private data class UndoState(val photoId: Long, val index: Int)
 data class GroupsUiState(val indexing: Boolean = true, val groups: List<GroupUiItem> = emptyList())
-data class GroupUiItem(val title: String, val photoIds: List<Long>, val cover: PhotoEntity?)
+data class GroupUiItem(val group: PhotoGroup, val cover: PhotoEntity?, val isAnniversary: Boolean = false) {
+    val title: String get() = group.title
+    val photoIds: List<Long> get() = group.photoIds
+}
 data class ActiveGroupUiState(val title: String, val seen: Int, val total: Int)
 data class FolderUiItem(val bucketId: String, val name: String, val count: Int, val cover: PhotoEntity)
 private data class ActiveGroupInfo(val title: String, val ids: List<Long>)
@@ -49,7 +52,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
             val groupPhotos = scoped.map { GroupPhoto(it.id, it.city, it.effectiveTimeMs) }
             val anniversary = AnniversaryRules.group(groupPhotos, java.time.LocalDate.now())
             val groups = listOfNotNull(anniversary) + GroupingRules.group(groupPhotos)
-            GroupsUiState(false, groups.map { g -> GroupUiItem(g.title, g.photoIds, g.photoIds.firstOrNull()?.let { byId[it] }) })
+            GroupsUiState(false, groups.map { g -> GroupUiItem(g, g.photoIds.firstOrNull()?.let { byId[it] }, isAnniversary = g === anniversary) })
         }
     }.flowOn(Dispatchers.Default).state(GroupsUiState())
     private val _currentId = MutableStateFlow<Long?>(null)

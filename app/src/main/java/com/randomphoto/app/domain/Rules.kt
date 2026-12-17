@@ -265,6 +265,64 @@ object GroupingRules {
 }
 data class GroupPhoto(val id: Long, val city: String?, val takenAtMs: Long)
 data class PhotoGroup(val title: String, val city: String, val month: String, val photoIds: List<Long>, val latestAtMs: Long, val isOther: Boolean = false)
+// ---- 拾忆浏览规则：年份分段 + 城市/年月本地搜索（纯逻辑，可单测） ----
+data class YearSection(val year: Int, val groups: List<PhotoGroup>)
+data class MemoryQuery(val years: Set<Int>, val months: Set<Int>, val cityTerms: List<String>)
+object MemoryBrowseRules {
+    private val yearMonthCn = Regex("^(\\d{4})年(\\d{1,2})月?$")
+    private val yearMonthSep = Regex("^(\\d{4})[-/.](\\d{1,2})$")
+    private val yearCn = Regex("^(\\d{4})年$")
+    private val yearOnly = Regex("^(\\d{4})$")
+    private val monthOnly = Regex("^(\\d{1,2})月$")
+    /** 普通组按 month（yyyy-MM）归年；聚合组（month 为空）按最新照片所在年归组。 */
+    fun yearOf(group: PhotoGroup, zone: ZoneId = ZoneId.systemDefault()): Int =
+        group.month.substringBefore('-').toIntOrNull() ?: Instant.ofEpochMilli(group.latestAtMs).atZone(zone).year
+    private fun monthOf(group: PhotoGroup, zone: ZoneId): Int =
+        group.month.substringAfter('-', "").toIntOrNull() ?: Instant.ofEpochMilli(group.latestAtMs).atZone(zone).monthValue
+    /** 年份倒序分段；同一年内保持原有组顺序（聚合组原位置保留在所属年内）。 */
+    fun yearSections(groups: List<PhotoGroup>, zone: ZoneId = ZoneId.systemDefault()): List<YearSection> {
+        if (groups.isEmpty()) return emptyList()
+        val byYear = LinkedHashMap<Int, MutableList<PhotoGroup>>()
+        for (group in groups) byYear.getOrPut(yearOf(group, zone)) { mutableListOf() }.add(group)
+        return byYear.entries.sortedByDescending { it.key }.map { YearSection(it.key, it.value) }
+    }
+    /** 空白分词；完整命中日期格式的词归为年月约束，其余作为城市（不区分大小写包含匹配）约束，全部 AND。 */
+    fun parseQuery(query: String): MemoryQuery {
+        val years = LinkedHashSet<Int>(); val months = LinkedHashSet<Int>(); val terms = ArrayList<String>()
+        for (token in query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }) {
+            val date = parseDateToken(token)
+            if (date != null) { date.first?.let(years::add); date.second?.let(months::add) }
+            else terms.add(token.lowercase(Locale.ROOT))
+        }
+        return MemoryQuery(years, months, terms)
+    }
+    private fun parseDateToken(token: String): Pair<Int?, Int?>? {
+        yearMonthCn.matchEntire(token)?.let { return ym(it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
+        yearMonthSep.matchEntire(token)?.let { return ym(it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
+        yearCn.matchEntire(token)?.let { return it.groupValues[1].toInt() to null }
+        yearOnly.matchEntire(token)?.let { return it.groupValues[1].toInt() to null }
+        monthOnly.matchEntire(token)?.let { val m = it.groupValues[1].toInt(); return if (m in 1..12) null to m else null }
+        return null
+    }
+    private fun ym(year: Int, month: Int): Pair<Int?, Int?>? = if (month in 1..12) year to month else null
+    fun matches(group: PhotoGroup, query: MemoryQuery, zone: ZoneId = ZoneId.systemDefault()): Boolean {
+        if (query.years.isNotEmpty() || query.months.isNotEmpty()) {
+            val year = yearOf(group, zone); val month = monthOf(group, zone)
+            if (query.years.any { it != year }) return false
+            if (query.months.any { it != month }) return false
+        }
+        if (query.cityTerms.isNotEmpty()) {
+            val city = group.city.lowercase(Locale.ROOT)
+            if (query.cityTerms.any { it !in city }) return false
+        }
+        return true
+    }
+    fun filter(groups: List<PhotoGroup>, query: String, zone: ZoneId = ZoneId.systemDefault()): List<PhotoGroup> {
+        val parsed = parseQuery(query)
+        if (parsed.years.isEmpty() && parsed.months.isEmpty() && parsed.cityTerms.isEmpty()) return groups
+        return groups.filter { matches(it, parsed, zone) }
+    }
+}
 // ---- 那年今日：本地时区同月同日、年份 < 当前年；多个历史年份取最近一年 ----
 object AnniversaryRules {
     fun group(photos: List<GroupPhoto>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): PhotoGroup? {

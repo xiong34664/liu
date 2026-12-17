@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.selection.*
 import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -34,6 +35,8 @@ import androidx.compose.ui.unit.*
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.*
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.launch
+import java.time.ZoneId
 import com.randomphoto.app.R
 import com.randomphoto.app.data.*
 import com.randomphoto.app.domain.*
@@ -72,6 +75,7 @@ private enum class HomeMode { ROVING, GROUPS }
             val backStack = remember { mutableStateListOf(Screen.HOME) }
             var homeMode by remember { mutableStateOf(HomeMode.ROVING) }
             val groupsListState = rememberLazyListState()
+            var groupsQuery by remember { mutableStateOf("") }
             fun push(screen: Screen) { backStack.add(screen) }
             fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
             val shift = with(LocalDensity.current) { 8.dp.roundToPx() }
@@ -88,7 +92,7 @@ private enum class HomeMode { ROVING, GROUPS }
                         val inGroup = current == Screen.GROUP_VIEWER
                         Crossfade(targetState = homeMode, animationSpec = tween(if (reduced) Motion.FAST else 150, easing = Motion.EaseInOut), label = "homeMode") { mode ->
                             if (!inGroup && mode == HomeMode.GROUPS) {
-                                GroupsScreen(vm, groupsListState, { homeMode = HomeMode.ROVING }, { push(Screen.SETTINGS) }, { push(Screen.PENDING) }) { title, photoIds ->
+                                GroupsScreen(vm, groupsListState, groupsQuery, { groupsQuery = it }, { homeMode = HomeMode.ROVING }, { push(Screen.SETTINGS) }, { push(Screen.PENDING) }) { title, photoIds ->
                                     vm.openGroup(title, photoIds); push(Screen.GROUP_VIEWER)
                                 }
                             } else {
@@ -126,29 +130,38 @@ private fun requiredPermissions(): Array<String> = buildList {
     if (Build.VERSION.SDK_INT >= 34) add(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
     add(Manifest.permission.ACCESS_MEDIA_LOCATION)
 }.toTypedArray()
-@Composable fun GroupsScreen( vm: AppViewModel, listState: LazyListState, onSelectRoving: () -> Unit, onOpenSettings: () -> Unit, onOpenPending: () -> Unit, onOpenGroup: (title: String, photoIds: List<Long>) -> Unit, ) {
+@OptIn(ExperimentalFoundationApi::class)
+@Composable fun GroupsScreen( vm: AppViewModel, listState: LazyListState, query: String, onQueryChange: (String) -> Unit, onSelectRoving: () -> Unit, onOpenSettings: () -> Unit, onOpenPending: () -> Unit, onOpenGroup: (title: String, photoIds: List<Long>) -> Unit, ) {
     val state by vm.groupsState.collectAsState()
     val pendingCount by vm.pendingCount.collectAsState()
+    val zone = remember { ZoneId.systemDefault() }
+    val anniversary = remember(state.groups) { state.groups.firstOrNull { it.isAnniversary } }
+    val regularItems = remember(state.groups) { state.groups.filterNot { it.isAnniversary } }
+    val coverByTitle = remember(regularItems) { regularItems.associate { it.title to it.cover } }
+    val searching = query.trim().isNotEmpty()
+    val sections = remember(regularItems, query) {
+        MemoryBrowseRules.yearSections(MemoryBrowseRules.filter(regularItems.map { it.group }, query, zone), zone)
+    }
     Box(Modifier.fillMaxSize().background(AppColors.Background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Spacer(Modifier.height(56.dp))
             when {
                 state.indexing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = AppTextStyles.Secondary) }
                 state.groups.isEmpty() -> EmptyState(R.drawable.ic_image, "还没有拾忆", "至少 3 张带有相同月份与地点的照片，才会组成一组回忆。") {}
-                else -> LazyColumn( state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 26.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp), ) {
-                    items(state.groups, key = { it.title }) { group -> val count = group.photoIds.size
-                        val interaction = remember { MutableInteractionSource() }
-                        Box( Modifier.fillMaxWidth().height(166.dp).pressScale(interaction, 0.985f).clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)
-                                .semantics { contentDescription = "${group.title}，$count 张" }.clickable(interactionSource = interaction, indication = null) { onOpenGroup(group.title, group.photoIds) }, ) {
-                            group.cover?.let { PhotoThumbnail(it, Modifier.fillMaxSize()) }
-                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.34f to Color.Transparent, 1f to Color(0xC2000000))))
-                            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 15.dp, end = 15.dp, bottom = 13.dp), verticalAlignment = Alignment.Bottom) {
-                                Text( group.title, style = TextStyle(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight(680), color = Color.White),
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), )
-                                Spacer(Modifier.width(12.dp))
-                                Box(Modifier.clip(CircleShape).background(Color(0xB3000000)).padding(horizontal = 8.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
-                                    Text("$count 张", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight(650), color = Color.White, fontFeatureSettings = "tnum"))
+                else -> {
+                    MemorySearchField(query, onQueryChange, listState)
+                    if (searching && sections.isEmpty()) {
+                        Box(Modifier.weight(1f).fillMaxWidth()) { EmptyState(R.drawable.ic_image, "没有找到") {} }
+                    } else {
+                        LazyColumn( state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 26.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp), ) {
+                            if (!searching) anniversary?.let { ann ->
+                                item(key = "anniversary") { MemoryGroupCard(ann.title, ann.photoIds, ann.cover) { onOpenGroup(ann.title, ann.photoIds) } }
+                            }
+                            sections.forEach { section ->
+                                stickyHeader { YearHeader(section.year) }
+                                items(section.groups, key = { it.title }) { group ->
+                                    MemoryGroupCard(group.title, group.photoIds, coverByTitle[group.title]) { onOpenGroup(group.title, group.photoIds) }
                                 }
                             }
                         }
@@ -158,6 +171,45 @@ private fun requiredPermissions(): Array<String> = buildList {
         }
         ModeTopBar(true, pendingCount, onSelectRoving, {}, onOpenSettings, onOpenPending, Modifier.align(Alignment.TopCenter),
             onBrandClick = { state.groups.randomOrNull()?.let { group -> onOpenGroup(group.title, group.photoIds) } })
+    }
+}
+@Composable private fun MemorySearchField(query: String, onQueryChange: (String) -> Unit, listState: LazyListState) {
+    val scope = rememberCoroutineScope()
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).height(44.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Surface).padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField( value = query, onValueChange = { value -> onQueryChange(value); scope.launch { listState.scrollToItem(0) } },
+            modifier = Modifier.weight(1f), singleLine = true, textStyle = AppTextStyles.Body.copy(color = AppColors.TextPrimary), cursorBrush = SolidColor(Color.White),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) Text("搜索城市或年月", style = AppTextStyles.Body.copy(color = AppColors.TextMeta), maxLines = 1)
+                    inner()
+                }
+            }, )
+        if (query.isNotEmpty()) {
+            RoundIconButton(R.drawable.ic_x, "清除搜索", { onQueryChange(""); scope.launch { listState.scrollToItem(0) } },
+                background = Color.Transparent, size = 40.dp, iconSize = 15.dp, tint = AppColors.TextMeta)
+        }
+    }
+}
+@Composable private fun YearHeader(year: Int) {
+    Text("${year}年", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight(600), color = AppColors.TextMeta, fontFeatureSettings = "tnum"),
+        modifier = Modifier.fillMaxWidth().background(AppColors.Background).padding(top = 6.dp, bottom = 2.dp))
+}
+@Composable private fun MemoryGroupCard(title: String, photoIds: List<Long>, cover: PhotoEntity?, onOpen: () -> Unit) {
+    val count = photoIds.size
+    val interaction = remember { MutableInteractionSource() }
+    Box( Modifier.fillMaxWidth().height(166.dp).pressScale(interaction, 0.985f).clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)
+            .semantics { contentDescription = "${title}，$count 张" }.clickable(interactionSource = interaction, indication = null) { onOpen() }, ) {
+        cover?.let { PhotoThumbnail(it, Modifier.fillMaxSize()) }
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.34f to Color.Transparent, 1f to Color(0xC2000000))))
+        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 15.dp, end = 15.dp, bottom = 13.dp), verticalAlignment = Alignment.Bottom) {
+            Text( title, style = TextStyle(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight(680), color = Color.White),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), )
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.clip(CircleShape).background(Color(0xB3000000)).padding(horizontal = 8.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
+                Text("$count 张", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight(650), color = Color.White, fontFeatureSettings = "tnum"))
+            }
+        }
     }
 }
 @Composable fun PendingScreen(vm: AppViewModel, onBack: () -> Unit, onContinueBrowse: () -> Unit) {
