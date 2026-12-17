@@ -561,3 +561,40 @@ class RovingRefreshRulesTest {
         assertFalse(DeckSessionRules.canRefreshRoving(inMemoryGroup = true))
     }
 }
+
+class ZoomPanRulesTest {
+    @Test
+    fun rubberBandFollowsDirectionAndNeverExceedsLimit() {
+        val limit = 24f; val damp = 64f
+        assertEquals(0f, ZoomPanRules.rubberBand(0f, limit, damp), 0f)
+        val small = ZoomPanRules.rubberBand(10f, limit, damp)
+        val large = ZoomPanRules.rubberBand(500f, limit, damp)
+        assertTrue(small > 0f && large > small)
+        assertTrue(large < limit)
+        assertEquals(-small, ZoomPanRules.rubberBand(-10f, limit, damp), 0.0001f)
+        assertTrue(ZoomPanRules.rubberBand(1_000_000f, limit, damp) <= limit)
+    }
+
+    @Test
+    fun flingTargetIsHardClampedToPanBound() {
+        assertEquals(300f, ZoomPanRules.flingTarget(50f, 4000f, 300f), 0f)
+        assertEquals(-300f, ZoomPanRules.flingTarget(-50f, -4000f, 300f), 0f)
+        assertEquals(290f, ZoomPanRules.flingTarget(290f, 0f, 300f), 0f)
+        assertEquals(0f, ZoomPanRules.flingTarget(0f, 4000f, 0f), 0f)
+    }
+
+    @Test
+    fun flingTargetMovesInVelocityDirectionAndStopsWithoutVelocity() {
+        assertEquals(40f, ZoomPanRules.flingTarget(40f, 0f, 300f), 0f)
+        val forward = ZoomPanRules.flingTarget(40f, 1000f, 300f)
+        val backward = ZoomPanRules.flingTarget(40f, -1000f, 300f)
+        assertTrue(forward > 40f && forward <= 300f)
+        assertTrue(backward < 40f && backward >= -300f)
+        assertEquals(forward - 40f, 40f - backward, 0.001f)
+    }
+
+    @Test
+    fun flingDurationStaysWithin200To300Ms() {
+        assertTrue(ZoomPanRules.FLING_MS in 200..300)
+    }
+}
