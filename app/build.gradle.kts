@@ -27,8 +27,8 @@ android {
         applicationId = "com.randomphoto.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.4"
+        versionCode = 8
+        versionName = "1.5"
     }
 
     signingConfigs {

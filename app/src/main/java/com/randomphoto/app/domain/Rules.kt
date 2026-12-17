@@ -10,13 +10,9 @@ import kotlin.math.*
 import kotlin.random.Random
 // ---- 时间回退规则：DATE_TAKEN -> DATE_ADDED -> DATE_MODIFIED；展示按本地时区 ----
 object TimeRules {
-    private val dateTimeFormatter = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm", Locale.CHINA)
-    private val dateFormatter = DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.CHINA)
-    private val clockFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+    private val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
     fun resolveTimestamp(dateTakenMs: Long?, dateAddedMs: Long?, dateModifiedMs: Long?): Long = dateTakenMs?.takeIf { it > 0L } ?: dateAddedMs?.takeIf { it > 0L } ?: dateModifiedMs?.takeIf { it > 0L } ?: 0L
-    fun formatDateTime(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String = if (ms <= 0L) "" else dateTimeFormatter.format(Instant.ofEpochMilli(ms).atZone(zone))
     fun formatDate(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String = if (ms <= 0L) "" else dateFormatter.format(Instant.ofEpochMilli(ms).atZone(zone))
-    fun formatClock(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String = if (ms <= 0L) "" else clockFormatter.format(Instant.ofEpochMilli(ms).atZone(zone))
     /** 本地时区的 yyyy-MM，用于月份分组。 */
     fun monthKey(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val date = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()

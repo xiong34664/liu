@@ -165,7 +165,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
     val photoDescription = remember(photo.id, photo.dateTakenMs, photo.dateAddedMs, photo.dateModifiedMs, photo.city, photo.lat, photo.lng) {
         buildString {
             append("照片")
-            val time = TimeRules.formatDateTime(photo.effectiveTimeMs)
+            val time = TimeRules.formatDate(photo.effectiveTimeMs)
             if (time.isNotEmpty()) append("，").append(time)
             photo.addressLabel?.let { append("，").append(it) }
         }
@@ -412,7 +412,7 @@ private fun maxPan(ui: ViewerUiState, viewW: Float, viewH: Float, zoom: Float): 
         // 左下图片信息：默认时间 + 地址两行，无标签；无地点只显示时间
         ChromeFade(ui.chromeVisible && !ui.showInfoSheet, Modifier.align(Alignment.BottomStart), false) {
             Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 84.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                val timeText = TimeRules.formatDateTime(photo.effectiveTimeMs)
+                val timeText = TimeRules.formatDate(photo.effectiveTimeMs)
                 if (timeText.isNotEmpty()) Text(timeText, style = AppTextStyles.PhotoDate.copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 photo.addressLabel?.let { Text(it, style = AppTextStyles.SmallSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
