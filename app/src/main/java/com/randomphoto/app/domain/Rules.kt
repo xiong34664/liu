@@ -378,3 +378,26 @@ object PendingSelectionRules {
     /** 批量移出目标保持当前列表顺序，忽略列表中已不存在的选中 id。 */
     fun targets(selected: Set<Long>, orderedIds: List<Long>): List<Long> = orderedIds.filter { it in selected }
 }
+// ---- 相似照片清理（5a 规则版）：截图按路径/相册名匹配，大图按大小阈值 ≥ 5MB；确定、本地、零算法 ----
+data class CleanupPhoto(val id: Long, val bucketId: String, val relativePath: String, val folder: String, val displayName: String, val sizeBytes: Long, val timeMs: Long)
+enum class CleanupKind { SCREENSHOT, LARGE }
+data class CleanupCategory(val kind: CleanupKind, val title: String, val ids: List<Long>) { val count: Int get() = ids.size }
+object CleanupRules {
+    const val LARGE_THRESHOLD_BYTES = 5L * 1024 * 1024
+    /** 路径/相册名/文件名（不区分大小写）包含任一关键词即视为截图。 */
+    val SCREENSHOT_KEYWORDS = listOf("screenshot", "screen_shot", "screenshots", "截屏", "截图", "屏幕截图")
+    fun isScreenshot(relativePath: String, folder: String, displayName: String): Boolean {
+        val haystack = "$relativePath/$folder/$displayName".lowercase(Locale.ROOT)
+        return SCREENSHOT_KEYWORDS.any { haystack.contains(it) }
+    }
+    fun isLarge(sizeBytes: Long): Boolean = sizeBytes >= LARGE_THRESHOLD_BYTES
+    /** 截图按拍摄时间倒序；大图按文件大小倒序（同大小再按时间、id 倒序）。已待删/不在当前范围的照片不进入列表。 */
+    fun categorize(photos: List<CleanupPhoto>, pendingIds: Set<Long>, allScope: Boolean, buckets: Set<String>): List<CleanupCategory> {
+        val usable = photos.filter { it.id !in pendingIds && (allScope || it.bucketId in buckets) }
+        val shots = usable.filter { isScreenshot(it.relativePath, it.folder, it.displayName) }
+            .sortedWith(compareByDescending<CleanupPhoto> { it.timeMs }.thenByDescending { it.id }).map { it.id }
+        val large = usable.filter { isLarge(it.sizeBytes) }
+            .sortedWith(compareByDescending<CleanupPhoto> { it.sizeBytes }.thenByDescending { it.timeMs }.thenByDescending { it.id }).map { it.id }
+        return listOf(CleanupCategory(CleanupKind.SCREENSHOT, "截图", shots), CleanupCategory(CleanupKind.LARGE, "大图", large)).filter { it.ids.isNotEmpty() }
+    }
+}
