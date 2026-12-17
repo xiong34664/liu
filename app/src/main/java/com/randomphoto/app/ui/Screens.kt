@@ -241,7 +241,7 @@ private fun requiredPermissions(): Array<String> = buildList {
     val address = photo.addressLabel
     val photoDescription = buildString {
         append("照片")
-        val time = TimeRules.formatDateTime(photo.effectiveTimeMs)
+        val time = TimeRules.formatDate(photo.effectiveTimeMs)
         if (time.isNotEmpty()) append("，").append(time)
         if (address != null) append("，").append(address)
     }

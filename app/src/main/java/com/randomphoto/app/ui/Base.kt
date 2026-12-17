@@ -182,7 +182,7 @@ fun openWithGallery(context: Context, photo: PhotoEntity): Boolean {
 }
 @Composable fun PhotoInfoSheet(photo: PhotoEntity, visible: Boolean, onDismiss: () -> Unit, onMessage: (String) -> Unit) {
     val context = LocalContext.current
-    val timeText = TimeRules.formatDateTime(photo.effectiveTimeMs).ifEmpty { "未记录" }
+    val timeText = TimeRules.formatDate(photo.effectiveTimeMs).ifEmpty { "未记录" }
     val address = photo.addressLabel ?: "未记录"
     val fileInfo = PhotoFormat.formatFileInfo(photo.width, photo.height, photo.size, photo.mime, photo.displayName, photo.isUltraHdr, photo.isMotionPhoto)
     val camera = PhotoFormat.formatCameraParams(photo.focalLengthMm, photo.aperture, photo.exposureTimeSec, photo.iso) ?: "未记录拍摄参数"

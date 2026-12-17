@@ -25,12 +25,11 @@ class TimeRulesTest {
     }
 
     @Test
-    fun formatsChineseDateTime() {
+    fun formatsIsoDate() {
         val ts = at(2024, 1, 3, 14, 13)
-        assertEquals("2024年1月3日 14:13", TimeRules.formatDateTime(ts, zone))
-        assertEquals("2024年1月3日", TimeRules.formatDate(ts, zone))
-        assertEquals("14:13", TimeRules.formatClock(ts, zone))
-        assertEquals("", TimeRules.formatDateTime(0L, zone))
+        assertEquals("2024-01-03", TimeRules.formatDate(ts, zone))
+        assertEquals("2024-11-23", TimeRules.formatDate(at(2024, 11, 23, 0, 5), zone))
+        assertEquals("", TimeRules.formatDate(0L, zone))
     }
 
     @Test
@@ -45,7 +44,7 @@ class TimeRulesTest {
     fun parsesExifDateTime() {
         val parsed = PhotoFormat.parseExifDateTime("2024:01:03 14:13:05")
         assertNotNull(parsed)
-        assertEquals("2024年1月3日 14:13", TimeRules.formatDateTime(parsed!!))
+        assertEquals("2024-01-03", TimeRules.formatDate(parsed!!))
         assertNull(PhotoFormat.parseExifDateTime("not a date"))
         assertNull(PhotoFormat.parseExifDateTime(null))
     }
