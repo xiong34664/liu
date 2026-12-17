@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.*
 import android.provider.MediaStore
 import android.system.Os
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
@@ -22,12 +23,14 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.io.*
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.math.*
 // ---- Room 实体与 DAO ----
 @Entity(tableName = "photo") data class PhotoEntity(
     @PrimaryKey val id: Long, val bucketId: String, val folder: String, val displayName: String, val relativePath: String, val mime: String?, val size: Long, val width: Int, val height: Int,
     val dateTakenMs: Long?, val dateAddedMs: Long, val dateModifiedMs: Long, val exifIndexed: Boolean = false, val lat: Double? = null, val lng: Double? = null, val city: String? = null,
-    val focalLengthMm: Double? = null, val aperture: Double? = null, val exposureTimeSec: Double? = null, val iso: Int? = null, val isUltraHdr: Boolean = false, val isMotionPhoto: Boolean = false, )
+    val focalLengthMm: Double? = null, val aperture: Double? = null, val exposureTimeSec: Double? = null, val iso: Int? = null, val isUltraHdr: Boolean = false, val isMotionPhoto: Boolean = false,
+    val dHash: Long? = null, val dHashIndexed: Boolean = false, )
 val PhotoEntity.contentUri: Uri get() = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
 val PhotoEntity.effectiveTimeMs: Long get() = TimeRules.resolveTimestamp(dateTakenMs, dateAddedMs, dateModifiedMs)
 val PhotoEntity.addressLabel: String? get() = PhotoFormat.addressLabel(city, lat, lng)
@@ -44,6 +47,11 @@ data class PhotoSyncKey(
     @Query("SELECT id, dateModifiedMs, exifIndexed FROM photo") suspend fun loadSyncKeys(): List<PhotoSyncKey>
     @Query("SELECT id FROM photo WHERE city IS NULL AND lat IS NOT NULL") suspend fun idsWithGpsMissingCity(): List<Long>
     @Query("SELECT id FROM photo WHERE lat IS NULL") suspend fun idsMissingGps(): List<Long>
+    @Query("SELECT id FROM photo WHERE dHashIndexed = 0 ORDER BY dateModifiedMs DESC LIMIT :limit") suspend fun unindexedHashIds(limit: Int): List<Long>
+    @Query("UPDATE photo SET dHash = :hash, dHashIndexed = 1 WHERE id = :id AND dateModifiedMs = :dateModifiedMs") suspend fun updateHash(id: Long, hash: Long?, dateModifiedMs: Long)
+    @Query("SELECT COUNT(*) FROM photo WHERE dHashIndexed = 0") fun observeUnindexedHashCount(): Flow<Int>
+    @Query("UPDATE photo SET dateTakenMs = :dateTakenMs, exifIndexed = 1, lat = :lat, lng = :lng, city = :city, focalLengthMm = :focalLengthMm, aperture = :aperture, exposureTimeSec = :exposureTimeSec, iso = :iso, isUltraHdr = :isUltraHdr, isMotionPhoto = :isMotionPhoto WHERE id = :id")
+    suspend fun updateExif(id: Long, dateTakenMs: Long?, lat: Double?, lng: Double?, city: String?, focalLengthMm: Double?, aperture: Double?, exposureTimeSec: Double?, iso: Int?, isUltraHdr: Boolean, isMotionPhoto: Boolean)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertAll(photos: List<PhotoEntity>)
     @Query("DELETE FROM photo WHERE id IN (:ids)") suspend fun deleteByIds(ids: List<Long>)
     @Query("DELETE FROM pending_delete WHERE photoId IN (:ids)") suspend fun deletePending(ids: List<Long>)
@@ -68,7 +76,7 @@ data class PhotoSyncKey(
     @Query("SELECT photo.* FROM photo INNER JOIN pending_delete ON photo.id = pending_delete.photoId ORDER BY pending_delete.markedAt DESC")
     fun observePendingPhotos(): Flow<List<PhotoEntity>>
 }
-@Database(entities = [PhotoEntity::class, PendingDeleteEntity::class, DeckEntity::class], version = 2, exportSchema = false)
+@Database(entities = [PhotoEntity::class, PendingDeleteEntity::class, DeckEntity::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun photoDao(): PhotoDao
     abstract fun pendingDeleteDao(): PendingDeleteDao
@@ -81,9 +89,15 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("DROP TABLE IF EXISTS `recent_seen`")
             }
         }
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `photo` ADD COLUMN `dHash` INTEGER")
+                db.execSQL("ALTER TABLE `photo` ADD COLUMN `dHashIndexed` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "random_photo.db")
-                .addMigrations(MIGRATION_1_2).build().also { instance = it }
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
         }
     }
 }
@@ -99,6 +113,7 @@ class PhotoRepository(context: Context) {
     val pendingPhotos: Flow<List<PhotoEntity>> = pendingDao.observePendingPhotos()
     val pendingCount: Flow<Int> = pendingDao.observeCount()
     val pendingIdsFlow: Flow<List<Long>> = pendingDao.observeIds()
+    val unindexedHashCount: Flow<Int> = photoDao.observeUnindexedHashCount()
     fun observePhoto(id: Long): Flow<PhotoEntity?> = photoDao.observeById(id)
     fun observePhotoCount(): Flow<Int> = photoDao.observeCount()
     fun observeUnindexedCount(): Flow<Int> = photoDao.observeUnindexedCount()
@@ -189,7 +204,9 @@ class PhotoRepository(context: Context) {
                 validIds.chunked(EXIF_BATCH).forEach { chunk -> val batch = ArrayList<PhotoEntity>(chunk.size)
                     chunk.chunked(EXIF_CONCURRENCY).forEach { wave -> batch.addAll(wave.map { async { indexOne(byId.getValue(it), hasLocationPermission) } }.awaitAll())
                     }
-                    if (batch.isNotEmpty()) photoDao.upsertAll(batch)
+                    if (batch.isNotEmpty()) db.withTransaction { batch.forEach { p ->
+                        photoDao.updateExif(p.id, p.dateTakenMs, p.lat, p.lng, p.city, p.focalLengthMm, p.aperture, p.exposureTimeSec, p.iso, p.isUltraHdr, p.isMotionPhoto)
+                    } }
                 }
             }
         }
@@ -209,6 +226,46 @@ class PhotoRepository(context: Context) {
             photo.copy(dateTakenMs = exifTime ?: photo.dateTakenMs, exifIndexed = true, lat = lat, lng = lng, city = city, focalLengthMm = focal.takeIf { it > 0.0 }, aperture = aperture.takeIf { it > 0.0 }, exposureTimeSec = exposure.takeIf { it > 0.0 }, iso = iso, isUltraHdr = flags.first, isMotionPhoto = flags.second)
         } catch (e: CancellationException) { throw e } catch (_: Exception) { photo.copy(exifIndexed = true) }
     }
+    /**
+     * 第三段：后台低优先级分批计算 64 位 dHash（每批 40 张写回一事务，批间让出 60ms，可取消）。
+     * 专用单线程 + THREAD_PRIORITY_BACKGROUND，不进浏览/手势路径；解码直接缩放到 9×8 灰度，避免全分辨率解码。
+     */
+    suspend fun indexDHash() {
+        withContext(hashDispatcher) {
+            val started = SystemClock.elapsedRealtime(); var processed = 0
+            while (currentCoroutineContext().isActive) {
+                val ids = photoDao.unindexedHashIds(HASH_BATCH)
+                if (ids.isEmpty()) break
+                val photos = getPhotos(ids)
+                if (photos.isEmpty()) { delay(HASH_BATCH_DELAY_MS); continue }
+                val updates = photos.map { Triple(it.id, computeDHash(it.contentUri), it.dateModifiedMs) }
+                db.withTransaction { updates.forEach { (id, hash, modified) -> photoDao.updateHash(id, hash, modified) } }
+                processed += updates.size
+                delay(HASH_BATCH_DELAY_MS)
+            }
+            if (processed > 0) Log.i("DHashPerf", "indexed=$processed elapsedMs=${SystemClock.elapsedRealtime() - started}")
+        }
+    }
+    private fun computeDHash(uri: Uri): Long? = try {
+        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, _, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetSize(DHashRules.WIDTH, DHashRules.HEIGHT)
+            decoder.setOnPartialImageListener { false }
+        }
+        try {
+            val w = bitmap.width; val h = bitmap.height
+            val gray = IntArray(DHashRules.WIDTH * DHashRules.HEIGHT)
+            for (y in 0 until DHashRules.HEIGHT) {
+                val sy = if (h <= 1) 0 else y * (h - 1) / (DHashRules.HEIGHT - 1)
+                for (x in 0 until DHashRules.WIDTH) {
+                    val sx = if (w <= 1) 0 else x * (w - 1) / (DHashRules.WIDTH - 1)
+                    val p = bitmap.getPixel(sx, sy)
+                    gray[y * DHashRules.WIDTH + x] = (((p shr 16) and 0xFF) * 77 + ((p shr 8) and 0xFF) * 150 + (p and 0xFF) * 29) shr 8
+                }
+            }
+            DHashRules.hash(gray)
+        } finally { bitmap.recycle() }
+    } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
     /** 打开 EXIF 并检测 Ultra HDR / Motion Photo：复用同一 FD 读文件头，无 XMP 时避免第二次打开。 */
     private fun openExifAndFlags(photo: PhotoEntity, uri: Uri): Pair<ExifInterface?, Pair<Boolean, Boolean>> {
         val mime = photo.mime?.lowercase(Locale.US).orEmpty(); val name = photo.displayName
@@ -279,6 +336,10 @@ class PhotoRepository(context: Context) {
     }
     companion object {
         private const val PAGE_SIZE = 500; private const val EXIF_CONCURRENCY = 12; private const val EXIF_BATCH = 100; private const val HEADER_BYTES = 64 * 1024
+        private const val HASH_BATCH = 40; private const val HASH_BATCH_DELAY_MS = 60L
+        private val hashDispatcher: CoroutineDispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); runnable.run() }, "dHashIndex").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
         private val headerBuffer = object : ThreadLocal<ByteArray>() { override fun initialValue() = ByteArray(HEADER_BYTES) }
         private val P_HDRGM = "hdrgm".toByteArray(); private val P_ISO21496 = "urn:iso:std:iso:ts:21496".toByteArray()
         private val P_MICROVIDEO = "microvideo".toByteArray(); private val P_MOTIONPHOTO = "motionphoto".toByteArray(); private val P_GCAMERA = "gcamera:motion".toByteArray()

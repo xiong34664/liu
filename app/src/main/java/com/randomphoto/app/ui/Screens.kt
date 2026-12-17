@@ -41,7 +41,7 @@ import com.randomphoto.app.R
 import com.randomphoto.app.data.*
 import com.randomphoto.app.domain.*
 private enum class AccessLevel { NONE, PARTIAL, FULL }
-private enum class Screen { HOME, GROUP_VIEWER, PENDING, SETTINGS, GROUP_SIZE, FOLDERS, PRIVACY, ABOUT, GUIDE, SIMILAR_PHOTOS }
+private enum class Screen { HOME, GROUP_VIEWER, PENDING, SETTINGS, GROUP_SIZE, FOLDERS, PRIVACY, ABOUT, GUIDE, SIMILAR_PHOTOS, SIMILAR_GROUPS }
 private enum class HomeMode { ROVING, GROUPS }
 @Composable fun AppRoot(vm: AppViewModel) {
     val context = LocalContext.current
@@ -90,7 +90,12 @@ private enum class HomeMode { ROVING, GROUPS }
                 when (current) {
                     Screen.HOME, Screen.GROUP_VIEWER -> {
                         val inGroup = current == Screen.GROUP_VIEWER
-                        val groupBackLabel = if (inGroup && backStack.getOrNull(backStack.lastIndex - 1) == Screen.SIMILAR_PHOTOS) "返回相似照片" else "返回拾忆"
+                        val prevScreen = backStack.getOrNull(backStack.lastIndex - 1)
+                        val groupBackLabel = when {
+                            inGroup && prevScreen == Screen.SIMILAR_PHOTOS -> "返回相似照片"
+                            inGroup && prevScreen == Screen.SIMILAR_GROUPS -> "返回相似组"
+                            else -> "返回拾忆"
+                        }
                         Crossfade(targetState = homeMode, animationSpec = tween(if (reduced) Motion.FAST else 150, easing = Motion.EaseInOut), label = "homeMode") { mode ->
                             if (!inGroup && mode == HomeMode.GROUPS) {
                                 GroupsScreen(vm, groupsListState, groupsQuery, { groupsQuery = it }, { homeMode = HomeMode.ROVING }, { push(Screen.SETTINGS) }, { push(Screen.PENDING) }) { title, photoIds ->
@@ -105,7 +110,8 @@ private enum class HomeMode { ROVING, GROUPS }
                     }
                     Screen.PENDING -> PendingScreen(vm, { pop() }, { vm.closeGroup(); homeMode = HomeMode.ROVING; backStack.clear(); backStack.add(Screen.HOME) })
                     Screen.SETTINGS -> SettingsScreen( vm, { pop() }, { push(Screen.GROUP_SIZE) }, { push(Screen.FOLDERS) }, { push(Screen.GUIDE) }, { push(Screen.PRIVACY) }, { push(Screen.ABOUT) }, { push(Screen.SIMILAR_PHOTOS) }, )
-                    Screen.SIMILAR_PHOTOS -> SimilarPhotosScreen(vm, { pop() }) { title, photoIds -> vm.openGroup(title, photoIds); push(Screen.GROUP_VIEWER) }
+                    Screen.SIMILAR_PHOTOS -> SimilarPhotosScreen(vm, { pop() }, { title, photoIds -> vm.openGroup(title, photoIds); push(Screen.GROUP_VIEWER) }, { push(Screen.SIMILAR_GROUPS) })
+                    Screen.SIMILAR_GROUPS -> SimilarGroupsScreen(vm, { pop() }) { title, photoIds -> vm.openGroup(title, photoIds); push(Screen.GROUP_VIEWER) }
                     Screen.GROUP_SIZE -> GroupSizeScreen(vm, { pop() })
                     Screen.FOLDERS -> FoldersScreen(vm, { pop() })
                     Screen.PRIVACY -> PrivacyScreen { pop() }
@@ -410,29 +416,67 @@ private const val MAX_TRASH_BATCH = 500
         }
     }
 }
-@Composable fun SimilarPhotosScreen(vm: AppViewModel, onBack: () -> Unit, onOpenCategory: (title: String, photoIds: List<Long>) -> Unit) {
+@Composable fun SimilarPhotosScreen(vm: AppViewModel, onBack: () -> Unit, onOpenCategory: (title: String, photoIds: List<Long>) -> Unit, onOpenSimilar: () -> Unit) {
     val state by vm.cleanupState.collectAsState()
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(AppColors.Background)) {
         PageHeader("相似照片", onBack)
+        val hasSimilarRow = state.similarIndexing || state.similarGroups.isNotEmpty()
         when {
             !state.ready -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = AppTextStyles.Secondary) }
-            state.categories.isEmpty() -> EmptyState(R.drawable.ic_image, "还没有可清理的照片") {}
+            state.categories.isEmpty() && !hasSimilarRow -> EmptyState(R.drawable.ic_image, "还没有可清理的照片") {}
             else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 26.dp)) {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
-                    state.categories.forEachIndexed { index, category ->
-                        if (index > 0) HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
-                        CleanupRow(category.title, category.count) { onOpenCategory(category.title, category.ids) }
+                    var hasRow = false
+                    state.categories.forEach { category ->
+                        if (hasRow) HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                        hasRow = true
+                        CleanupRow(category.title, "${category.count} 张") { onOpenCategory(category.title, category.ids) }
+                    }
+                    if (hasSimilarRow) {
+                        if (hasRow) HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                        if (state.similarIndexing) CleanupRow("连拍·相似", "整理中", enabled = false) {}
+                        else CleanupRow("连拍·相似", "${state.similarGroups.size} 组", onClick = onOpenSimilar)
                     }
                 }
             }
         }
     }
 }
-@Composable private fun CleanupRow(title: String, count: Int, onClick: () -> Unit) {
+@Composable private fun CleanupRow(title: String, trailing: String, enabled: Boolean = true, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).background(pressColor(interaction, Color.Transparent)).clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).background(if (enabled) pressColor(interaction, Color.Transparent) else Color.Transparent)
+            .then(if (enabled) Modifier.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = AppTextStyles.RowTitle, modifier = Modifier.weight(1f))
+        Text(trailing, style = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
+        if (enabled) { Spacer(Modifier.width(6.dp)); Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(18.dp), tint = AppColors.TextMeta) }
+    }
+}
+@Composable fun SimilarGroupsScreen(vm: AppViewModel, onBack: () -> Unit, onOpenGroup: (title: String, photoIds: List<Long>) -> Unit) {
+    val state by vm.cleanupState.collectAsState()
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+        PageHeader("连拍·相似", onBack)
+        when {
+            state.similarIndexing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = AppTextStyles.Secondary) }
+            state.similarGroups.isEmpty() -> EmptyState(R.drawable.ic_image, "没有相似照片") {}
+            else -> LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(state.similarGroups, key = { it.photoIds.first() }) { group ->
+                    val title = TimeRules.formatDate(group.timeMs)
+                    SimilarGroupRow(title, group.photoIds.size, group.cover) { onOpenGroup(title, group.photoIds) }
+                }
+            }
+        }
+    }
+}
+@Composable private fun SimilarGroupRow(title: String, count: Int, cover: PhotoEntity?, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(8.dp)).background(pressColor(interaction, AppColors.Surface))
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick).padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(5.dp)).background(AppColors.SurfaceElevated)) { cover?.let { PhotoThumbnail(it, Modifier.fillMaxSize()) } }
+        Spacer(Modifier.width(12.dp))
         Text(title, style = AppTextStyles.RowTitle, modifier = Modifier.weight(1f))
         Text("$count 张", style = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
         Spacer(Modifier.width(6.dp))

@@ -401,3 +401,64 @@ object CleanupRules {
         return listOf(CleanupCategory(CleanupKind.SCREENSHOT, "截图", shots), CleanupCategory(CleanupKind.LARGE, "大图", large)).filter { it.ids.isNotEmpty() }
     }
 }
+// ---- 连拍/相似聚合（5b）：64 位 dHash + 时间邻近聚类（纯逻辑，可单测） ----
+object DHashRules {
+    const val WIDTH = 9; const val HEIGHT = 8; const val BITS = 64
+    /** 9×8 灰度（行优先）：每行相邻左右比较，左亮于右记 1，共 8×8 = 64 位。 */
+    fun hash(gray: IntArray): Long {
+        require(gray.size >= WIDTH * HEIGHT) { "gray must have at least ${WIDTH * HEIGHT} values" }
+        var hash = 0L; var bit = 0
+        for (y in 0 until HEIGHT) {
+            val row = y * WIDTH
+            for (x in 0 until WIDTH - 1) {
+                if (gray[row + x] > gray[row + x + 1]) hash = hash or (1L shl bit)
+                bit++
+            }
+        }
+        return hash
+    }
+    fun hamming(a: Long, b: Long): Int = java.lang.Long.bitCount(a xor b)
+}
+data class SimilarPhoto(val id: Long, val bucketId: String, val width: Int, val height: Int, val sizeBytes: Long, val timeMs: Long, val dHash: Long? = null)
+data class SimilarGroup(val photoIds: List<Long>, val timeMs: Long) { val count: Int get() = photoIds.size }
+object SimilarRules {
+    const val MAX_TIME_GAP_MS = 60_000L
+    const val MAX_HAMMING_DISTANCE = 8
+    const val MIN_GROUP_SIZE = 2
+    /** 建议保留优先：分辨率（宽×高）高→低，其次文件大小大→小，其次时间新→旧，最后 id 升序保证确定性。 */
+    fun suggestKeepOrder(photos: List<SimilarPhoto>): List<SimilarPhoto> = photos.sortedWith(
+        compareByDescending<SimilarPhoto> { it.width.toLong() * it.height.toLong() }
+            .thenByDescending { it.sizeBytes }.thenByDescending { it.timeMs }.thenBy { it.id }
+    )
+    /**
+     * 时间升序贪心 + 种子锚定：以未分组照片为种子，只吸收后续 60 秒内且与种子汉明距离 ≤8 的照片。
+     * 组内成员彼此与种子比较，天然限制最大时间跨度 ≤60s 且不产生链式误聚；≥2 张成组，单张不成组。
+     * 过滤：待删/范围外/无 hash 不参与。返回组按最新拍摄时间倒序。
+     */
+    fun cluster(photos: List<SimilarPhoto>, pendingIds: Set<Long>, allScope: Boolean, buckets: Set<String>): List<SimilarGroup> {
+        val usable = photos.filter { it.dHash != null && it.id !in pendingIds && (allScope || it.bucketId in buckets) }
+            .sortedWith(compareBy<SimilarPhoto> { it.timeMs }.thenBy { it.id })
+        val groups = ArrayList<SimilarGroup>(); val used = HashSet<Long>(usable.size)
+        for (i in usable.indices) {
+            val seed = usable[i]; if (seed.id in used) continue
+            val seedHash = seed.dHash ?: continue
+            val members = ArrayList<SimilarPhoto>(); members.add(seed)
+            var j = i + 1
+            while (j < usable.size) {
+                val cand = usable[j]
+                if (cand.timeMs - seed.timeMs > MAX_TIME_GAP_MS) break
+                val candHash = cand.dHash
+                if (candHash != null && cand.id !in used && DHashRules.hamming(seedHash, candHash) <= MAX_HAMMING_DISTANCE) {
+                    members.add(cand); used.add(cand.id)
+                }
+                j++
+            }
+            if (members.size >= MIN_GROUP_SIZE) {
+                used.add(seed.id)
+                val ordered = suggestKeepOrder(members)
+                groups.add(SimilarGroup(ordered.map { it.id }, members.maxOf { it.timeMs }))
+            }
+        }
+        return groups.sortedWith(compareByDescending<SimilarGroup> { it.timeMs }.thenBy { it.photoIds.min() })
+    }
+}

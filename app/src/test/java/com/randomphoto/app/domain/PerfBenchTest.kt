@@ -43,6 +43,12 @@ class PerfBenchTest {
             }
         }
         val tExifParse = ms { repeat(5_000) { PhotoFormat.parseExifDateTime("2024:01:03 14:13:05") } }
+        val similarPhotos = List(10_000) { i ->
+            val burst = i / 5
+            SimilarPhoto(i.toLong(), "camera", 4032, 3024, 2_000_000L + i, 1_700_000_000_000L + burst * 120_000L + (i % 5) * 1_000L, (burst % 7).toLong() * 17L)
+        }
+        val tSimilarCluster = ms { SimilarRules.cluster(similarPhotos, emptySet(), allScope = true, buckets = emptySet()) }
+        val similarGroups = SimilarRules.cluster(similarPhotos, emptySet(), allScope = true, buckets = emptySet())
 
         val points = loadBundledPoints()
         val tIndexBuild = ms { CityIndex(points) }
@@ -54,12 +60,14 @@ class PerfBenchTest {
         assertTrue(deck.isNotEmpty())
         assertTrue(groups.isNotEmpty())
         assertEquals("杭州", index.nearest(30.2741, 120.1551))
+        assertEquals(2_000, similarGroups.size)
 
         println(
             "BENCH deckRoundMs=${"%.2f".format(tDeck)} targetSlice1000Ms=${"%.2f".format(tTarget)} " +
                 "summary10kMs=${"%.2f".format(tSummary)} group10kMs=${"%.2f".format(tGroup)} " +
                 "format20kMs=${"%.2f".format(tFormat)} exifParse5kMs=${"%.2f".format(tExifParse)} " +
-                "cityBuildMs=${"%.2f".format(tIndexBuild)} nearest2kMs=${"%.2f".format(tNearest)}"
+                "cityBuildMs=${"%.2f".format(tIndexBuild)} nearest2kMs=${"%.2f".format(tNearest)} " +
+                "similarCluster10kMs=${"%.2f".format(tSimilarCluster)}"
         )
     }
 
