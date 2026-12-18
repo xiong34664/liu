@@ -15,9 +15,8 @@ val localProperties = Properties().apply {
 val releaseSigningKeys = listOf("releaseStoreFile", "releaseStorePassword", "releaseKeyAlias", "releaseKeyPassword")
 val releaseSigningValues = releaseSigningKeys.associateWith { localProperties.getProperty(it)?.takeIf { value -> value.isNotBlank() } }
 val missingReleaseSigningKeys = releaseSigningValues.filterValues { value -> value == null }.keys
-if (missingReleaseSigningKeys.isNotEmpty()) {
-    error("Missing release signing properties in local.properties: ${missingReleaseSigningKeys.joinToString(", ")}. Add releaseStoreFile, releaseStorePassword, releaseKeyAlias and releaseKeyPassword.")
-}
+// Release keys are optional for local/dev builds; without them release falls back to debug signing.
+val hasReleaseSigning = missingReleaseSigningKeys.isEmpty()
 
 android {
     namespace = "com.randomphoto.app"
@@ -32,11 +31,13 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            storeFile = file(releaseSigningValues.getValue("releaseStoreFile")!!)
-            storePassword = releaseSigningValues.getValue("releaseStorePassword")
-            keyAlias = releaseSigningValues.getValue("releaseKeyAlias")
-            keyPassword = releaseSigningValues.getValue("releaseKeyPassword")
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseSigningValues.getValue("releaseStoreFile")!!)
+                storePassword = releaseSigningValues.getValue("releaseStorePassword")
+                keyAlias = releaseSigningValues.getValue("releaseKeyAlias")
+                keyPassword = releaseSigningValues.getValue("releaseKeyPassword")
+            }
         }
     }
 
@@ -45,7 +46,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
 
