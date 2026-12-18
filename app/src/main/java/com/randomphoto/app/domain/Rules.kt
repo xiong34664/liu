@@ -2,6 +2,8 @@ package com.randomphoto.app.domain
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
+import kotlin.math.abs
+import kotlin.math.sign
 import java.text.SimpleDateFormat
 import java.time.*
 import java.time.format.DateTimeFormatter
@@ -207,8 +209,11 @@ class MemoryGroupSequence(private val ids: List<Long>) {
     private val viewed = LinkedHashSet<Long>()
     val size: Int get() = ids.size
     fun current(): Long? = ids.getOrNull(index)
-    fun reset(usable: (Long) -> Boolean): Long? {
-        viewed.clear(); index = ids.indexOfFirst(usable)
+    fun reset(usable: (Long) -> Boolean): Long? = reset(usable, null)
+    fun reset(usable: (Long) -> Boolean, startId: Long?): Long? {
+        viewed.clear()
+        val preferred = startId?.let { ids.indexOf(it) } ?: -1
+        index = if (preferred >= 0 && usable(ids[preferred])) preferred else ids.indexOfFirst(usable)
         if (index < 0) { index = 0; return null }
         return ids[index].also { viewed.add(it) }
     }
@@ -495,6 +500,149 @@ object SimilarRules {
         }
         return groups.sortedWith(compareByDescending<SimilarGroup> { it.timeMs }.thenBy { it.photoIds.min() })
     }
+}
+// ---- 方案 B 扇形堆叠 + 顶部照片手势切换（v3 规格纯逻辑：槽位/姿态/阈值/状态转换） ----
+enum class StackSlot { F, R, L, P, NX }
+data class StackPose(
+    val txDp: Float = 0f, val tyDp: Float = 0f, val rot: Float = 0f,
+    val scale: Float = 1f, val alpha: Float = 1f, val dim: Float = 0f, val z: Int = 0,
+)
+data class StackTrack(val slot: StackSlot, val to: StackPose, val durationMs: Int)
+data class SwipeSample(val xDp: Float, val tMs: Long)
+object SimilarStackRules {
+    const val AXIS_LOCK_DP = 8f
+    const val DIST_THRESHOLD_DP = 44f
+    const val VELOCITY_THRESHOLD_DP_MS = 0.45f
+    const val MIN_FLICK_DIST_DP = 12f
+    const val SOFT_START_DP = 72f
+    const val SOFT_FACTOR = 0.35f
+    const val CARD_W_DP = 143f
+    const val CANCEL_MS = 220
+    const val RETURN_MS = 240
+    const val FRONT_MS = 180
+    const val BACK_MS = 220
+    const val HIDE_MS = 200
+    const val VELOCITY_WINDOW_MS = 100L
+    val PoseF = StackPose(txDp = 0f, tyDp = 0f, rot = 0f, scale = 1f, alpha = 1f, dim = 0f, z = 30)
+    val PoseR = StackPose(rot = 8f, dim = 0.24f, z = 20)
+    val PoseL = StackPose(rot = -8f, dim = 0.24f, z = 10)
+    val PoseHide = StackPose(tyDp = 4f, rot = 0f, scale = 0.94f, alpha = 0f, dim = 0.24f, z = 0)
+    val PoseHideL = StackPose(tyDp = 4f, rot = -8f, scale = 0.94f, alpha = 0f, dim = 0.24f, z = 0)
+    fun slotsFor(n: Int): List<StackSlot> = when {
+        n < SimilarRules.MIN_GROUP_SIZE -> emptyList()
+        n == 2 -> listOf(StackSlot.F, StackSlot.R)
+        n == 3 -> listOf(StackSlot.F, StackSlot.R, StackSlot.L)
+        else -> listOf(StackSlot.F, StackSlot.R, StackSlot.L, StackSlot.P, StackSlot.NX)
+    }
+    fun canonicalPose(slot: StackSlot): StackPose = when (slot) {
+        StackSlot.F -> PoseF
+        StackSlot.R -> PoseR
+        StackSlot.L -> PoseL
+        StackSlot.P, StackSlot.NX -> PoseHide
+    }
+    /** 槽位照片在组内建议保留顺序中的循环下标：F=front, R=+1, L=+2, P=+N-1, NX=+3。 */
+    fun variant(n: Int, front: Int, slot: StackSlot): Int {
+        require(n >= SimilarRules.MIN_GROUP_SIZE) { "n must be >= 2" }
+        val k = Math.floorMod(front, n)
+        val offset = when (slot) {
+            StackSlot.F -> 0
+            StackSlot.R -> 1
+            StackSlot.L -> 2
+            StackSlot.P -> n - 1
+            StackSlot.NX -> 3
+        }
+        return (k + offset) % n
+    }
+    fun progress(dxDp: Float): Float = minOf(1f, abs(dxDp) / DIST_THRESHOLD_DP)
+    fun dampDx(dxDp: Float): Float {
+        val a = abs(dxDp)
+        if (a <= SOFT_START_DP) return dxDp
+        return sign(dxDp) * (SOFT_START_DP + (a - SOFT_START_DP) * SOFT_FACTOR)
+    }
+    fun dragRotation(txDp: Float): Float = (txDp / CARD_W_DP * 15f).coerceIn(-9f, 9f)
+    fun dragScale(dxDp: Float): Float = 1f + 0.02f * progress(dxDp)
+    /** 拖动中：仅顶部 F 跟手，其余卡按方向预就位；reduced 时只保留 F 的 translationX。 */
+    fun dragPoses(n: Int, dxDp: Float, reduced: Boolean): Map<StackSlot, StackPose> {
+        val map = slotsFor(n).associateWith { canonicalPose(it) }.toMutableMap()
+        val tx = dampDx(dxDp)
+        map[StackSlot.F] = StackPose(
+            txDp = tx, tyDp = 0f,
+            rot = if (reduced) 0f else dragRotation(tx),
+            scale = if (reduced) 1f else dragScale(dxDp),
+            alpha = 1f, dim = 0f, z = PoseF.z,
+        )
+        if (reduced || dxDp == 0f) return map
+        val p = progress(dxDp)
+        val dim = PoseR.dim - 0.14f * p
+        if (dxDp < 0f) {
+            map[StackSlot.R] = canonicalPose(StackSlot.R).copy(rot = 8f * (1f - p), dim = dim)
+        } else when {
+            n == 2 -> map[StackSlot.R] = canonicalPose(StackSlot.R).copy(rot = 8f * (1f - p), dim = dim)
+            n == 3 -> map[StackSlot.L] = canonicalPose(StackSlot.L).copy(rot = -8f * (1f - p), dim = dim)
+            else -> map[StackSlot.P] = StackPose(
+                txDp = 0f, tyDp = 4f * (1f - p), rot = 0f, scale = 0.94f + 0.06f * p,
+                alpha = ((p - 0.15f) / 0.85f).coerceIn(0f, 1f), dim = dim, z = 15,
+            )
+        }
+        return map
+    }
+    fun forwardFor(dxDp: Float): Boolean = dxDp < 0f
+    fun shouldCommit(dxDp: Float, velocityDpPerMs: Float): Boolean =
+        abs(dxDp) >= DIST_THRESHOLD_DP ||
+            (abs(velocityDpPerMs) >= VELOCITY_THRESHOLD_DP_MS && abs(dxDp) >= MIN_FLICK_DIST_DP)
+    fun pruneSamples(samples: MutableList<SwipeSample>, nowMs: Long) {
+        while (samples.size > 2 && nowMs - samples[0].tMs > VELOCITY_WINDOW_MS) samples.removeAt(0)
+    }
+    fun velocityOf(samples: List<SwipeSample>): Float {
+        if (samples.size < 2) return 0f
+        val a = samples.first(); val b = samples.last()
+        return (b.xDp - a.xDp) / maxOf(1L, b.tMs - a.tMs).toFloat()
+    }
+    fun nextFront(front: Int, n: Int, forward: Boolean): Int =
+        if (forward) (front + 1) % n else Math.floorMod(front - 1, n)
+    fun cancelTracks(n: Int): List<StackTrack> =
+        slotsFor(n).map { StackTrack(it, canonicalPose(it), CANCEL_MS) }
+    fun commitTracks(n: Int, forward: Boolean): List<StackTrack> {
+        val out = ArrayList<StackTrack>(4)
+        fun add(slot: StackSlot, to: StackPose, durationMs: Int) { out.add(StackTrack(slot, to, durationMs)) }
+        if (forward) {
+            add(StackSlot.F, if (n == 2) PoseR else if (n == 3) PoseL else PoseHideL, RETURN_MS)
+            add(StackSlot.R, PoseF, FRONT_MS)
+            if (n >= 3) add(StackSlot.L, PoseR, BACK_MS)
+            if (n >= 4) add(StackSlot.NX, PoseL, BACK_MS)
+        } else {
+            add(StackSlot.F, PoseR, RETURN_MS)
+            when {
+                n == 2 -> add(StackSlot.R, PoseF, FRONT_MS)
+                n == 3 -> { add(StackSlot.L, PoseF, FRONT_MS); add(StackSlot.R, PoseL, BACK_MS) }
+                else -> { add(StackSlot.P, PoseF, FRONT_MS); add(StackSlot.R, PoseL, BACK_MS); add(StackSlot.L, PoseHideL, HIDE_MS) }
+            }
+        }
+        return out
+    }
+    /** 旧槽位元素在切换后的新角色（与 commitTracks 的落点一致，用于无缝重绑定）。 */
+    fun roleMappingAfter(n: Int, forward: Boolean): Map<StackSlot, StackSlot> = when {
+        n == 2 -> mapOf(StackSlot.F to StackSlot.R, StackSlot.R to StackSlot.F)
+        n == 3 && forward -> mapOf(StackSlot.F to StackSlot.L, StackSlot.R to StackSlot.F, StackSlot.L to StackSlot.R)
+        n == 3 -> mapOf(StackSlot.F to StackSlot.R, StackSlot.L to StackSlot.F, StackSlot.R to StackSlot.L)
+        forward -> mapOf(
+            StackSlot.F to StackSlot.P, StackSlot.R to StackSlot.F, StackSlot.L to StackSlot.R,
+            StackSlot.NX to StackSlot.L, StackSlot.P to StackSlot.NX,
+        )
+        else -> mapOf(
+            StackSlot.F to StackSlot.R, StackSlot.P to StackSlot.F, StackSlot.R to StackSlot.L,
+            StackSlot.L to StackSlot.NX, StackSlot.NX to StackSlot.P,
+        )
+    }
+    fun lerpPose(a: StackPose, b: StackPose, e: Float): StackPose = StackPose(
+        txDp = a.txDp + (b.txDp - a.txDp) * e,
+        tyDp = a.tyDp + (b.tyDp - a.tyDp) * e,
+        rot = a.rot + (b.rot - a.rot) * e,
+        scale = a.scale + (b.scale - a.scale) * e,
+        alpha = a.alpha + (b.alpha - a.alpha) * e,
+        dim = a.dim + (b.dim - a.dim) * e,
+        z = b.z,
+    )
 }
 // ---- 清理统计（9.7）：成功回调后按本地自然月累计张数与估算字节；纯逻辑可单测 ----
 data class CleanupMonthStat(val monthKey: String, val count: Int, val bytes: Long)

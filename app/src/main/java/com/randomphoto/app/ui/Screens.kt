@@ -5,6 +5,7 @@ import android.content.*
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.*
 import androidx.activity.compose.*
 import androidx.activity.result.IntentSenderRequest
@@ -13,6 +14,8 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -25,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
@@ -35,8 +39,11 @@ import androidx.compose.ui.unit.*
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.*
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.ZoneId
+import kotlin.math.abs
+import kotlin.math.hypot
 import com.randomphoto.app.R
 import com.randomphoto.app.data.*
 import com.randomphoto.app.domain.*
@@ -75,6 +82,7 @@ private enum class HomeMode { ROVING, GROUPS }
             val backStack = remember { mutableStateListOf(Screen.HOME) }
             var homeMode by remember { mutableStateOf(HomeMode.ROVING) }
             val groupsListState = rememberLazyListState()
+            val similarGridState = rememberLazyGridState()
             var groupsQuery by remember { mutableStateOf("") }
             fun push(screen: Screen) { backStack.add(screen) }
             fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
@@ -111,7 +119,7 @@ private enum class HomeMode { ROVING, GROUPS }
                     Screen.PENDING -> PendingScreen(vm, { pop() }, { vm.closeGroup(); homeMode = HomeMode.ROVING; backStack.clear(); backStack.add(Screen.HOME) })
                     Screen.SETTINGS -> SettingsScreen( vm, { pop() }, { push(Screen.GROUP_SIZE) }, { push(Screen.FOLDERS) }, { push(Screen.GUIDE) }, { push(Screen.PRIVACY) }, { push(Screen.ABOUT) }, { push(Screen.SIMILAR_PHOTOS) }, )
                     Screen.SIMILAR_PHOTOS -> SimilarPhotosScreen(vm, { pop() }, { title, photoIds -> vm.openGroup(title, photoIds); push(Screen.GROUP_VIEWER) }, { push(Screen.SIMILAR_GROUPS) })
-                    Screen.SIMILAR_GROUPS -> SimilarGroupsScreen(vm, { pop() }) { title, photoIds -> vm.openGroup(title, photoIds); push(Screen.GROUP_VIEWER) }
+                    Screen.SIMILAR_GROUPS -> SimilarGroupsScreen(vm, similarGridState, { pop() }) { title, photoIds, startPhotoId -> vm.openGroup(title, photoIds, startPhotoId); push(Screen.GROUP_VIEWER) }
                     Screen.GROUP_SIZE -> GroupSizeScreen(vm, { pop() })
                     Screen.FOLDERS -> FoldersScreen(vm, { pop() })
                     Screen.PRIVACY -> PrivacyScreen { pop() }
@@ -484,7 +492,7 @@ private const val MAX_TRASH_BATCH = 500
         if (enabled) { Spacer(Modifier.width(6.dp)); Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(18.dp), tint = AppColors.TextMeta) }
     }
 }
-@Composable fun SimilarGroupsScreen(vm: AppViewModel, onBack: () -> Unit, onOpenGroup: (title: String, photoIds: List<Long>) -> Unit) {
+@Composable fun SimilarGroupsScreen(vm: AppViewModel, gridState: LazyGridState, onBack: () -> Unit, onOpenGroup: (title: String, photoIds: List<Long>, startPhotoId: Long?) -> Unit) {
     val state by vm.cleanupState.collectAsState()
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(AppColors.Background)) {
@@ -492,26 +500,251 @@ private const val MAX_TRASH_BATCH = 500
         when {
             state.similarIndexing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = AppTextStyles.Secondary) }
             state.similarGroups.isEmpty() -> EmptyState(R.drawable.ic_image, "没有相似照片") {}
-            else -> LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(2), state = gridState, modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 26.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 items(state.similarGroups, key = { it.photoIds.first() }) { group ->
-                    val title = TimeRules.formatDate(group.timeMs)
-                    SimilarGroupRow(title, group.photoIds.size, group.cover) { onOpenGroup(title, group.photoIds) }
+                    SimilarStackCard(group) { startPhotoId -> onOpenGroup(TimeRules.formatDate(group.timeMs), group.photoIds, startPhotoId) }
                 }
             }
         }
     }
 }
-@Composable private fun SimilarGroupRow(title: String, count: Int, cover: PhotoEntity?, onClick: () -> Unit) {
+private const val STACK_CLICK_SUPPRESS_MS = 350L
+private class StackCardAnimState(initialVariant: Int, initialSlot: StackSlot) {
+    var variant by mutableIntStateOf(initialVariant)
+    var pose by mutableStateOf(SimilarStackRules.canonicalPose(initialSlot))
+    var z by mutableIntStateOf(SimilarStackRules.canonicalPose(initialSlot).z)
+}
+private class StackPreparedTrack(val element: StackCardAnimState, val from: StackPose, val to: StackPose, val durationMs: Int)
+private class StackSettleRun(val tracks: List<StackPreparedTrack>, val maxDurationMs: Int, val finalize: () -> Unit) { var job: Job? = null }
+private class StackListState(val photos: List<PhotoEntity>) {
+    val n = photos.size
+    val slots = SimilarStackRules.slotsFor(n)
+    val elements = slots.map { slot -> StackCardAnimState(SimilarStackRules.variant(n, 0, slot), slot) }
+    val roleElement = IntArray(StackSlot.entries.size) { -1 }.also { arr -> slots.forEachIndexed { i, slot -> arr[slot.ordinal] = i } }
+    val progress = Animatable(0f)
+    var frontIndex = 0
+    var settle: StackSettleRun? = null
+    var suppressClickUntil = 0L
+    fun element(role: StackSlot): StackCardAnimState? = roleElement[role.ordinal].takeIf { it >= 0 }?.let { elements[it] }
+}
+/** 方案 B 扇形摊开 + v3 顶部照片手势切换：仅顶部一张跟手，其余卡按牌堆深度预就位/补位，标签固定底部叠层。 */
+@Composable private fun SimilarStackCard(group: SimilarGroupUi, onOpen: (startPhotoId: Long) -> Unit) {
+    val photos = group.photos
+    if (photos.size < SimilarRules.MIN_GROUP_SIZE) return
+    val n = photos.size
+    val reduced = rememberReducedMotion()
+    val reducedState = rememberUpdatedState(reduced)
+    val state = remember(group.photoIds) { StackListState(photos) }
+    val scope = rememberCoroutineScope()
+    val dpScale = LocalDensity.current.density
     val interaction = remember { MutableInteractionSource() }
-    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(8.dp)).background(pressColor(interaction, AppColors.Surface))
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick).padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(5.dp)).background(AppColors.SurfaceElevated)) { cover?.let { PhotoThumbnail(it, Modifier.fillMaxSize()) } }
-        Spacer(Modifier.width(12.dp))
-        Text(title, style = AppTextStyles.RowTitle, modifier = Modifier.weight(1f))
-        Text("$count 张", style = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
-        Spacer(Modifier.width(6.dp))
-        Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(18.dp), tint = AppColors.TextMeta)
+    val title = TimeRules.formatDate(group.timeMs)
+    val count = group.photoIds.size
+
+    fun applyDrag(dxDp: Float, isReduced: Boolean) {
+        val poses = SimilarStackRules.dragPoses(n, dxDp, isReduced)
+        for (slot in state.slots) {
+            val el = state.element(slot) ?: continue
+            val p = poses[slot] ?: continue
+            if (el.pose != p) el.pose = p
+            if (el.z != p.z) el.z = p.z
+        }
+    }
+    fun rebind(newFront: Int, mapping: Map<StackSlot, StackSlot>) {
+        val newRoleElement = IntArray(StackSlot.entries.size) { -1 }
+        for (oldRole in state.slots) {
+            val newRole = mapping[oldRole] ?: continue
+            val idx = state.roleElement[oldRole.ordinal]
+            if (idx >= 0) newRoleElement[newRole.ordinal] = idx
+        }
+        newRoleElement.copyInto(state.roleElement)
+        for (slot in state.slots) {
+            val el = state.element(slot) ?: continue
+            val v = SimilarStackRules.variant(n, newFront, slot)
+            if (el.variant != v) el.variant = v
+            val cp = SimilarStackRules.canonicalPose(slot)
+            if (el.pose != cp) el.pose = cp
+            if (el.z != cp.z) el.z = cp.z
+        }
+        state.frontIndex = newFront
+    }
+    fun runSettle(tracks: List<StackPreparedTrack>, finalize: () -> Unit) {
+        state.settle?.job?.cancel()
+        val maxDur = tracks.maxOfOrNull { it.durationMs } ?: 1
+        val run = StackSettleRun(tracks, maxDur, finalize)
+        state.settle = run
+        run.job = scope.launch {
+            state.progress.snapTo(0f)
+            state.progress.animateTo(1f, tween(maxDur, easing = LinearEasing)) {
+                val elapsed = value * maxDur
+                for (tr in tracks) {
+                    val raw = (elapsed / tr.durationMs).coerceIn(0f, 1f)
+                    val e = Motion.EaseOut.transform(raw)
+                    tr.element.pose = SimilarStackRules.lerpPose(tr.from, tr.to, e)
+                }
+            }
+            for (tr in tracks) tr.element.pose = tr.to
+            if (state.settle === run) {
+                state.settle = null
+                finalize()
+            }
+        }
+    }
+    fun finishSettleInstant() {
+        val run = state.settle ?: return
+        state.settle = null
+        run.job?.cancel(); run.job = null
+        for (tr in run.tracks) tr.element.pose = tr.to
+        run.finalize()
+    }
+    fun startCancel(isReduced: Boolean) {
+        val tracks = state.slots.mapNotNull { slot ->
+            state.element(slot)?.let { el -> StackPreparedTrack(el, el.pose, SimilarStackRules.canonicalPose(slot), SimilarStackRules.CANCEL_MS) }
+        }
+        for (slot in state.slots) state.element(slot)?.let { it.z = SimilarStackRules.canonicalPose(slot).z }
+        if (isReduced) {
+            for (tr in tracks) tr.element.pose = tr.to
+            state.settle = null
+        } else {
+            runSettle(tracks) {}
+        }
+    }
+    fun startCommit(forward: Boolean, isReduced: Boolean) {
+        val newFront = SimilarStackRules.nextFront(state.frontIndex, n, forward)
+        val mapping = SimilarStackRules.roleMappingAfter(n, forward)
+        if (isReduced) { rebind(newFront, mapping); return }
+        val tracks = SimilarStackRules.commitTracks(n, forward).mapNotNull { tr ->
+            state.element(tr.slot)?.let { el -> StackPreparedTrack(el, el.pose, tr.to, tr.durationMs) }
+        }
+        for (slot in state.slots) {
+            val el = state.element(slot) ?: continue
+            el.z = SimilarStackRules.canonicalPose(mapping.getValue(slot)).z
+        }
+        runSettle(tracks) { rebind(newFront, mapping) }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(175f / 180f)) {
+        val topOffset = maxHeight * 0.08f
+        val fanShape = RoundedCornerShape(8.dp)
+        val frontGradient = Brush.verticalGradient(
+            0f to Color.Transparent, 0.42f to Color.Transparent,
+            0.68f to Color.Black.copy(alpha = 0.26f), 1f to Color.Black.copy(alpha = 0.80f),
+        )
+        Box(
+            Modifier.fillMaxSize().pressScale(interaction, 0.985f)
+                .pointerInput(state) {
+                    val axisLockPx = SimilarStackRules.AXIS_LOCK_DP * density
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        finishSettleInstant()
+                        val startX = down.position.x; val startY = down.position.y
+                        val downTime = down.uptimeMillis; val pointerId = down.id
+                        var axis = 0
+                        var lastMoveTime = downTime
+                        val samples = ArrayList<SwipeSample>(8).apply { add(SwipeSample(0f, downTime)) }
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.changes.count { it.pressed } > 1) {
+                                if (axis == 1) {
+                                    state.suppressClickUntil = SystemClock.uptimeMillis() + STACK_CLICK_SUPPRESS_MS
+                                    startCancel(reducedState.value)
+                                } else if (axis == 2) state.suppressClickUntil = SystemClock.uptimeMillis() + STACK_CLICK_SUPPRESS_MS
+                                break
+                            }
+                            val change = event.changes.firstOrNull { it.id == pointerId }
+                            if (change == null) {
+                                if (axis == 1) {
+                                    state.suppressClickUntil = SystemClock.uptimeMillis() + STACK_CLICK_SUPPRESS_MS
+                                    startCancel(reducedState.value)
+                                }
+                                break
+                            }
+                            if (!change.pressed) {
+                                if (axis == 1) {
+                                    state.suppressClickUntil = SystemClock.uptimeMillis() + STACK_CLICK_SUPPRESS_MS
+                                    val dxDp = (change.position.x - startX) / density
+                                    applyDrag(dxDp, reducedState.value)
+                                    val upTime = change.uptimeMillis
+                                    val vx = if (upTime - lastMoveTime <= SimilarStackRules.VELOCITY_WINDOW_MS) {
+                                        samples.add(SwipeSample(dxDp, upTime))
+                                        SimilarStackRules.pruneSamples(samples, upTime)
+                                        SimilarStackRules.velocityOf(samples)
+                                    } else 0f
+                                    if (SimilarStackRules.shouldCommit(dxDp, vx)) startCommit(SimilarStackRules.forwardFor(dxDp), reducedState.value)
+                                    else startCancel(reducedState.value)
+                                } else if (axis == 2) state.suppressClickUntil = SystemClock.uptimeMillis() + STACK_CLICK_SUPPRESS_MS
+                                break
+                            }
+                            val dxPx = change.position.x - startX
+                            val dyPx = change.position.y - startY
+                            if (axis == 0) {
+                                if (hypot(dxPx.toDouble(), dyPx.toDouble()).toFloat() <= axisLockPx) continue
+                                if (abs(dxPx) > abs(dyPx)) axis = 1
+                                else {
+                                    state.suppressClickUntil = SystemClock.uptimeMillis() + STACK_CLICK_SUPPRESS_MS
+                                    break
+                                }
+                            }
+                            if (axis == 1) {
+                                change.consume()
+                                val dxDp = dxPx / density
+                                val t = change.uptimeMillis
+                                samples.add(SwipeSample(dxDp, t))
+                                SimilarStackRules.pruneSamples(samples, t)
+                                lastMoveTime = t
+                                applyDrag(dxDp, reducedState.value)
+                            }
+                        }
+                    }
+                }
+                .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
+                    if (SystemClock.uptimeMillis() < state.suppressClickUntil) return@clickable
+                    photos.getOrNull(state.frontIndex)?.let { onOpen(it.id) }
+                }
+                .semantics { contentDescription = "${title}，${count} 张相似照片" }
+        ) {
+            state.elements.forEach { el ->
+                val photo = photos.getOrNull(el.variant) ?: return@forEach
+                Box(
+                    Modifier.align(Alignment.TopCenter).offset(y = topOffset)
+                        .fillMaxWidth(0.82f).aspectRatio(1f)
+                        .zIndex(el.z.toFloat())
+                        .graphicsLayer {
+                            transformOrigin = TransformOrigin(0.5f, 0.84f)
+                            val p = el.pose
+                            translationX = p.txDp * dpScale
+                            translationY = p.tyDp * dpScale
+                            rotationZ = p.rot
+                            scaleX = p.scale; scaleY = p.scale
+                            alpha = p.alpha
+                        }
+                        .clip(fanShape).background(AppColors.SurfaceElevated)
+                ) {
+                    PhotoThumbnail(photo, Modifier.fillMaxSize(), sizePx = 240)
+                    Box(Modifier.matchParentSize().background(frontGradient))
+                    Box(Modifier.matchParentSize().graphicsLayer { alpha = el.pose.dim.coerceIn(0f, 1f) }.background(Color.Black))
+                    Box(Modifier.matchParentSize().border(1.dp, Color.White.copy(alpha = 0.10f), fanShape))
+                }
+            }
+            // 日期/张数固定在堆叠底部叠层，不参与卡片跟手/补位动画。
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp).fillMaxWidth(0.82f).height(46.dp).zIndex(34f)
+                    .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.52f)), RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp))
+            )
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp).fillMaxWidth(0.82f).padding(horizontal = 10.dp).zIndex(40f),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(title, style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight(650), color = Color.White, fontFeatureSettings = "tnum"), maxLines = 1)
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.heightIn(min = 22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
+                    Text("$count 张", style = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight(650), color = Color.White, fontFeatureSettings = "tnum"), maxLines = 1)
+                }
+            }
+        }
     }
 }
 @Composable fun GroupSizeScreen(vm: AppViewModel, onBack: () -> Unit) {
