@@ -1,0 +1,806 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>流 · 连拍·相似 堆叠手势切换 Demo v3</title>
+  <style>
+    :root { --review-bg:#fff; --fg:#171717; --muted:#6b6b70; --soft:#f1f1f1; --border:#e5e5e5; }
+    * { box-sizing:border-box; }
+    html, body { margin:0; background:var(--review-bg); color:var(--fg); }
+    body { font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif; }
+    button { font:inherit; }
+    [hidden] { display:none !important; }
+
+    .review-head { display:flex; align-items:center; gap:16px; padding:22px 24px 18px; border-bottom:1px solid var(--border); max-width:1360px; margin:0 auto; }
+    .review-mark { width:38px; height:38px; border-radius:10px; display:grid; place-items:center; background:var(--fg); color:#fff; flex:none; }
+    .review-mark svg { width:20px; height:20px; }
+    .review-title { flex:1; min-width:0; }
+    .review-title h1 { margin:0; font-size:24px; line-height:30px; font-weight:650; }
+    .review-title p { margin:3px 0 0; color:var(--muted); font-size:14px; line-height:20px; }
+    .review-version { flex:none; padding:7px 10px; border-radius:999px; background:var(--soft); color:#333; font-size:12px; line-height:16px; }
+    .review-layout { display:grid; grid-template-columns:minmax(440px,.92fr) minmax(350px,1.08fr); gap:32px; padding:22px 24px 28px; align-items:start; max-width:1360px; margin:0 auto; }
+    .stage-column { min-width:0; }
+    .stage { min-height:900px; padding:24px; display:grid; place-items:center; background:var(--soft); border-radius:14px; overflow:hidden; }
+    .device-wrap { width:410px; height:860px; position:relative; flex:none; }
+    .device { position:absolute; inset:0; width:410px; height:860px; padding:8px; border-radius:49px; background:#18181a; box-shadow:inset 0 0 0 1px #343438; }
+    .device::before { content:""; position:absolute; z-index:20; top:15px; left:50%; width:74px; height:20px; transform:translateX(-50%); border-radius:999px; background:#050505; pointer-events:none; }
+    .phone { width:394px; height:844px; border-radius:41px; overflow:hidden; background:#000; position:relative; color:#fff; isolation:isolate; font-family:"Noto Sans SC","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif; user-select:none; -webkit-user-select:none; }
+    .interaction-foot { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:12px; color:var(--muted); font-size:12px; line-height:18px; }
+    .interaction-foot kbd { font:inherit; color:var(--fg); background:var(--soft); padding:1px 5px; border-radius:4px; }
+
+    /* phone */
+    .app { position:absolute; inset:0; background:#000; overflow:hidden; }
+    .status-bar { position:absolute; z-index:30; top:0; left:0; right:0; height:40px; padding:10px 22px 0; display:flex; align-items:center; justify-content:space-between; pointer-events:none; font-size:12px; font-weight:650; color:#fff; }
+    .status-icons { display:flex; align-items:center; gap:6px; }
+    .status-icons svg { height:12px; width:auto; }
+    .page-header { height:108px; padding:52px 16px 8px 8px; display:flex; align-items:center; gap:8px; }
+    .page-header h1 { margin:0; font-size:28px; line-height:34px; font-weight:680; color:#fff; }
+    .icon-btn { width:48px; height:48px; min-width:48px; border:0; border-radius:999px; background:#18181A; color:#fff; display:grid; place-items:center; padding:0; cursor:pointer; flex:none; }
+    .icon-btn svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+    .list-scroll { position:absolute; top:106px; left:0; right:0; bottom:0; overflow-y:auto; padding:8px 16px 30px; scrollbar-width:none; touch-action:pan-y; }
+    .list-scroll::-webkit-scrollbar { display:none; }
+    .stack-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; row-gap:16px; }
+    .stack-item { display:block; width:100%; padding:0; border:0; background:transparent; color:#fff; text-align:left; cursor:grab; border-radius:8px; -webkit-tap-highlight-color:transparent; touch-action:pan-y; transition:transform 140ms cubic-bezier(.2,.72,.25,1); }
+    .stack-item:active { transform:scale(.985); transition-duration:90ms; cursor:grabbing; }
+    .stack-item.dragging, .stack-item.dragging:active { transform:none; transition:none; }
+    .stack-item:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+    .fan { position:relative; display:block; width:100%; aspect-ratio:175 / 180; overflow:visible; }
+    .fan-card { position:absolute; left:9%; width:82%; top:8%; aspect-ratio:1 / 1; display:block; border-radius:8px; overflow:hidden; background:#141416; transform-origin:50% 84%; will-change:transform,opacity; pointer-events:none; }
+    .fan-card img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+    .card-scrim { position:absolute; inset:0; z-index:2; pointer-events:none; background:linear-gradient(to top, rgba(0,0,0,.62) 0%, rgba(0,0,0,.16) 36%, rgba(0,0,0,0) 60%); }
+    .card-dim { position:absolute; inset:0; z-index:3; pointer-events:none; background:#000; opacity:0; }
+    .fan-card::before { content:""; position:absolute; inset:0; z-index:4; border-radius:8px; box-shadow:inset 0 0 0 1px rgba(255,255,255,.10); pointer-events:none; }
+    .fan-footer-scrim { position:absolute; z-index:34; left:9%; width:82%; bottom:24px; height:46px; pointer-events:none; background:linear-gradient(to top, rgba(0,0,0,.52), rgba(0,0,0,0)); border-radius:0 0 8px 8px; }
+    .fan-footer { position:absolute; z-index:40; left:9%; width:82%; bottom:30px; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:0 10px; pointer-events:none; }
+    .fan-footer .stack-title { font-size:13px; line-height:17px; font-weight:650; color:#fff; font-variant-numeric:tabular-nums; letter-spacing:0; text-shadow:0 1px 2px rgba(0,0,0,.4); white-space:nowrap; }
+    .fan-footer .stack-count { height:22px; padding:0 7px; border-radius:999px; background:rgba(0,0,0,.72); color:#fff; font-size:11px; line-height:22px; font-weight:650; font-variant-numeric:tabular-nums; white-space:nowrap; flex:none; }
+    .phone-toast { position:absolute; z-index:50; left:16px; right:16px; bottom:22px; min-height:48px; padding:12px 16px; border-radius:8px; background:#242426; color:#fff; font-size:13px; line-height:20px; font-weight:550; opacity:0; transform:translateY(8px); transition:opacity 160ms cubic-bezier(.2,.72,.25,1), transform 160ms cubic-bezier(.2,.72,.25,1); pointer-events:none; }
+    .phone-toast.show { opacity:1; transform:translateY(0); }
+    .app.reduced .phone-toast { transform:none !important; transition-duration:100ms !important; }
+
+    /* panel */
+    .panel { position:sticky; top:16px; min-width:0; }
+    .panel h2 { margin:0; font-size:22px; line-height:29px; font-weight:650; }
+    .panel > p { margin:7px 0 16px; color:var(--muted); font-size:14px; line-height:21px; }
+    .control-row { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; align-items:center; }
+    .toggle-chip, .ghost-chip { height:38px; padding:0 14px; border-radius:999px; border:1px solid var(--border); background:#fff; color:#444; font-size:13px; font-weight:600; cursor:pointer; transition:background-color 120ms, color 120ms, border-color 120ms; }
+    .toggle-chip[aria-pressed="true"] { background:#171717; border-color:#171717; color:#fff; }
+    .ghost-chip { background:var(--soft); border-color:transparent; }
+    .ghost-chip:hover { background:#e8e8ea; }
+    .readout { display:grid; gap:6px; padding:13px 14px; border-radius:10px; background:#f6f6f7; margin-bottom:14px; font-size:13px; line-height:19px; }
+    .readout-row { display:grid; grid-template-columns:86px 1fr; gap:10px; }
+    .readout-row span { color:var(--muted); }
+    .readout-row b { font-weight:600; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+    .spec-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px; }
+    .spec-card { padding:11px 12px; border-radius:9px; background:var(--soft); }
+    .spec-card strong { display:block; font-size:13px; line-height:18px; font-weight:650; margin-bottom:3px; }
+    .spec-card span { display:block; color:var(--muted); font-size:12px; line-height:17px; }
+    .log-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:6px; }
+    .log-head h3 { margin:0; font-size:14px; font-weight:650; }
+    .log-head span { color:var(--muted); font-size:12px; }
+    .log { margin:0; padding:0; list-style:none; border-top:1px solid var(--border); max-height:200px; overflow-y:auto; }
+    .log li { display:grid; grid-template-columns:52px 1fr; gap:8px; padding:7px 0; border-bottom:1px solid var(--border); font-size:12px; line-height:17px; color:#333; }
+    .log li time { color:var(--muted); font-variant-numeric:tabular-nums; }
+    @media (max-width:1080px) { .review-layout { grid-template-columns:1fr; } .panel { position:static; } .stage { min-height:0; } }
+    @media (max-width:560px) { .review-head { padding:16px; } .review-layout { padding:14px 12px 24px; } .stage { padding:12px 0; } .spec-grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header class="review-head">
+    <div class="review-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 3-3 5 4"/></svg>
+    </div>
+    <div class="review-title">
+      <h1>流 · 连拍·相似 堆叠手势切换 Demo</h1>
+      <p>方案 B 扇形堆叠 · 仅顶部一张跟手 · 松手后顶部照片直接回到底部 · 新正面就位</p>
+    </div>
+    <span class="review-version">Swipe Spec v3</span>
+  </header>
+
+  <main class="review-layout">
+    <section class="stage-column">
+      <div class="stage">
+        <div class="device-wrap">
+          <div class="device">
+            <div class="phone" id="phone">
+              <div class="app" id="app">
+                <div class="status-bar">
+                  <span>9:41</span>
+                  <span class="status-icons" aria-hidden="true">
+                    <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+                    <svg viewBox="0 0 18 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 4.2a10.5 10.5 0 0 1 15 0M4 6.8a7 7 0 0 1 10 0M6.6 9.4a3.4 3.4 0 0 1 4.8 0"/><circle cx="9" cy="11" r=".8" fill="currentColor"/></svg>
+                    <svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1.5" width="19" height="9" rx="2.4"/><rect x="3" y="3.5" width="13" height="5" rx="1" fill="currentColor" stroke="none"/><path d="M22 5v2"/></svg>
+                  </span>
+                </div>
+                <header class="page-header">
+                  <button class="icon-btn" id="backBtn" aria-label="返回相似照片">
+                    <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+                  </button>
+                  <h1>连拍·相似</h1>
+                </header>
+                <div class="list-scroll" id="listScroll">
+                  <div class="stack-grid" id="stackGrid"></div>
+                </div>
+                <div class="phone-toast" id="phoneToast" role="status" aria-live="polite"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="interaction-foot">
+        <span><kbd>左右拖一摞</kbd> 顶部一张跟手，松手过阈值切换；旧顶部回到堆叠底部</span>
+        <span><kbd>上下滑</kbd> 滚动列表（轴锁 8dp，纵向优先给列表）</span>
+        <span><kbd>点按一摞</kbd> 进入组内卡片流（以当前正面为起点）</span>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <h2>方案 B · 顶部照片手势切换规格</h2>
+      <p>定稿参数与关键帧（供 Release 1.15 实现）。手机屏内可直接拖任意一摞：2 张、3 张、4–6 张组都覆盖；上下滑滚动列表；右侧实时读数显示位移/进度/速度/阈值判定。</p>
+
+      <div class="control-row">
+        <button class="toggle-chip" id="toggleReduced" aria-pressed="false">减少动态效果</button>
+        <button class="ghost-chip" id="btnReset">重置演示</button>
+      </div>
+
+      <div class="readout">
+        <div class="readout-row"><span>拖动读数</span><b id="roGesture">左右拖一摞切换；上下滑滚动列表</b></div>
+        <div class="readout-row"><span>当前正面</span><b id="roFront">组 #0（3 张）· 正面 1 / 3</b></div>
+        <div class="readout-row"><span>最近结果</span><b id="roLast">—</b></div>
+        <div class="readout-row"><span>缩略图</span><b id="roPerf">—</b></div>
+      </div>
+
+      <div class="spec-grid">
+        <div class="spec-card"><strong>1 · 跟手映射（仅顶部一张）</strong><span>translationX = dx（1:1；超过 72dp 后按 0.35 阻尼）；rotation = clamp(tx / 143dp × 15°, ±9°)；scale = 1 + 0.02 × min(1, |dx| / 44dp)；alpha = 1，不压暗。其余卡片不跟手：新正面候选随进度 p=min(1,|dx|/44dp) 从 ±8° → 0° 预就位、压暗 24% → 10%（右侧拖动 4 张以上时，上一张从堆叠底部淡入上浮）。</span></div>
+        <div class="spec-card"><strong>2 · 阈值与方向</strong><span>轴锁 8dp；位移阈值 44dp（≈ 卡片宽 143dp 的 31%）；快速轻扫 |vx| ≥ 0.45dp/ms（取最近 100ms）且 |dx| ≥ 12dp；左拖 = 下一张（顺序循环），右拖 = 上一张（顺序循环）；2 张组两个方向都是切到另一张；无触觉。</span></div>
+        <div class="spec-card"><strong>3 · 松手 · 未过阈值</strong><span>顶部一张回正：tx→0、rot→0、scale→1，220ms EaseOut；预就位的后层回位（±8°、压暗 24%，或底部淡出），220ms EaseOut；无过冲/回弹弹跳；正面顺序不变。</span></div>
+        <div class="spec-card"><strong>4 · 松手 · 过阈值（左滑 → 下一张）</strong><span>释放瞬间旧顶部 z 降到目标层；旧顶部 240ms EaseOut 回到该去的底部位置（2 张→右后 +8°；3 张→左后 −8°；4 张以上→居中底部缩小淡出）；新正面（原右后 +8°）180ms EaseOut 到 0°、压暗→0；原左后 220ms 转到右后（+8°）；4 张以上新左后从底部 220ms EaseOut 浮现。</span></div>
+        <div class="spec-card"><strong>5 · 松手 · 过阈值（右滑 → 上一张）</strong><span>释放瞬间旧顶部 z 降到后层；新正面（2 张：右后；3 张：左后；4 张以上：底部隐藏张）180ms EaseOut 到 0°、压暗→0；旧顶部 240ms EaseOut 回到右后 +8°（压暗→24%）；原右后 220ms 转到左后 −8°；4 张以上原左后 200ms 缩小淡出到隐藏位。</span></div>
+        <div class="spec-card"><strong>6 · 协作与降级</strong><span>触摸：8dp 轴锁，|dx| &gt; |dy| 才接管横向；否则不消费、交给 LazyGrid 纵向滚动（touch-action: pan-y）；点按（位移 &lt;8dp）= 进入组内流，起点为当前正面；拖动后松手抑制 click 300ms。结算动画（≤240ms）中再次按下：先瞬时收口到新状态再跟手，不排队不锁死。减少动态效果：跟手仅 translationX 1:1（rot 0、scale 1、后层不联动）；松手取消/切换均即时就位（0ms，无旋转/位移/缩放动画）。</span></div>
+      </div>
+
+      <div class="log-head"><h3>事件日志</h3><span>演示日志</span></div>
+      <ol class="log" id="log"></ol>
+    </aside>
+  </main>
+
+  <script>
+  (() => {
+    'use strict';
+    const W = 394, H = 844;
+    const $ = (s) => document.querySelector(s);
+    const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+    /* ---------- easing ---------- */
+    function cubicBezier(x1, y1, x2, y2) {
+      const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+      const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+      const sx = t => ((ax * t + bx) * t + cx) * t;
+      const sy = t => ((ay * t + by) * t + cy) * t;
+      const dx = t => (3 * ax * t + 2 * bx) * t + cx;
+      return x => {
+        if (x <= 0) return 0;
+        if (x >= 1) return 1;
+        let t = x;
+        for (let i = 0; i < 6; i++) {
+          const err = sx(t) - x;
+          if (Math.abs(err) < 1e-4) break;
+          const d = dx(t);
+          if (Math.abs(d) < 1e-6) break;
+          t -= err / d;
+        }
+        return sy(clamp(t, 0, 1));
+      };
+    }
+    const EASE_OUT = cubicBezier(0.2, 0.72, 0.25, 1);
+
+        /* ---------- generated burst photos (self-contained) ---------- */
+    const PALETTES = [
+      ['#ff8a5c', '#ffd29d', '#7a3f6d', '#fff1c9', '#2a1730'],
+      ['#2f6f8f', '#9fd6e0', '#1c4b63', '#ffe9b0', '#0a2230'],
+      ['#3b3f7a', '#8a6fb5', '#1d2148', '#ffd27a', '#101226'],
+      ['#4f7a6a', '#b7d7c5', '#2f5a4e', '#f6f0cf', '#1a332c'],
+      ['#e09b5b', '#f3d4a2', '#b56a3a', '#fff4dc', '#4a2a17'],
+      ['#6b5b95', '#c8a8d8', '#3d3269', '#ffe7b0', '#191330']
+    ];
+    const KINDS = ['mountain', 'sea', 'forest', 'city', 'desert'];
+    const PLACES = ['浙江 · 杭州', '上海 · 徐汇', '浙江 · 湖州', '江苏 · 苏州', '北京 · 朝阳', '四川 · 成都', '云南 · 大理', '广东 · 深圳'];
+    const TOTAL_GROUPS = 60;
+    const COUNT_PATTERN = [3, 5, 2, 4, 6, 3, 2, 4, 5, 3, 2, 6, 4, 3, 5, 2];
+    const srcCache = new Map();
+
+    function fmtDate(d) {
+      const p = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+    function buildGroups() {
+      const base = new Date(2025, 4, 3, 17, 12, 0);
+      const arr = [];
+      for (let i = 0; i < TOTAL_GROUPS; i++) {
+        const dt = new Date(base.getTime() - Math.floor(i * 1.6) * 86400000 - (i % 5) * 3600000);
+        const count = COUNT_PATTERN[i % COUNT_PATTERN.length];
+        const landscape = i % 2 === 0;
+        arr.push({
+          id: i, date: fmtDate(dt), timeMs: dt.getTime(), count,
+          arW: landscape ? 4 : 3, arH: landscape ? 3 : 4,
+          kind: KINDS[(i * 2 + Math.floor(i / 5)) % KINDS.length],
+          paletteIdx: (i * 2 + 1) % PALETTES.length,
+          place: PLACES[(i * 3) % PLACES.length],
+          pending: new Set()
+        });
+      }
+      return arr;
+    }
+    function sceneInner(g, w, h) {
+      const c = PALETTES[g.paletteIdx], kind = g.kind;
+      const base = `<rect x="-120" y="-120" width="${w + 240}" height="${h + 240}" fill="url(#sky${g.id})"/>`;
+      if (kind === 'mountain') {
+        return base + `
+          <circle cx="${w * .68}" cy="${h * .3}" r="${Math.min(w, h) * .11}" fill="${c[3]}" opacity=".92"/>
+          <path d="M-80 ${h * .64} L${w * .22} ${h * .42} L${w * .42} ${h * .58} L${w * .66} ${h * .36} L${w + 80} ${h * .58} V${h + 100} H-80Z" fill="${c[1]}" opacity=".72"/>
+          <path d="M-80 ${h * .74} L${w * .3} ${h * .55} L${w * .52} ${h * .68} L${w * .78} ${h * .5} L${w + 80} ${h * .66} V${h + 100} H-80Z" fill="${c[2]}" opacity=".9"/>
+          <path d="M-80 ${h * .86} Q${w * .3} ${h * .8} ${w * .58} ${h * .86} T${w + 80} ${h * .84} V${h + 100} H-80Z" fill="${c[4]}"/>`;
+      }
+      if (kind === 'sea') {
+        const hy = h * .52;
+        return base + `
+          <circle cx="${w * .5}" cy="${hy - h * .09}" r="${Math.min(w, h) * .1}" fill="${c[3]}" opacity=".95"/>
+          <rect x="-100" y="${hy}" width="${w + 200}" height="${h - hy + 120}" fill="${c[4]}"/>
+          <g stroke="${c[3]}" stroke-linecap="round" opacity=".7">
+            <line x1="${w * .3}" y1="${hy + h * .06}" x2="${w * .7}" y2="${hy + h * .06}" stroke-width="${h * .012}"/>
+            <line x1="${w * .38}" y1="${hy + h * .12}" x2="${w * .62}" y2="${hy + h * .12}" stroke-width="${h * .01}"/>
+            <line x1="${w * .26}" y1="${hy + h * .19}" x2="${w * .46}" y2="${hy + h * .19}" stroke-width="${h * .009}"/>
+            <line x1="${w * .56}" y1="${hy + h * .22}" x2="${w * .78}" y2="${hy + h * .22}" stroke-width="${h * .008}"/>
+          </g>
+          <path d="M-100 ${h * .78} Q${w * .25} ${h * .73} ${w * .5} ${h * .78} T${w + 100} ${h * .76} V${h + 100} H-100Z" fill="${c[2]}"/>`;
+      }
+      if (kind === 'city') {
+        let blocks = '';
+        for (let i = 0; i < 7; i++) {
+          const bw = w / 7 * (0.72 + ((i * 37) % 5) / 12);
+          const x = i * (w / 7) + w * .012;
+          const bh = h * (0.22 + ((i * 53) % 7) / 20);
+          const y = h - bh;
+          blocks += `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" fill="${c[2]}"/>`;
+          for (let r = 0; r < Math.floor(bh / (h * .055)); r++) {
+            for (let k = 0; k < 3; k++) {
+              if ((i * 5 + r * 3 + k * 7) % 4 === 0) {
+                blocks += `<rect x="${x + bw * (0.18 + k * 0.26)}" y="${y + h * .03 + r * h * .055}" width="${bw * .14}" height="${h * .02}" fill="${c[3]}" opacity=".78"/>`;
+              }
+            }
+          }
+        }
+        return base + `<circle cx="${w * .76}" cy="${h * .2}" r="${Math.min(w, h) * .07}" fill="${c[3]}" opacity=".85"/>${blocks}`;
+      }
+      if (kind === 'forest') {
+        let trees = '';
+        for (let layer = 0; layer < 3; layer++) {
+          const baseY = h * (0.62 + layer * 0.12);
+          const color = c[2 + Math.min(layer, 2)];
+          const count = 9 + layer * 3;
+          for (let i = 0; i < count; i++) {
+            const cx = (i + 0.5) * w / count + ((i * 17 + layer * 9) % 13 - 6);
+            const th = h * (0.24 + layer * 0.08) * (0.7 + ((i * 7 + layer) % 5) / 10);
+            const tw = th * 0.42;
+            trees += `<path d="M${cx} ${baseY - th} L${cx + tw} ${baseY} L${cx - tw} ${baseY}Z" fill="${color}" opacity="${0.6 + layer * 0.16}"/>`;
+          }
+        }
+        return base + `<circle cx="${w * .3}" cy="${h * .26}" r="${Math.min(w, h) * .09}" fill="${c[3]}" opacity=".65"/><rect x="-100" y="${h * .5}" width="${w + 200}" height="${h * .5 + 100}" fill="${c[1]}" opacity=".28"/>${trees}`;
+      }
+      return base + `
+        <circle cx="${w * .72}" cy="${h * .28}" r="${Math.min(w, h) * .12}" fill="${c[3]}" opacity=".9"/>
+        <path d="M-100 ${h * .62} Q${w * .28} ${h * .46} ${w * .52} ${h * .62} T${w + 100} ${h * .58} V${h + 100} H-100Z" fill="${c[1]}" opacity=".82"/>
+        <path d="M-100 ${h * .78} Q${w * .3} ${h * .64} ${w * .58} ${h * .78} T${w + 100} ${h * .72} V${h + 100} H-100Z" fill="${c[2]}"/>
+        <path d="M-100 ${h * .9} Q${w * .35} ${h * .82} ${w * .7} ${h * .9} T${w + 100} ${h * .88} V${h + 100} H-100Z" fill="${c[4]}"/>`;
+    }
+    function photoSrc(g, variant) {
+      const key = g.id + ':' + variant;
+      if (srcCache.has(key)) return srcCache.get(key);
+      const w = g.arW >= g.arH ? 960 : 720;
+      const h = g.arW >= g.arH ? 720 : 960;
+      const shift = variant - (g.count - 1) / 2;
+      const sc = 1.08 + shift * 0.012;
+      const dx = shift * 8, dy = shift * 6;
+      const dark = clamp(0.04 - shift * 0.02, 0, 0.14);
+      const light = clamp(0.03 + shift * 0.015, 0, 0.12);
+      const c = PALETTES[g.paletteIdx];
+      const inner = sceneInner(g, w, h);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="sky${g.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset=".62" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[4]}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="${c[4]}"/><g transform="translate(${w / 2 + dx} ${h / 2 + dy}) scale(${sc}) translate(${-w / 2} ${-h / 2})">${inner}</g><rect width="${w}" height="${h}" fill="#000" opacity="${dark.toFixed(3)}"/><rect width="${w}" height="${h}" fill="#fff" opacity="${light.toFixed(3)}"/></svg>`;
+      const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      srcCache.set(key, src);
+      return src;
+    }
+
+    /* ---------- constants & poses ---------- */
+    const CARD_W = 143.5;            // 175 * 82%
+    const AXIS_LOCK = 8;             // dp
+    const DIST_THRESHOLD = 44;       // dp
+    const VELOCITY_THRESHOLD = 0.45; // dp/ms (last <=100ms)
+    const MIN_FLICK_DIST = 12;       // dp
+    const SOFT_START = 72;           // dp
+    const SOFT_FACTOR = 0.35;
+    const CANCEL_MS = 220;
+    const RETURN_MS = 240;
+    const FRONT_MS = 180;
+    const BACK_MS = 220;
+    const HIDE_MS = 200;
+
+    const POSES = {
+      f:     { tx: 0, ty: 0, rot: 0,    scale: 1,    alpha: 1, dim: 0,    z: 30 },
+      r:     { tx: 0, ty: 0, rot: 8,    scale: 1,    alpha: 1, dim: 0.24, z: 20 },
+      l:     { tx: 0, ty: 0, rot: -8,   scale: 1,    alpha: 1, dim: 0.24, z: 10 },
+      hide:  { tx: 0, ty: 4, rot: 0,    scale: 0.94, alpha: 0, dim: 0.24, z: 0 },
+      hideL: { tx: 0, ty: 4, rot: -8,   scale: 0.94, alpha: 0, dim: 0.24, z: 0 }
+    };
+    const clonePose = p => ({ tx: p.tx, ty: p.ty, rot: p.rot, scale: p.scale, alpha: p.alpha, dim: p.dim, z: p.z });
+    const lerpPose = (a, b, e) => ({
+      tx: a.tx + (b.tx - a.tx) * e,
+      ty: a.ty + (b.ty - a.ty) * e,
+      rot: a.rot + (b.rot - a.rot) * e,
+      scale: a.scale + (b.scale - a.scale) * e,
+      alpha: a.alpha + (b.alpha - a.alpha) * e,
+      dim: a.dim + (b.dim - a.dim) * e,
+      z: b.z
+    });
+    const dampDx = dx => {
+      const a = Math.abs(dx), s = Math.sign(dx);
+      return a <= SOFT_START ? dx : s * (SOFT_START + (a - SOFT_START) * SOFT_FACTOR);
+    };
+
+    /* ---------- DOM / state ---------- */
+    const app = $('#app'), listScroll = $('#listScroll'), stackGrid = $('#stackGrid'), phoneToast = $('#phoneToast');
+    const toggleReduced = $('#toggleReduced'), btnReset = $('#btnReset'), logEl = $('#log');
+    const roGesture = $('#roGesture'), roFront = $('#roFront'), roLast = $('#roLast'), roPerf = $('#roPerf');
+    const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let groups = buildGroups();
+    let items = [];
+    let byId = new Map();
+    let reducedMotion = prefersReduced;
+    let drag = null;
+    let suppressClickItem = null, suppressTimer = null;
+    let toastTimer = null;
+    let logLines = [];
+    let currentImgTotal = 0;
+    let lastTouchedRec = null;
+    const sessionStart = performance.now();
+    let io = null;
+
+    function log(text) {
+      const t = ((performance.now() - sessionStart) / 1000).toFixed(1) + 's';
+      logLines.push({ t, text });
+      if (logLines.length > 80) logLines.shift();
+      const li = document.createElement('li');
+      const time = document.createElement('time'); time.textContent = t;
+      const span = document.createElement('span'); span.textContent = text;
+      li.append(time, span);
+      logEl.prepend(li);
+      while (logEl.children.length > 14) logEl.lastElementChild.remove();
+    }
+    function showPhoneToast(text) {
+      phoneToast.textContent = text;
+      phoneToast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => phoneToast.classList.remove('show'), 1600);
+    }
+    function updatePerfReadout() {
+      const loaded = stackGrid.querySelectorAll('.fan-card img[src]').length;
+      roPerf.textContent = `已解码 ${loaded} / ${currentImgTotal}（仅视口 ±200px；建议 240×240）`;
+    }
+    function updateFrontReadout(rec, isLast) {
+      if (rec) lastTouchedRec = rec;
+      const r = rec || lastTouchedRec;
+      if (!r) return;
+      roFront.textContent = `组 #${r.g.id}（${r.g.count} 张）· 当前正面 ${r.front + 1} / ${r.g.count} · ${r.g.date}`;
+    }
+    function setLastResult(text) {
+      roLast.textContent = text;
+    }
+
+    /* ---------- list rendering ---------- */
+    function itemHtml(g) {
+      const slots = g.count === 2 ? ['f', 'r'] : g.count === 3 ? ['f', 'r', 'l'] : ['nx', 'p', 'l', 'r', 'f'];
+      const cards = slots.map(s => `<span class="fan-card" data-slot="${s}"><img alt="" draggable="false"><span class="card-scrim"></span><span class="card-dim"></span></span>`).join('');
+      return `<button class="stack-item" data-group-id="${g.id}" aria-label="${g.date}，${g.count} 张相似照片"><span class="fan">${cards}<span class="fan-footer-scrim"></span><span class="fan-footer"><span class="stack-title">${g.date}</span><span class="stack-count">${g.count} 张</span></span></span></button>`;
+    }
+    function slotVariant(rec, slot) {
+      const N = rec.g.count, k = rec.front;
+      if (slot === 'f') return k;
+      if (slot === 'r') return (k + 1) % N;
+      if (slot === 'l') return (k + 2) % N;
+      if (slot === 'p') return (k - 1 + N) % N;
+      return (k + 3) % N;
+    }
+    function canonicalPose(slot) {
+      return clonePose(POSES[slot === 'p' || slot === 'nx' ? 'hide' : slot]);
+    }
+    function applyPose(rec, slot, pose) {
+      const card = rec.cards[slot];
+      if (!card) return;
+      card.el.style.transform = `translate3d(${pose.tx.toFixed(2)}px, ${pose.ty.toFixed(2)}px, 0) rotate(${pose.rot.toFixed(3)}deg) scale(${pose.scale.toFixed(4)})`;
+      card.el.style.opacity = String(pose.alpha);
+      card.el.style.zIndex = String(pose.z);
+      card.dimEl.style.opacity = String(pose.dim);
+      rec.cur[slot] = pose;
+    }
+    function setCanonical(rec, initial) {
+      for (const slot of Object.keys(rec.cards)) {
+        const card = rec.cards[slot];
+        const variant = slotVariant(rec, slot);
+        const src = photoSrc(rec.g, variant);
+        if (initial || !rec.loaded) {
+          card.img.removeAttribute('src');
+          card.img.dataset.src = src;
+          card.img.dataset.key = rec.g.id + ':' + variant;
+        } else {
+          delete card.img.dataset.src;
+          if (card.img.getAttribute('src') !== src) card.img.src = src;
+        }
+        applyPose(rec, slot, canonicalPose(slot));
+      }
+      rec.el.dataset.front = String(rec.front);
+      updatePerfReadout();
+    }
+    function setupObserver() {
+      if (io) io.disconnect();
+      io = new IntersectionObserver(entries => {
+        for (const en of entries) {
+          if (!en.isIntersecting) continue;
+          const img = en.target;
+          const src = img.dataset.src;
+          if (!src) continue;
+          delete img.dataset.src;
+          const itemEl = img.closest('.stack-item');
+          const rec = itemEl ? byId.get(Number(itemEl.dataset.groupId)) : null;
+          if (rec) rec.loaded = true;
+          img.onload = updatePerfReadout;
+          img.src = src;
+          io.unobserve(img);
+        }
+      }, { root: listScroll, rootMargin: '200px 0px' });
+      stackGrid.querySelectorAll('img[data-src]').forEach(img => io.observe(img));
+    }
+    function renderList() {
+      stackGrid.innerHTML = groups.map(itemHtml).join('');
+      items = []; byId.clear();
+      stackGrid.querySelectorAll('.stack-item').forEach(el => {
+        const rec = { g: groups[Number(el.dataset.groupId)], el, cards: {}, cur: {}, front: 0, loaded: false, trackToken: null, cancelTracks: null, settleFinish: null };
+        el.querySelectorAll('.fan-card').forEach(c => {
+          rec.cards[c.dataset.slot] = { el: c, img: c.querySelector('img'), dimEl: c.querySelector('.card-dim') };
+        });
+        items.push(rec); byId.set(rec.g.id, rec);
+      });
+      currentImgTotal = stackGrid.querySelectorAll('img').length;
+      for (const rec of items) setCanonical(rec, true);
+      setupObserver();
+      updatePerfReadout();
+      if (!lastTouchedRec && items[0]) { lastTouchedRec = items[0]; updateFrontReadout(items[0]); }
+    }
+    function rebindAllCanonical() {
+      for (const rec of items) setCanonical(rec, false);
+    }
+
+    /* ---------- animation tracks ---------- */
+    function finishSettle(rec, forced) {
+      if (!rec || !rec.trackToken) return;
+      const token = rec.trackToken;
+      token.dead = true;
+      cancelAnimationFrame(token.raf);
+      rec.trackToken = null;
+      const finish = rec.settleFinish;
+      rec.settleFinish = null;
+      if (finish) finish(forced !== false);
+    }
+    function runTracks(rec, tracks, finish) {
+      finishSettle(rec, false);
+      const token = { dead: false, raf: 0 };
+      rec.trackToken = token;
+      rec.settleFinish = finish;
+      const prepared = [];
+      let maxDur = 1;
+      for (const tr of tracks) {
+        const card = rec.cards[tr.slot];
+        if (!card) continue;
+        const from = clonePose(rec.cur[tr.slot] || canonicalPose(tr.slot));
+        const to = clonePose(tr.to);
+        prepared.push({ slot: tr.slot, from, to, dur: Math.max(1, tr.dur) });
+        maxDur = Math.max(maxDur, tr.dur);
+      }
+      for (const tr of prepared) rec.cards[tr.slot].el.style.zIndex = String(tr.to.z);
+      const t0 = performance.now();
+      const tick = now => {
+        if (token.dead) return;
+        const elapsed = now - t0;
+        let done = true;
+        for (const tr of prepared) {
+          const raw = Math.min(1, elapsed / tr.dur);
+          const e = EASE_OUT(raw);
+          const pose = lerpPose(tr.from, tr.to, e);
+          applyPose(rec, tr.slot, pose);
+          if (raw < 1) done = false;
+        }
+        if (!done) token.raf = requestAnimationFrame(tick);
+        else {
+          rec.trackToken = null;
+          const f = rec.settleFinish;
+          rec.settleFinish = null;
+          if (f) f(false);
+          updatePerfReadout();
+        }
+      };
+      token.raf = requestAnimationFrame(tick);
+      rec.cancelTracks = () => { token.dead = true; cancelAnimationFrame(token.raf); };
+    }
+
+    /* ---------- drag pose ---------- */
+    function applyDrag(rec, dx) {
+      const N = rec.g.count;
+      const p = Math.min(1, Math.abs(dx) / DIST_THRESHOLD);
+      const tx = dampDx(dx);
+      const fPose = {
+        tx, ty: 0,
+        rot: reducedMotion ? 0 : clamp(tx / CARD_W * 15, -9, 9),
+        scale: reducedMotion ? 1 : 1 + 0.02 * Math.min(1, Math.abs(dx) / DIST_THRESHOLD),
+        alpha: 1, dim: 0, z: 30
+      };
+      applyPose(rec, 'f', fPose);
+      for (const slot of ['r', 'l', 'p', 'nx']) if (rec.cards[slot]) applyPose(rec, slot, canonicalPose(slot));
+      if (reducedMotion || dx === 0) return;
+      const dim = 0.24 - 0.14 * p;
+      if (dx < 0) {
+        applyPose(rec, 'r', { tx: 0, ty: 0, rot: 8 * (1 - p), scale: 1, alpha: 1, dim, z: 20 });
+      } else {
+        if (N === 2) applyPose(rec, 'r', { tx: 0, ty: 0, rot: 8 * (1 - p), scale: 1, alpha: 1, dim, z: 20 });
+        else if (N === 3) applyPose(rec, 'l', { tx: 0, ty: 0, rot: -8 * (1 - p), scale: 1, alpha: 1, dim, z: 10 });
+        else applyPose(rec, 'p', { tx: 0, ty: 4 * (1 - p), rot: 0, scale: 0.94 + 0.06 * p, alpha: clamp((p - 0.15) / 0.85, 0, 1), dim, z: 15 });
+      }
+    }
+    function animateCancel(rec) {
+      const tracks = Object.keys(rec.cards).map(slot => ({ slot, to: canonicalPose(slot), dur: CANCEL_MS }));
+      runTracks(rec, tracks, () => {
+        setCanonical(rec, false);
+        updateFrontReadout(rec);
+        setLastResult(`未过阈值 → 取消：回弹 ${CANCEL_MS}ms EaseOut，正面仍为 ${rec.front + 1}/${rec.g.count}`);
+      });
+    }
+    function animateCommit(rec, dir) {
+      const N = rec.g.count;
+      const tracks = [];
+      const add = (slot, to, dur) => { if (rec.cards[slot]) tracks.push({ slot, to, dur }); };
+      if (dir === 'next') {
+        add('f', N === 2 ? POSES.r : N === 3 ? POSES.l : POSES.hideL, RETURN_MS);
+        add('r', POSES.f, FRONT_MS);
+        if (N >= 3) add('l', POSES.r, BACK_MS);
+        if (N >= 4) add('nx', POSES.l, BACK_MS);
+      } else {
+        add('f', POSES.r, RETURN_MS);
+        if (N === 2) add('r', POSES.f, FRONT_MS);
+        else if (N === 3) { add('l', POSES.f, FRONT_MS); add('r', POSES.l, BACK_MS); }
+        else { add('p', POSES.f, FRONT_MS); add('r', POSES.l, BACK_MS); add('l', POSES.hideL, HIDE_MS); }
+      }
+      runTracks(rec, tracks, () => {
+        rec.front = dir === 'next' ? (rec.front + 1) % N : (rec.front - 1 + N) % N;
+        setCanonical(rec, false);
+        updateFrontReadout(rec);
+        setLastResult(`${dir === 'next' ? '左滑 → 下一张' : '右滑 → 上一张'}：组 #${rec.g.id} 当前正面 ${rec.front + 1}/${N}（顶部一张回到堆叠底部）`);
+      });
+    }
+    function commitInstant(rec, dir) {
+      const N = rec.g.count;
+      rec.front = dir === 'next' ? (rec.front + 1) % N : (rec.front - 1 + N) % N;
+      setCanonical(rec, false);
+      updateFrontReadout(rec);
+      setLastResult(`切换（减少动态效果 · 直接就位）：组 #${rec.g.id} 当前正面 ${rec.front + 1}/${N}`);
+    }
+
+    /* ---------- velocity helpers ---------- */
+    function velocityOf(samples) {
+      if (!samples || samples.length < 2) return 0;
+      const a = samples[0], b = samples[samples.length - 1];
+      return (b.x - a.x) / Math.max(1, b.t - a.t);
+    }
+    function pruneSamples(samples, now) {
+      while (samples.length > 2 && now - samples[0].t > 100) samples.shift();
+    }
+    function updateDragReadout(d) {
+      if (!d) {
+        roGesture.textContent = '左右拖一摞切换；上下滑滚动列表';
+        return;
+      }
+      const dx = d.dx;
+      const p = Math.min(1, Math.abs(dx) / DIST_THRESHOLD);
+      const vx = velocityOf(d.samples);
+      const will = Math.abs(dx) >= DIST_THRESHOLD || (Math.abs(vx) >= VELOCITY_THRESHOLD && Math.abs(dx) >= MIN_FLICK_DIST);
+      roGesture.textContent = `${dx < 0 ? '左拖' : '右拖'} ${Math.abs(dx).toFixed(0)}dp · p=${p.toFixed(2)} · v=${vx.toFixed(2)}dp/ms · ${will ? '松手切换' : '松手回弹'}`;
+    }
+
+    /* ---------- pointer gestures ---------- */
+    function suppressClick(el) {
+      suppressClickItem = el;
+      clearTimeout(suppressTimer);
+      suppressTimer = setTimeout(() => { suppressClickItem = null; }, 350);
+    }
+    function onDown(e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      const el = e.target && e.target.closest ? e.target.closest('.stack-item') : null;
+      if (!el || !stackGrid.contains(el)) return;
+      const rec = byId.get(Number(el.dataset.groupId));
+      if (!rec) return;
+      if (rec.trackToken) finishSettle(rec, true);
+      const now = performance.now();
+      drag = { rec, id: e.pointerId, startX: e.clientX, startY: e.clientY, startTime: now, axis: null, dx: 0, samples: [{ x: e.clientX, t: now }] };
+    }
+    function onMove(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      const now = performance.now();
+      const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+      const dist = Math.hypot(dx, dy);
+      if (!drag.axis) {
+        if (dist <= AXIS_LOCK) return;
+        if (Math.abs(dx) > Math.abs(dy)) {
+          drag.axis = 'x';
+          drag.rec.el.classList.add('dragging');
+          if (!drag.rec.loaded) { drag.rec.loaded = true; }
+          log(`横向轴锁：开始拖动组 #${drag.rec.g.id}（仅顶部一张跟手）`);
+        } else {
+          drag.axis = 'y';
+          log('纵向轴锁：交给列表滚动（不消费、不切换）');
+          return;
+        }
+      }
+      if (drag.axis !== 'x') return;
+      drag.dx = dx;
+      drag.samples.push({ x: e.clientX, t: now });
+      pruneSamples(drag.samples, now);
+      applyDrag(drag.rec, dx);
+      updateDragReadout(drag);
+    }
+    function onUp(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag; drag = null;
+      d.rec.el.classList.remove('dragging');
+      if (d.axis === 'x') {
+        suppressClick(d.rec.el);
+        const now = performance.now();
+        const dxFinal = e.clientX - d.startX;
+        d.dx = dxFinal;
+        d.samples.push({ x: e.clientX, t: now });
+        pruneSamples(d.samples, now);
+        const vx = velocityOf(d.samples);
+        const dist = Math.abs(dxFinal);
+        const commit = dist >= DIST_THRESHOLD || (Math.abs(vx) >= VELOCITY_THRESHOLD && dist >= MIN_FLICK_DIST);
+        const dir = dxFinal < 0 ? 'next' : 'prev';
+        applyDrag(d.rec, dxFinal);
+        const N = d.rec.g.count;
+        if (commit) {
+          if (reducedMotion) {
+            commitInstant(d.rec, dir);
+            log(`过阈值（减少动态效果）：组 #${d.rec.g.id} ${dir === 'next' ? '左滑→下一张' : '右滑→上一张'} 直接换正面并排好扇形（0ms）`);
+          } else {
+            log(`过阈值（位移 ${dist.toFixed(0)}dp，速度 ${Math.abs(vx).toFixed(2)}dp/ms）→ ${dir === 'next' ? '左滑下一张' : '右滑上一张'}：旧顶部 ${RETURN_MS}ms 回到底部，新正面 ${FRONT_MS}ms EaseOut 就位`);
+            setLastResult('切换动画中…');
+            animateCommit(d.rec, dir);
+          }
+        } else {
+          if (reducedMotion) {
+            setCanonical(d.rec, false);
+            updateFrontReadout(d.rec);
+            setLastResult(`未过阈值（减少动态效果）→ 即时回位，正面 ${d.rec.front + 1}/${N}`);
+            log('未过阈值（减少动态效果）：即时回位，顺序不变');
+          } else {
+            log(`未过阈值（位移 ${dist.toFixed(0)}dp，速度 ${Math.abs(vx).toFixed(2)}dp/ms）→ 回弹 ${CANCEL_MS}ms EaseOut`);
+            setLastResult('回弹中…');
+            animateCancel(d.rec);
+          }
+        }
+        updateDragReadout(null);
+      } else if (d.axis === 'y') {
+        suppressClick(d.rec.el);
+      }
+    }
+    function onCancel(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag; drag = null;
+      d.rec.el.classList.remove('dragging');
+      if (d.axis === 'x') {
+        suppressClick(d.rec.el);
+        if (reducedMotion) { setCanonical(d.rec, false); }
+        else animateCancel(d.rec);
+        updateDragReadout(null);
+      }
+    }
+
+    /* ---------- tap / click ---------- */
+    stackGrid.addEventListener('click', e => {
+      const el = e.target.closest('.stack-item');
+      if (!el) return;
+      if (suppressClickItem === el) { suppressClickItem = null; return; }
+      const rec = byId.get(Number(el.dataset.groupId));
+      if (!rec) return;
+      const text = `点按组 #${rec.g.id} → 进入组内卡片流（以当前正面 ${rec.front + 1}/${rec.g.count} 为起点；Demo 只演示列表手势）`;
+      log(text);
+      setLastResult(`点按 → 进入组内流 · 起点 ${rec.front + 1}/${rec.g.count}`);
+      updateFrontReadout(rec);
+      showPhoneToast('进入组内卡片流（以当前正面为起点）');
+    });
+    $('#backBtn').addEventListener('click', () => log('返回相似照片（Demo 未展开）'));
+
+    /* ---------- controls ---------- */
+    function syncReduced() {
+      toggleReduced.setAttribute('aria-pressed', reducedMotion ? 'true' : 'false');
+      app.classList.toggle('reduced', reducedMotion);
+    }
+    function resetDemo() {
+      drag = null;
+      for (const rec of items) if (rec.trackToken) finishSettle(rec, true);
+      groups = buildGroups();
+      srcCache.clear();
+      lastTouchedRec = null;
+      clearTimeout(toastTimer); phoneToast.classList.remove('show');
+      setLastResult('—'); roGesture.textContent = '左右拖一摞切换；上下滑滚动列表';
+      renderList();
+      listScroll.scrollTop = 0;
+      log('已重置演示：60 组（2–6 张/组），正面恢复为各组第 1 张');
+    }
+    toggleReduced.addEventListener('click', () => {
+      reducedMotion = !reducedMotion;
+      if (reducedMotion) for (const rec of items) if (rec.trackToken) finishSettle(rec, true);
+      syncReduced();
+      log(`减少动态效果：${reducedMotion ? '开（跟手仅 translationX 1:1；取消/切换即时就位，无旋转/位移/缩放补间）' : '关'}`);
+    });
+    btnReset.addEventListener('click', resetDemo);
+
+    listScroll.addEventListener('scroll', () => { /* 仅滚动，无动画 */ });
+    stackGrid.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    stackGrid.addEventListener('contextmenu', e => e.preventDefault());
+
+    /* ---------- boot ---------- */
+    syncReduced();
+    renderList();
+    listScroll.scrollTop = 0;
+    updatePerfReadout();
+    updateFrontReadout(items[0]);
+    log('原型就绪：方案 B 顶部照片手势切换（左=下一张 / 右=上一张，顺序循环）');
+
+    window.__liuSwipe = {
+      resetDemo,
+      finishAll() { for (const rec of items) if (rec.trackToken) finishSettle(rec, true); },
+      snapshot() {
+        const first = items[0];
+        const poseOf = (rec, slot) => {
+          const p = rec.cur[slot] || canonicalPose(slot);
+          return { tx: +p.tx.toFixed(2), ty: +p.ty.toFixed(2), rot: +p.rot.toFixed(2), scale: +p.scale.toFixed(3), alpha: +p.alpha.toFixed(3), dim: +p.dim.toFixed(3), z: p.z };
+        };
+        const getRec = id => byId.get(Number(id));
+        return {
+          reducedMotion,
+          front0: first ? first.front : null,
+          fronts: items.slice(0, 6).map(r => ({ id: r.g.id, N: r.g.count, front: r.front })),
+          animating: items.filter(r => r.trackToken).map(r => r.g.id),
+          dragging: drag ? { groupId: drag.rec.g.id, axis: drag.axis, dx: +drag.dx.toFixed(1), vx: +velocityOf(drag.samples).toFixed(2) } : null,
+          lastResult: roLast.textContent,
+          gestureReadout: roGesture.textContent,
+          frontReadout: roFront.textContent,
+          decoded: stackGrid.querySelectorAll('.fan-card img[src]').length,
+          imgTotal: stackGrid.querySelectorAll('.fan-card img').length,
+          dragClass: stackGrid.querySelectorAll('.stack-item.dragging').length,
+          phoneToast: phoneToast.classList.contains('show'),
+          log: logLines.slice(-16),
+          pose(groupId, slot) { const r = getRec(groupId); return r ? poseOf(r, slot) : null; },
+          cards(groupId) {
+            const r = getRec(groupId); if (!r) return null;
+            const slots = Object.keys(r.cards);
+            const variants = {}; const poses = {};
+            for (const s of slots) { variants[s] = slotVariant(r, s); poses[s] = poseOf(r, s); }
+            return { N: r.g.count, front: r.front, slots, variants, poses };
+          }
+        };
+      }
+    };
+  })();
+  </script>
+</body>
+</html>
