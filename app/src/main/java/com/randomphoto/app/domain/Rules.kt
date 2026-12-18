@@ -254,6 +254,12 @@ class MemoryGroupSequence(private val ids: List<Long>) {
         index = i; viewed.add(id); return id
     }
     fun viewedCount(usable: (Long) -> Boolean): Int = viewed.count(usable)
+    /** 当前位置（1-based，按可用照片计数；当前项不可用时取它之前最近的可用序号）；无可用项返回 0。 */
+    fun position(usable: (Long) -> Boolean): Int {
+        val total = ids.count(usable)
+        if (total == 0) return 0
+        return ids.take(index + 1).count(usable).coerceIn(1, total)
+    }
 }
 // ---- 拾忆分组规则：城市（无 GPS 归「未知地点」）× 本地月份；≥3 张成组，不足归「其他回忆」 ----
 object GroupingRules {
@@ -394,6 +400,17 @@ object PendingSelectionRules {
     fun toggleAll(selected: Set<Long>, orderedIds: List<Long>): Set<Long> = if (isAllSelected(selected, orderedIds)) emptySet() else orderedIds.toSet()
     /** 批量移出目标保持当前列表顺序，忽略列表中已不存在的选中 id。 */
     fun targets(selected: Set<Long>, orderedIds: List<Long>): List<Long> = orderedIds.filter { it in selected }
+}
+// ---- 待删除区大图浏览：循环切换 + 移出后的停留位置（纯逻辑，可单测） ----
+object PendingViewerRules {
+    fun nextIndex(current: Int, size: Int): Int = if (size <= 1) 0 else (current.coerceAtLeast(0) + 1) % size
+    fun prevIndex(current: Int, size: Int): Int = if (size <= 1) 0 else (current.coerceAtLeast(0) - 1 + size) % size
+    /** 移出当前张后停留位置：优先同下标的下一张，已是最后一张则回上一张；列表空返回 -1。 */
+    fun indexAfterRestore(removedIndex: Int, remainingSize: Int): Int = when {
+        remainingSize <= 0 -> -1
+        removedIndex < 0 -> 0
+        else -> removedIndex.coerceAtMost(remainingSize - 1)
+    }
 }
 // ---- 相似照片清理（5a 规则版）：截图按路径/相册名匹配，大图按大小阈值 ≥ 5MB；确定、本地、零算法 ----
 data class CleanupPhoto(val id: Long, val bucketId: String, val relativePath: String, val folder: String, val displayName: String, val sizeBytes: Long, val timeMs: Long)

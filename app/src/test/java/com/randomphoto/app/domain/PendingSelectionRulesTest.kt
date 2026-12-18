@@ -51,3 +51,25 @@ class PendingSelectionRulesTest {
         assertEquals(emptyList<Long>(), PendingSelectionRules.targets(setOf(11L), emptyList()))
     }
 }
+
+class PendingViewerRulesTest {
+    @Test
+    fun cyclicSwitchWrapsAndSingleItemStaysPut() {
+        assertEquals(1, PendingViewerRules.nextIndex(0, 3))
+        assertEquals(0, PendingViewerRules.nextIndex(2, 3))
+        assertEquals(2, PendingViewerRules.prevIndex(0, 3))
+        assertEquals(0, PendingViewerRules.prevIndex(1, 2))
+        assertEquals(0, PendingViewerRules.nextIndex(0, 1))
+        assertEquals(0, PendingViewerRules.prevIndex(0, 1))
+        assertEquals(0, PendingViewerRules.nextIndex(4, 0))
+    }
+
+    @Test
+    fun indexAfterRestoreStaysOnNextOrFallsBackToPrevious() {
+        assertEquals(0, PendingViewerRules.indexAfterRestore(0, 2))
+        assertEquals(1, PendingViewerRules.indexAfterRestore(2, 2))
+        assertEquals(2, PendingViewerRules.indexAfterRestore(5, 3))
+        assertEquals(0, PendingViewerRules.indexAfterRestore(-1, 2))
+        assertEquals(-1, PendingViewerRules.indexAfterRestore(0, 0))
+    }
+}
