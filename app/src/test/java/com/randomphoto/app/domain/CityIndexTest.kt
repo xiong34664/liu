@@ -117,15 +117,41 @@ class CityIndexTest {
         assertTrue("expected Chinese city-level dataset", points.size in 500..4500)
         assertTrue("every bundled row must have a Chinese name", points.all { p -> p.name.any { it.code in 0x4E00..0x9FFF } })
         val names = points.map { it.name }.toSet()
-        listOf("厦门", "上海", "深圳", "香港", "迪拜").forEach { assertTrue("missing $it", it in names) }
-        listOf("浦东", "南头", "尖沙咀", "Dubai International Financial Centre").forEach { assertFalse("should be excluded: $it", it in names) }
+        listOf(
+            "大连", "烟台", "青岛", "苏州", "佛山", "东莞", "无锡", "温州", "泉州",
+            "厦门", "上海", "深圳", "香港", "澳门", "迪拜",
+            "台北", "新北", "桃园", "台中", "台南", "高雄", "基隆", "新竹", "嘉义", "屏东",
+        ).forEach { assertTrue("missing $it", it in names) }
+        listOf(
+            "浦东", "南头", "尖沙咀", "板桥区", "桃园区", "凤山区", "风顺堂区", "望德堂区",
+            "Dubai International Financial Centre",
+        ).forEach { assertFalse("should be excluded: $it", it in names) }
 
         val index = CityIndex(points)
-        assertEquals("厦门", index.nearest(24.4798, 118.0819))
-        assertEquals("上海", index.nearest(31.23995, 121.50094)) // 浦东
-        assertEquals("深圳", index.nearest(22.53557, 113.91564)) // 南山
-        assertEquals("香港", index.nearest(22.30, 114.1667)) // 尖沙咀
-        assertEquals("迪拜", index.nearest(25.2106, 55.27787)) // DIFC
+        val samples = listOf(
+            Triple(24.4798, 118.0819, "厦门"),
+            Triple(31.23995, 121.50094, "上海"), // 浦东
+            Triple(22.53557, 113.91564, "深圳"), // 南山
+            Triple(22.30, 114.1667, "香港"), // 尖沙咀
+            Triple(25.2106, 55.27787, "迪拜"), // DIFC
+            Triple(38.91222, 121.60222, "大连"),
+            Triple(37.47649, 121.44081, "烟台"),
+            Triple(36.06488, 120.38042, "青岛"),
+            Triple(31.30408, 120.59538, "苏州"),
+            Triple(23.02677, 113.13148, "佛山"),
+            Triple(23.01797, 113.74866, "东莞"),
+            Triple(31.56887, 120.28857, "无锡"),
+            Triple(27.99942, 120.66682, "温州"),
+            Triple(24.91389, 118.58583, "泉州"),
+            Triple(25.0330, 121.5654, "台北"),
+            Triple(25.06199, 121.45703, "新北"),
+            Triple(24.99368, 121.29696, "桃园"),
+            Triple(25.13089, 121.74094, "基隆"),
+            Triple(22.66484, 120.48, "屏东"),
+        )
+        for ((lat, lng, expected) in samples) {
+            assertEquals("sample ($lat,$lng)", expected, index.nearest(lat, lng))
+        }
         assertNull(index.nearest(0.0, -30.0))
         assertEquals("未知地点", CityRules.cityOrUnknown(index, 0.0, -30.0))
     }

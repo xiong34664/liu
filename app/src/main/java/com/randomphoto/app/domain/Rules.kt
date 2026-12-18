@@ -99,7 +99,7 @@ data class CityPoint(val lat: Double, val lng: Double, val name: String, val pop
 object CityRules {
     const val MAX_RADIUS_KM = 60.0
     const val TIE_RADIUS_KM = 5.0
-    const val DATASET_VERSION = 2
+    const val DATASET_VERSION = 3
     const val UNKNOWN_CITY = "未知地点"
     /** 存量 city 重算版本判定：资源数据集升级后每次递增，已处理过则跳过。 */
     fun needsRecalc(storedVersion: Int): Boolean = storedVersion < DATASET_VERSION

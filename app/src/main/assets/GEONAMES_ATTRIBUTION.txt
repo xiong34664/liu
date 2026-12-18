@@ -1,14 +1,23 @@
 Offline city data derived from GeoNames (https://www.geonames.org/)
-Dataset version: 2 (rebuilt 2026-12-18 from the official GeoNames dump)
+Dataset version: 3 (rebuilt 2026-12-18 from the official GeoNames dump)
 
 Source files (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/):
   - https://download.geonames.org/export/dump/cities15000.zip
   - https://download.geonames.org/export/dump/alternateNamesV2.zip
   - https://download.geonames.org/export/dump/admin1CodesASCII.txt
+  - https://download.geonames.org/export/dump/admin2Codes.txt
+  - https://download.geonames.org/export/dump/CN.zip
+  - https://download.geonames.org/export/dump/TW.zip
 
-Modified: rebuilt city-level dataset; Chinese names selected from alternateNamesV2
-(zh-Hans > zh-CN/zh-SG > zh > zh-Hant/zh-TW/zh-HK, then isPreferredName, then
-isShortName; historic names excluded) with a small documented alias table
-(e.g. 杜拜 -> 迪拜). Columns: latitude, longitude, Chinese name, country code,
-first-level administrative region, population. Entries without a Chinese name
-are omitted. Generation script: tools/build_cities.py (reproducible, see header).
+Modified: rebuilt city-level dataset. China mainland keeps one administrative centre per
+prefecture-level division (all 333 admin2Codes divisions: prefecture-level cities,
+autonomous prefectures, leagues, prefectures) plus municipalities; HK/MO keep their
+capital city; Taiwan keeps one seat per admin2 county/city (22 nodes); foreign entries
+keep capitals, first-order admin seats and major cities (population >= 500000).
+District/township/neighbourhood rows are excluded (e.g. 浦东, 南头, 尖沙咀, 市辖区).
+Chinese names are selected from alternateNamesV2 (zh-Hans > zh-CN/zh-SG > zh >
+zh-Hant/zh-TW/zh-HK > untagged > yue/wuu, then isPreferredName, then isShortName;
+historic names excluded), converted to Simplified Chinese with the vendored OpenCC
+dictionaries, and normalized (杜拜 -> 迪拜, 桃园区 -> 桃园). Columns: latitude,
+longitude, Chinese name, country code, first-level administrative region, population.
+Entries without a Chinese name are omitted. Generation script: tools/build_cities.py.
