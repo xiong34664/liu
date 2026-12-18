@@ -94,39 +94,78 @@ object PhotoFormat {
         return if (lat != null && lng != null) "未知地点" else null
     }
 }
-// ---- 离线最近城市索引：1° 网格 + 环形扩展 + 球面距离下界剪枝 ----
-data class CityPoint(val lat: Double, val lng: Double, val name: String)
+// ---- 离线最近城市索引：1° 网格 + 环形扩展 + 球面距离下界剪枝；60km 上限；距离优先，5km 内按人口消歧 ----
+data class CityPoint(val lat: Double, val lng: Double, val name: String, val population: Long = 0L)
+object CityRules {
+    const val MAX_RADIUS_KM = 60.0
+    const val TIE_RADIUS_KM = 5.0
+    const val DATASET_VERSION = 3
+    const val UNKNOWN_CITY = "未知地点"
+    /** 存量 city 重算版本判定：资源数据集升级后每次递增，已处理过则跳过。 */
+    fun needsRecalc(storedVersion: Int): Boolean = storedVersion < DATASET_VERSION
+    /** 无有效坐标返回 null；60km 内无城市归「未知地点」。 */
+    fun cityOrUnknown(index: CityIndex, lat: Double, lng: Double): String? =
+        if (lat.isNaN() || lng.isNaN()) null else index.nearest(lat, lng) ?: UNKNOWN_CITY
+    /** 仅提取重算所需字段；更新只写 city，其余字段不动。 */
+    data class PhotoCity(val id: Long, val lat: Double, val lng: Double, val city: String?)
+    data class CityUpdate(val id: Long, val lat: Double, val lng: Double, val city: String)
+    /** 计算需要写回的行：只包含 city 变化的照片；重复调用（已更新后）返回空，保证幂等。 */
+    fun planCityUpdates(photos: List<PhotoCity>, resolve: (Double, Double) -> String?): List<CityUpdate> =
+        photos.mapNotNull { p ->
+            val city = resolve(p.lat, p.lng) ?: return@mapNotNull null
+            if (city == p.city) null else CityUpdate(p.id, p.lat, p.lng, city)
+        }
+}
 class CityIndex(points: List<CityPoint>) {
     private val names = Array(points.size) { points[it].name }
     private val lats = DoubleArray(points.size) { Math.toRadians(points[it].lat) }
     private val lngs = DoubleArray(points.size) { Math.toRadians(points[it].lng) }
+    private val pops = LongArray(points.size) { points[it].population }
     private val cells: Map<Int, IntArray> = HashMap<Int, MutableList<Int>>().also { map -> points.forEachIndexed { i, p -> map.getOrPut(cellKey(p.lat, p.lng)) { ArrayList() }.add(i) }
     }.mapValues { it.value.toIntArray() }
+    /** 返回 60km 内最近城市名；无候选/超出 60km/空索引返回 null。距离接近（≤TIE_RADIUS_KM）时取人口多者。 */
     fun nearest(lat: Double, lng: Double): String? {
         if (names.isEmpty() || lat.isNaN() || lng.isNaN()) return null
         val qLat = lat.coerceIn(-90.0, 90.0); val qLng = normalizeLng(lng)
         val latCell = floor(qLat).toInt().coerceIn(-90, 89); val lngCell = floor(qLng).toInt().coerceIn(-180, 179)
         val qLatRad = Math.toRadians(qLat); val qLngRad = Math.toRadians(qLng)
-        var bestIndex = -1; var bestKm = Double.MAX_VALUE
+        var bestKm = Double.MAX_VALUE
+        val near = ArrayList<Int>(8); val nearKm = ArrayList<Double>(8)
         fun checkCell(cellLat: Int, cellLng: Int) {
             if (cellLat < -90 || cellLat > 89) return
             val bucket = cells[cellKeyOfCell(cellLat, normalizeLngCell(cellLng))] ?: return
-            for (idx in bucket) { val d = distanceKm(qLatRad, qLngRad, lats[idx], lngs[idx]); if (d < bestKm) { bestKm = d; bestIndex = idx } }
+            for (idx in bucket) {
+                val d = distanceKm(qLatRad, qLngRad, lats[idx], lngs[idx])
+                if (d > CityRules.MAX_RADIUS_KM) continue
+                if (d < bestKm) bestKm = d
+                // 只保留可能落在最近距离 ±TIE 窗口内的候选；剪枝上限单调缩小，先访问的候选不会漏。
+                if (d <= bestKm + CityRules.TIE_RADIUS_KM) { near.add(idx); nearKm.add(d) }
+            }
         }
         var r = 0
         while (r <= 180) {
-            if (r > 0 && bestIndex >= 0) {
+            if (r > 0) {
                 // 第 r 圈任意网格距查询点：上下边纬度差 ≥ r-1；左右边经度差 ≥ r-1 时的最短球面距离。
                 val gap = r - 1
                 val sideDeg = if (gap <= 90) Math.toDegrees(asin(cos(qLatRad) * sin(Math.toRadians(gap.toDouble())))) else 90.0 - abs(qLat)
-                if (111.195 * min(gap.toDouble(), sideDeg) >= bestKm) break
+                val lowerKm = 111.195 * min(gap.toDouble(), sideDeg)
+                if (lowerKm > CityRules.MAX_RADIUS_KM) break
+                if (bestKm < Double.MAX_VALUE && lowerKm > bestKm + CityRules.TIE_RADIUS_KM) break
             }
             if (r == 0) checkCell(latCell, lngCell) else {
                 for (dLng in -r..r) { checkCell(latCell - r, lngCell + dLng); checkCell(latCell + r, lngCell + dLng) }
                 for (dLat in -r + 1..r - 1) { checkCell(latCell + dLat, lngCell - r); checkCell(latCell + dLat, lngCell + r) }
             }
             r++ }
-        return if (bestIndex >= 0) names[bestIndex] else null
+        if (near.isEmpty()) return null
+        var chosen = -1; var chosenPop = Long.MIN_VALUE; var chosenKm = Double.MAX_VALUE
+        for (i in near.indices) {
+            val idx = near[i]; val d = nearKm[i]
+            if (d > bestKm + CityRules.TIE_RADIUS_KM) continue
+            val pop = pops[idx]
+            if (chosen < 0 || pop > chosenPop || (pop == chosenPop && d < chosenKm)) { chosen = idx; chosenPop = pop; chosenKm = d }
+        }
+        return if (chosen >= 0) names[chosen] else null
     }
     private fun distanceKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
         val dLat = lat2 - lat1; val dLng = lng2 - lng1

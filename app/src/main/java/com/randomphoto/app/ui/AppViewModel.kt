@@ -135,7 +135,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
     private var activeGroupInfo: ActiveGroupInfo? = null; private var memorySequence: MemoryGroupSequence? = null
     private var memoryPhotosById: Map<Long, PhotoEntity> = emptyMap()
     private var undoJob: Job? = null; private var toastJob: Job? = null; private var toastSerial = 0L
-    private var exifJob: Job? = null; private var hashJob: Job? = null; private var lastLocationPermission: Boolean? = null
+    private var exifJob: Job? = null; private var hashJob: Job? = null; private var cityJob: Job? = null; private var lastLocationPermission: Boolean? = null
     private var preloadJob: Job? = null
     // 会话持久化单写队列：合并连续滑动产生的 DataStore 写入，不阻塞手势路径
     private val sessionOps = MutableStateFlow<SessionOp?>(null)
@@ -195,6 +195,9 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
                 // 同步后自动启动 dHash 后台索引（增量：新照片/外部修改的 dHashIndexed 重置为 0 会被重新拾取）
                 hashJob?.cancel()
                 hashJob = viewModelScope.launch { repo.indexDHash() }
+                // 数据集版本升级后后台重算存量照片 city（版本一致直接返回；不阻塞浏览）
+                cityJob?.cancel()
+                cityJob = viewModelScope.launch { repo.recalcCitiesIfNeeded() }
             }
         }
     }
