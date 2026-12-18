@@ -459,28 +459,87 @@ object PhotoHdrDecoder {
         } catch (_: Throwable) { null }
     }
 }
+// ---- LIVE 缓存维护：启动/退后台/提取结束时在后台线程清理超限与遗留文件 ----
+object LiveCache {
+    private const val PREFS = "cache_maintenance"
+    private const val KEY_LEGACY_VERSION = "legacy_cleanup_version"
+    private const val LEGACY_VERSION = 1
+    private val lock = Any()
+    private val playingIds = HashSet<Long>()
+    private val extractingIds = HashSet<Long>()
+    private val executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "liveCache").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+    }
+    fun markPlaying(photoId: Long) = synchronized(lock) { playingIds.add(photoId) }
+    internal fun markExtracting(photoId: Long) = synchronized(lock) { extractingIds.add(photoId) }
+    private fun trimNow(cacheDir: File) = synchronized(lock) {
+        CacheRules.trimLiveCache(cacheDir, playingIds.toSet(), extractingIds.toSet())
+    }
+    private fun submit(task: () -> Unit) {
+        try { executor.execute { try { task() } catch (_: Throwable) {} } } catch (_: Throwable) {}
+    }
+    /** 启动时：首次升级清理旧版 live_* 与 image_cache，随后按上限裁剪。 */
+    fun onAppStart(context: Context) {
+        val app = context.applicationContext
+        submit {
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (prefs.getInt(KEY_LEGACY_VERSION, 0) < LEGACY_VERSION) {
+                synchronized(lock) { CacheRules.cleanupLegacyCache(app.cacheDir, playingIds + extractingIds) }
+                prefs.edit().putInt(KEY_LEGACY_VERSION, LEGACY_VERSION).apply()
+            }
+            trimNow(app.cacheDir)
+        }
+    }
+    /** 退后台空闲时清理超限与遗留 tmp。 */
+    fun onAppBackground(context: Context) {
+        val app = context.applicationContext
+        submit { trimNow(app.cacheDir) }
+    }
+    /** 播放结束/组合销毁：解除保护并在后台重新按上限清理。 */
+    fun onPlaybackStopped(context: Context, photoId: Long) {
+        synchronized(lock) { playingIds.remove(photoId) }
+        onAppBackground(context)
+    }
+    /** 提取结束（成功/失败/取消）：解除提取保护并在后台裁剪。 */
+    fun onExtractionFinished(context: Context, photoId: Long) {
+        synchronized(lock) { extractingIds.remove(photoId) }
+        onAppBackground(context)
+    }
+}
 // ---- LIVE（Motion Photo）：从 JPEG 末尾提取内嵌 MP4 到缓存目录，用于长按原地播放 ----
 object MotionPhotoExtractor {
     suspend fun extractVideo(context: Context, photo: PhotoEntity): File? = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val out = File(app.cacheDir, "live_${photo.id}.mp4")
+        val tmp = File(app.cacheDir, "live_${photo.id}.tmp")
+        LiveCache.markExtracting(photo.id)
+        var publishing = false
         try {
-            val out = File(context.cacheDir, "live_${photo.id}.mp4")
-            if (out.exists() && out.length() > 1024L) return@withContext out
-            val start = findLastFtypStart(context, photo) ?: return@withContext null
-            val tmp = File(context.cacheDir, "live_${photo.id}.tmp"); var copied = 0L
-            context.contentResolver.openInputStream(photo.contentUri)?.use { input -> var skipped = 0L; val buf = ByteArray(64 * 1024)
-                while (skipped < start) {
-                    val r = input.read(buf, 0, minOf(buf.size.toLong(), start - skipped).toInt())
-                    if (r <= 0) return@use
-                    skipped += r
-                }
-                tmp.outputStream().use { output -> while (true) { val r = input.read(buf); if (r <= 0) break; output.write(buf, 0, r); copied += r }
-                }
-            } ?: return@withContext null
-            if (copied < 1024L) { tmp.delete(); return@withContext null }
-            if (out.exists()) out.delete()
-            if (!tmp.renameTo(out)) { tmp.copyTo(out, overwrite = true); tmp.delete() }
-            out
-        } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
+            try {
+                if (out.exists() && out.length() > 1024L) return@withContext out
+                val start = findLastFtypStart(app, photo) ?: return@withContext null
+                var copied = 0L
+                app.contentResolver.openInputStream(photo.contentUri)?.use { input ->
+                    var skipped = 0L; val buf = ByteArray(64 * 1024)
+                    while (skipped < start) {
+                        val r = input.read(buf, 0, minOf(buf.size.toLong(), start - skipped).toInt())
+                        if (r <= 0) return@withContext null
+                        skipped += r
+                    }
+                    tmp.outputStream().use { output -> while (true) { val r = input.read(buf); if (r <= 0) break; output.write(buf, 0, r); copied += r } }
+                } ?: return@withContext null
+                if (copied < 1024L) return@withContext null
+                publishing = true
+                if (out.exists()) out.delete()
+                if (tmp.renameTo(out)) publishing = false
+                else { tmp.copyTo(out, overwrite = true); tmp.delete(); publishing = false }
+                out
+            } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
+        } finally {
+            if (publishing) out.delete()
+            tmp.delete()
+            LiveCache.onExtractionFinished(app, photo.id)
+        }
     }
     /** 单缓冲 + 12 字节重叠查找最后一个带合法长度的 "ftyp"，避免逐块复制分配。 */
     private fun findLastFtypStart(context: Context, photo: PhotoEntity): Long? {

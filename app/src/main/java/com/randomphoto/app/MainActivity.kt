@@ -3,6 +3,7 @@ import android.content.pm.ActivityInfo
 import android.os.*
 import androidx.activity.*
 import androidx.activity.compose.setContent
+import com.randomphoto.app.data.LiveCache
 import com.randomphoto.app.ui.*
 class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels()
@@ -15,5 +16,9 @@ class MainActivity : ComponentActivity() {
             try { window.colorMode = ActivityInfo.COLOR_MODE_HDR } catch (_: Throwable) {}
         }
         setContent { RandomPhotoTheme { AppRoot(viewModel) } }
+    }
+    override fun onStop() {
+        super.onStop()
+        LiveCache.onAppBackground(applicationContext)
     }
 }
