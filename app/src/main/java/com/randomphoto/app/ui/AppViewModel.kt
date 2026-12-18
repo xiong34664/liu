@@ -14,7 +14,7 @@ data class ToastState(val message: String, val actionLabel: String? = null, val 
 enum class PhotoNav { NONE, NEXT, PREV, GROUP, RESTORE }
 private data class UndoState(val photoId: Long, val index: Int)
 data class GroupsUiState(val indexing: Boolean = true, val groups: List<GroupUiItem> = emptyList())
-data class SimilarGroupUi(val photoIds: List<Long>, val timeMs: Long, val cover: PhotoEntity?)
+data class SimilarGroupUi(val photoIds: List<Long>, val timeMs: Long, val photos: List<PhotoEntity>)
 data class CleanupUiState(val ready: Boolean = false, val categories: List<CleanupCategory> = emptyList(), val similarIndexing: Boolean = false, val similarGroups: List<SimilarGroupUi> = emptyList())
 data class GroupUiItem(val group: PhotoGroup, val cover: PhotoEntity?, val isAnniversary: Boolean = false) {
     val title: String get() = group.title
@@ -69,7 +69,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
         val groups = if (indexing) emptyList() else {
             val byId = all.associateBy { it.id }
             val similarPhotos = all.map { SimilarPhoto(it.id, it.bucketId, it.width, it.height, it.size, it.effectiveTimeMs, it.dHash) }
-            SimilarRules.cluster(similarPhotos, pending, allScope, buckets).map { g -> SimilarGroupUi(g.photoIds, g.timeMs, byId[g.photoIds.first()]) }
+            SimilarRules.cluster(similarPhotos, pending, allScope, buckets).map { g -> SimilarGroupUi(g.photoIds, g.timeMs, g.photoIds.mapNotNull { byId[it] }) }
         }
         CleanupUiState(true, categories, indexing, groups)
     }.flowOn(Dispatchers.Default).distinctUntilChanged().state(CleanupUiState())
@@ -549,11 +549,11 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
         val cur = seq.current(); if (cur == null || !usableMemory(cur)) setCurrent(seq.next(::usableMemory)?.let { memoryPhotosById[it] })
         updateMemoryGroupStateLocked()
     }
-    fun openGroup(title: String, photoIds: List<Long>) = launchStream {
+    fun openGroup(title: String, photoIds: List<Long>, startPhotoId: Long? = null) = launchStream {
         clearUndoAndToastOnlyLocked(); activeGroupInfo = ActiveGroupInfo(title, photoIds)
         memoryPhotosById = mapOfIds(photoIds, loadOrdered(photoIds))
         val seq = MemoryGroupSequence(photoIds); memorySequence = seq; _upcoming.value = emptyList()
-        setCurrent(seq.reset(::usableMemory)?.let { memoryPhotosById[it] }); updateMemoryGroupStateLocked()
+        setCurrent(seq.reset(::usableMemory, startPhotoId)?.let { memoryPhotosById[it] }); updateMemoryGroupStateLocked()
     }
     fun closeGroup() = launchStream {
         if (activeGroupInfo == null) return@launchStream

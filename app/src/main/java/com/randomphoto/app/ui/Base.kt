@@ -242,10 +242,10 @@ fun openWithGallery(context: Context, photo: PhotoEntity): Boolean {
             } }, )
 }
 /** 缩略图（待删除区 / 文件夹封面）。 */
-@Composable fun PhotoThumbnail(photo: PhotoEntity, modifier: Modifier = Modifier) {
+@Composable fun PhotoThumbnail(photo: PhotoEntity, modifier: Modifier = Modifier, sizePx: Int = 400) {
     val context = LocalContext.current
-    val request = remember(photo.id, photo.dateModifiedMs) {
-        ImageRequest.Builder(context).data(photo.contentUri).size(400, 400).crossfade(false).build()
+    val request = remember(photo.id, photo.dateModifiedMs, sizePx) {
+        ImageRequest.Builder(context).data(photo.contentUri).size(sizePx, sizePx).crossfade(false).build()
     }
     AsyncImage(request, null, modifier, contentScale = ContentScale.Crop)
 }
