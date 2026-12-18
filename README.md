@@ -69,7 +69,7 @@
 ## 关于
 
 - 原生 Android：Kotlin + Jetpack Compose，包名 `com.randomphoto.app`
-- 当前版本 **1.15**，116 项单元测试
+- 当前版本 **1.17**，131 项单元测试
 - 更新记录：[docs/CHANGELOG.md](docs/CHANGELOG.md)
 - 本地构建：JDK 17 + Android SDK 37，`./gradlew assembleDebug`；Release 签名在根目录 `local.properties` 配置（不入库）
 - 许可证：仓库暂未声明开源许可证
