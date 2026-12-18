@@ -20,7 +20,7 @@ data class GroupUiItem(val group: PhotoGroup, val cover: PhotoEntity?, val isAnn
     val title: String get() = group.title
     val photoIds: List<Long> get() = group.photoIds
 }
-data class ActiveGroupUiState(val title: String, val seen: Int, val total: Int)
+data class ActiveGroupUiState(val title: String, val seen: Int, val total: Int, val position: Int = 0)
 /** 当前张固定顺序下的相邻张（prev = 下滑方向，next = 上滑方向）；边界为 null。 */
 data class PhotoNeighbors(val prev: PhotoEntity? = null, val next: PhotoEntity? = null)
 data class FolderUiItem(val bucketId: String, val name: String, val count: Int, val cover: PhotoEntity)
@@ -535,7 +535,7 @@ private sealed interface SessionOp { data class Save(val state: SessionState) : 
         updateNeighborsLocked()
         val info = activeGroupInfo ?: return; val seq = memorySequence ?: return
         val total = info.ids.count(::usableMemory)
-        _activeGroup.value = ActiveGroupUiState(info.title, seq.viewedCount(::usableMemory).coerceAtMost(total), total)
+        _activeGroup.value = ActiveGroupUiState(info.title, seq.viewedCount(::usableMemory).coerceAtMost(total), total, seq.position(::usableMemory))
     }
     private fun memoryMoveLocked(forward: Boolean) {
         memorySequence?.let {

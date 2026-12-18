@@ -265,7 +265,18 @@ private fun requiredPermissions(): Array<String> = buildList {
     BackHandler { when { viewerId != null -> viewerId = null; confirmOpen -> confirmOpen = false; selecting -> exitSelection(); else -> onBack() } }
     Box(Modifier.fillMaxSize().background(AppColors.Background)) {
         if (viewing != null) {
-            PendingPhotoViewer(viewing, items.indexOfFirst { it.id == viewing.id }.coerceAtLeast(0), items.size, { viewerId = null }, { vm.restorePending(viewing.id); viewerId = null }, { vm.showMessage(it) })
+            PendingPhotoViewer(
+                items = items, index = items.indexOfFirst { it.id == viewing.id }.coerceAtLeast(0),
+                onSelect = { idx -> viewerId = items.getOrNull(idx)?.id },
+                onBack = { viewerId = null },
+                onRestore = { id ->
+                    val idx = items.indexOfFirst { it.id == id }
+                    val next = PendingViewerRules.indexAfterRestore(idx, items.size - 1)
+                    vm.restorePending(id)
+                    viewerId = if (next < 0) null else items.filter { it.id != id }.getOrNull(next)?.id
+                },
+                onMessage = { vm.showMessage(it) },
+            )
         } else {
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -336,13 +347,28 @@ private fun requiredPermissions(): Array<String> = buildList {
         ToastHost(toast, { vm.undoLastMark(view.lightTickLater()) }, Modifier.align(Alignment.BottomCenter), if (viewing != null) 88.dp else if (items.isNotEmpty() && viewerId == null) 92.dp else 22.dp)
     }
 }
-@Composable private fun PendingPhotoViewer(photo: PhotoEntity, index: Int, total: Int, onBack: () -> Unit, onRestore: () -> Unit, onMessage: (String) -> Unit) {
+@Composable private fun PendingPhotoViewer(
+    items: List<PhotoEntity>, index: Int, onSelect: (Int) -> Unit, onBack: () -> Unit,
+    onRestore: (Long) -> Unit, onMessage: (String) -> Unit,
+) {
+    val photo = items.getOrNull(index) ?: return
+    val context = LocalContext.current
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.roundToPx() }
-    var showInfo by remember(photo.id) { mutableStateOf(false) }
-    BackHandler(enabled = showInfo) { showInfo = false }
+    val reduced = rememberReducedMotion()
+    var nav by remember { mutableStateOf(PhotoNav.NONE) }
+    val handoff = remember { EnterHandoffHolder() }
+    val ui = rememberPhotoStageState(photo, nav, reduced, screenHeightPx, handoff)
+    val size = items.size
+    val prevPhoto = if (size > 1) items[(index - 1 + size) % size] else null
+    val nextPhoto = if (size > 1) items[(index + 1) % size] else null
+    BackHandler(enabled = ui.showInfoSheet) { ui.showInfoSheet = false }
+    LaunchedEffect(photo.id, prevPhoto?.id, nextPhoto?.id, screenWidthPx, screenHeightPx) {
+        val targets = listOfNotNull(prevPhoto, nextPhoto).filter { it.id != photo.id && !PhotoHdrDecoder.isHdrCandidate(it) }
+        if (targets.isNotEmpty()) PhotoImageSupport.prefetch(context.applicationContext, targets, screenWidthPx, screenHeightPx)
+    }
     val address = photo.addressLabel
     val photoDescription = buildString {
         append("照片")
@@ -351,23 +377,28 @@ private fun requiredPermissions(): Array<String> = buildList {
         if (address != null) append("，").append(address)
     }
     Box(Modifier.fillMaxSize().background(AppColors.Background)) {
-        PhotoImageView(photo, screenWidthPx, screenHeightPx, Modifier.fillMaxSize(), contentDescription = photoDescription)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xA6000000), 0.24f to Color.Transparent, 0.62f to Color.Transparent, 1f to Color(0xD1000000))))
+        PhotoStage(
+            photo = photo, nav = nav, prevPhoto = prevPhoto, nextPhoto = nextPhoto, ui = ui, reduced = reduced,
+            screenWidthPx = screenWidthPx, screenHeightPx = screenHeightPx, photoDescription = photoDescription, handoff = handoff,
+            onPrev = { if (size > 1) { nav = PhotoNav.PREV; onSelect(PendingViewerRules.prevIndex(index, size)) } },
+            onNext = { if (size > 1) { nav = PhotoNav.NEXT; onSelect(PendingViewerRules.nextIndex(index, size)) } },
+            enableLive = false, singleTapTogglesChrome = false, modifier = Modifier.fillMaxSize(),
+        )
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIconButton(R.drawable.ic_back, "返回待删除区", onBack, background = Color(0xFF18181A))
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Text("${index + 1} / $total", style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight(650), color = Color.White, fontFeatureSettings = "tnum"))
+                Text("${index + 1} / $size", style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight(650), color = Color.White, fontFeatureSettings = "tnum"))
             }
-            RoundIconButton(R.drawable.ic_info, "照片信息", { showInfo = true }, background = Color(0xFF18181A))
+            RoundIconButton(R.drawable.ic_info, "照片信息", { ui.showInfoSheet = true }, background = Color(0xFF18181A))
         }
         Column(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 110.dp)) {
             Text(TimeRules.formatDate(photo.effectiveTimeMs), style = AppTextStyles.PhotoDate.copy(fontFeatureSettings = "tnum"))
             if (address != null) { Spacer(Modifier.height(3.dp)); Text(address, style = AppTextStyles.SmallSecondary, maxLines = 1) }
         }
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 22.dp)) {
-            PrimaryButton("移出待删除", onClick = onRestore)
+            PrimaryButton("移出待删除", onClick = { nav = PhotoNav.RESTORE; onRestore(photo.id) })
         }
-        PhotoInfoSheet(photo, showInfo, { showInfo = false }, onMessage)
+        PhotoInfoSheet(photo, ui.showInfoSheet, { ui.showInfoSheet = false }, onMessage)
     }
 }
 private const val MAX_TRASH_BATCH = 500

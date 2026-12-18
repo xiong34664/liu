@@ -464,6 +464,33 @@ class MemoryGroupSequenceTest {
     }
 
     @Test
+    fun positionTracksCurrentAvailableRankAcrossMovesAndCycles() {
+        val seq = MemoryGroupSequence(listOf(7L, 5L, 3L))
+        val usable = { _: Long -> true }
+        assertEquals(7L, seq.reset(usable))
+        assertEquals(1, seq.position(usable))
+        seq.next(usable); assertEquals(2, seq.position(usable))
+        seq.next(usable); assertEquals(3, seq.position(usable))
+        seq.next(usable); assertEquals(1, seq.position(usable))
+        seq.prev(usable); assertEquals(3, seq.position(usable))
+        seq.prev(usable); assertEquals(2, seq.position(usable))
+
+        val skipped = MemoryGroupSequence(listOf(1L, 2L, 3L, 4L))
+        val pending = mutableSetOf(1L)
+        val avail = { id: Long -> id !in pending }
+        assertEquals(2L, skipped.reset(avail))
+        assertEquals(1, skipped.position(avail))
+        assertEquals(3L, skipped.next(avail)); assertEquals(2, skipped.position(avail))
+        pending.add(3L)
+        assertEquals(4L, skipped.next(avail)); assertEquals(2, skipped.position(avail))
+        assertEquals(2L, skipped.next(avail)); assertEquals(1, skipped.position(avail))
+        pending.remove(3L)
+        assertEquals(3L, skipped.restore(3L, avail))
+        assertEquals(2, skipped.position(avail))
+        assertEquals(0, MemoryGroupSequence(listOf(1L, 2L)).position { false })
+    }
+
+    @Test
     fun pendingSkippedAndRestoreReturnsOriginalPosition() {
         val seq = MemoryGroupSequence(listOf(7L, 5L, 3L))
         val pending = mutableSetOf<Long>()
