@@ -1,0 +1,2467 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>流 · 交互原型 v1.15（界面 + 动效 + 相似堆叠）</title>
+<meta name="description" content="流 App v1.15 统一交互原型：漫游、拾忆、相似照片扇形堆叠与顶部滑切、待删除区、设置与动效规范，一个页面完整体验。">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='PingFang SC,Noto Sans SC,sans-serif' font-size='32' fill='%23fff'%3E流%3C/text%3E%3C/svg%3E">
+<style>
+:root { --review-bg:#fff; --fg:#171717; --muted:#6b6b70; --soft:#f1f1f1; --border:#e5e5e5; }
+* { box-sizing:border-box; }
+html, body { margin:0; background:var(--review-bg); color:var(--fg); }
+body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; }
+[hidden] { display:none !important; }
+
+/* ---------- review shell ---------- */
+.review-head { display:flex; align-items:center; gap:16px; padding:20px 24px 16px; border-bottom:1px solid var(--border); max-width:1360px; margin:0 auto; }
+.review-mark { width:38px; height:38px; border-radius:10px; display:grid; place-items:center; background:#000; color:#fff; flex:none; font-size:20px; font-weight:700; }
+.review-title { flex:1; min-width:0; }
+.review-title h1 { margin:0; font-size:23px; line-height:29px; font-weight:650; }
+.review-title p { margin:3px 0 0; color:var(--muted); font-size:13.5px; line-height:20px; }
+.review-version { flex:none; padding:7px 11px; border-radius:999px; background:#171717; color:#fff; font-size:12px; line-height:16px; font-weight:600; }
+.review-layout { display:grid; grid-template-columns:minmax(440px,.92fr) minmax(360px,1.08fr); gap:30px; padding:18px 24px 28px; align-items:start; max-width:1360px; margin:0 auto; }
+.stage-column { min-width:0; }
+.scene-nav { display:flex; gap:6px; overflow-x:auto; padding:3px; margin-bottom:12px; background:var(--soft); border-radius:12px; scrollbar-width:none; }
+.scene-nav::-webkit-scrollbar { display:none; }
+.scene-tab { flex:none; height:36px; padding:0 12px; border:0; border-radius:9px; background:transparent; color:var(--muted); font-size:13px; font-weight:550; white-space:nowrap; cursor:pointer; }
+.scene-tab:hover { color:var(--fg); }
+.scene-tab[aria-selected="true"] { background:#fff; color:var(--fg); box-shadow:0 1px 4px rgba(0,0,0,.09); font-weight:650; }
+.stage { min-height:900px; padding:20px; display:grid; place-items:center; background:var(--soft); border-radius:14px; overflow:hidden; }
+.device-wrap { width:410px; height:860px; position:relative; flex:none; }
+.device { position:absolute; inset:0; width:410px; height:860px; padding:8px; border-radius:49px; background:#18181a; box-shadow:inset 0 0 0 1px #343438; }
+.device::before { content:""; position:absolute; z-index:20; top:15px; left:50%; width:74px; height:20px; transform:translateX(-50%); border-radius:999px; background:#050505; pointer-events:none; }
+.phone { width:394px; height:844px; border-radius:41px; overflow:hidden; background:#000; position:relative; color:#fff; isolation:isolate; font-family:"Noto Sans SC","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif; user-select:none; -webkit-user-select:none; }
+.interaction-foot { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:10px; color:var(--muted); font-size:12px; line-height:18px; }
+.interaction-foot kbd { font:inherit; color:var(--fg); background:var(--soft); padding:1px 5px; border-radius:4px; }
+
+/* ---------- app base ---------- */
+.app { position:absolute; inset:0; background:#000; overflow:hidden; }
+.status-bar { position:absolute; z-index:60; top:0; left:0; right:0; height:40px; padding:10px 22px 0; display:flex; align-items:center; justify-content:space-between; pointer-events:none; font-size:12px; font-weight:650; color:#fff; }
+.status-icons { display:flex; align-items:center; gap:6px; }
+.status-icons svg { height:12px; width:auto; }
+.screen { position:absolute; inset:0; background:#000; overflow:hidden; }
+#screenViewer { z-index:1; }
+#screenGroups { z-index:2; }
+.screen.page { z-index:20; }
+.page-header { height:108px; padding:52px 16px 8px 8px; display:flex; align-items:center; gap:8px; }
+.page-header h1 { margin:0; font-size:28px; line-height:34px; font-weight:680; color:#fff; }
+.page-header .spacer { flex:1; }
+.icon-btn { width:48px; height:48px; min-width:48px; border:0; border-radius:999px; background:#111; color:#fff; display:grid; place-items:center; padding:0; cursor:pointer; flex:none; transition:transform 140ms cubic-bezier(.2,.72,.25,1), background-color 140ms; -webkit-tap-highlight-color:transparent; }
+.icon-btn:active { transform:scale(.94); transition-duration:90ms; background:#1c1c1f; }
+.icon-btn svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.icon-btn.page-back { background:#18181A; }
+.icon-btn.page-back:active { background:#222225; }
+
+/* shared topbar */
+.topbar { position:absolute; z-index:8; top:44px; left:16px; right:16px; height:48px; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px; transition:opacity 160ms cubic-bezier(.2,.72,.25,1), transform 160ms cubic-bezier(.2,.72,.25,1); }
+.brand { justify-self:start; width:48px; height:48px; border:0; padding:0; border-radius:999px; background:transparent; color:#fff; font-size:22px; line-height:1; font-weight:700; display:grid; place-items:center; cursor:pointer; transition:transform 140ms cubic-bezier(.2,.72,.25,1); -webkit-tap-highlight-color:transparent; }
+.brand:active { transform:scale(.94); transition-duration:90ms; }
+.brand.disabled { color:#7a7a80; cursor:default; }
+.mode-switch { justify-self:center; height:48px; padding:0; display:flex; border-radius:999px; background:#111; box-shadow:0 2px 14px rgba(0,0,0,.23); }
+.mode-btn { border:0; min-width:56px; height:48px; padding:0 12px; border-radius:999px; background:transparent; color:#b8b8bd; font-size:14px; font-weight:600; cursor:pointer; transition:background-color 140ms cubic-bezier(.2,.72,.25,1), color 140ms cubic-bezier(.2,.72,.25,1), transform 140ms cubic-bezier(.2,.72,.25,1); -webkit-tap-highlight-color:transparent; }
+.mode-btn[aria-pressed="true"] { background:#fff; color:#090909; }
+.mode-btn:active { transform:scale(.94); transition-duration:90ms; }
+.top-actions { justify-self:end; display:flex; align-items:center; gap:4px; }
+.queue-pill { position:relative; width:48px; height:48px; padding:0; border:0; border-radius:999px; background:#111; color:#fff; display:grid; place-items:center; cursor:pointer; transition:transform 140ms cubic-bezier(.2,.72,.25,1), background-color 140ms; -webkit-tap-highlight-color:transparent; }
+.queue-pill:active { transform:scale(.94); transition-duration:90ms; background:#1c1c1f; }
+.queue-pill > svg { width:20px; height:20px; fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.queue-count { position:absolute; right:-4px; top:-4px; min-width:20px; height:20px; padding:0 4px; border-radius:999px; background:#ff625b; color:#170302; border:2px solid #000; display:grid; place-items:center; font-size:12px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; pointer-events:none; }
+
+/* viewer */
+.stage-view { position:absolute; inset:0; z-index:1; overflow:hidden; touch-action:none; background:#000; }
+.stage-card { position:absolute; inset:0; will-change:transform,opacity; transform-origin:50% 50%; backface-visibility:hidden; background:#000; }
+.stage-card > img:first-child { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; display:block; pointer-events:none; }
+.stage-adj { z-index:0; }
+#cardCur { z-index:1; }
+.stage-card .scrim { position:absolute; inset:0; pointer-events:none; background:linear-gradient(to bottom, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 23%, rgba(0,0,0,0) 64%, rgba(0,0,0,.78) 100%); }
+.stage-live { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; opacity:0; pointer-events:none; transition:opacity 100ms cubic-bezier(.4,0,.2,1); transform-origin:50% 50%; }
+.stage-card.playing .stage-live { opacity:1; transition:opacity 120ms cubic-bezier(.2,.72,.25,1); animation:liveDrift 3s ease-in-out infinite alternate; }
+@keyframes liveDrift { from { transform:scale(1) translate(0,0); } to { transform:scale(1.035) translate(-5px,3px); } }
+.delete-badge { position:absolute; z-index:14; left:50%; top:112px; width:46px; height:46px; border-radius:50%; background:#111; color:#ff625b; display:grid; place-items:center; opacity:0; transform:translateX(-50%) scale(.86); transition:opacity 100ms cubic-bezier(.4,0,.2,1), transform 100ms cubic-bezier(.2,.72,.25,1); pointer-events:none; }
+.delete-badge.show { transform:translateX(-50%) scale(1); }
+.delete-badge svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.live-tag { position:absolute; z-index:9; right:20px; top:104px; display:flex; align-items:center; gap:6px; color:#fff; font-size:12px; line-height:16px; font-weight:700; pointer-events:none; opacity:0; transition:opacity 160ms cubic-bezier(.2,.72,.25,1); }
+.live-tag.on { opacity:1; }
+.live-tag i { width:6px; height:6px; border-radius:50%; background:#fff; display:block; }
+.stage-meta { position:absolute; z-index:7; left:20px; right:84px; bottom:28px; pointer-events:none; transition:opacity 160ms cubic-bezier(.2,.72,.25,1), transform 160ms cubic-bezier(.2,.72,.25,1); }
+.viewer-date { margin:0; font-size:20px; line-height:26px; font-weight:650; font-variant-numeric:tabular-nums; color:#fff; }
+.viewer-place { margin:3px 0 0; color:#dedee1; font-size:13px; line-height:19px; }
+.info-btn { position:absolute; z-index:10; right:16px; bottom:20px; width:48px; height:48px; padding:0; border:0; border-radius:50%; background:#111; color:#fff; display:grid; place-items:center; cursor:pointer; transition:opacity 160ms cubic-bezier(.2,.72,.25,1), transform 160ms cubic-bezier(.2,.72,.25,1), background-color 140ms; }
+.info-btn:active { transform:scale(.94); transition-duration:90ms; background:#1c1c1f; }
+.info-btn svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.group-header { position:absolute; z-index:9; top:52px; left:16px; right:16px; height:48px; display:grid; grid-template-columns:48px minmax(0,1fr) 48px; align-items:center; gap:8px; transition:opacity 160ms cubic-bezier(.2,.72,.25,1), transform 160ms cubic-bezier(.2,.72,.25,1); }
+.group-title-wrap { display:flex; flex-direction:column; align-items:center; min-width:0; padding:0 4px; }
+.group-title-wrap span:first-child { font-size:14px; line-height:18px; font-weight:650; color:#fff; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.group-title-wrap span:last-child { font-size:12px; line-height:15px; color:#c5c5c8; font-variant-numeric:tabular-nums; margin-top:2px; }
+.chrome-hidden .topbar { opacity:0; transform:translateY(-8px); pointer-events:none; transition-duration:140ms; transition-timing-function:cubic-bezier(.4,0,.2,1); }
+.chrome-hidden .group-header { opacity:0; transform:translateY(-8px); pointer-events:none; transition-duration:140ms; transition-timing-function:cubic-bezier(.4,0,.2,1); }
+.chrome-hidden .stage-meta { opacity:0; transform:translateY(8px); transition-duration:140ms; transition-timing-function:cubic-bezier(.4,0,.2,1); }
+.chrome-hidden .info-btn { opacity:0; transform:translateY(8px); pointer-events:none; transition-duration:140ms; transition-timing-function:cubic-bezier(.4,0,.2,1); }
+.chrome-hidden .live-tag { opacity:0; transition-duration:140ms; transition-timing-function:cubic-bezier(.4,0,.2,1); }
+.group-empty { position:absolute; inset:0; z-index:18; background:#000; display:grid; place-items:center; padding:32px; text-align:center; }
+.empty-inner { width:100%; max-width:310px; display:flex; flex-direction:column; align-items:center; text-align:center; }
+.empty-icon { width:74px; height:74px; border-radius:22px; background:#151517; display:grid; place-items:center; }
+.empty-icon svg { width:31px; height:31px; fill:none; stroke:#fff; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; }
+.empty-inner h2 { margin:20px 0 0; font-size:25px; line-height:32px; font-weight:680; color:#fff; }
+.empty-inner p { margin:10px 0 0; color:#b8b8bd; font-size:14px; line-height:22px; }
+.primary-btn { width:100%; height:54px; border:0; border-radius:999px; background:#fff; color:#080808; font-size:15px; font-weight:650; cursor:pointer; transition:transform 140ms cubic-bezier(.2,.72,.25,1), background-color 140ms; -webkit-tap-highlight-color:transparent; }
+.primary-btn:active { transform:scale(.97); transition-duration:90ms; background:#e8e8ea; }
+.primary-btn.danger { background:#C93640; color:#fff; }
+.primary-btn.danger:active { background:#b93039; }
+.primary-btn[disabled] { opacity:.36; cursor:not-allowed; pointer-events:none; }
+.empty-inner .primary-btn { margin-top:24px; }
+
+/* 拾忆 */
+.groups-wrap { position:absolute; inset:0; padding:100px 0 0; display:flex; flex-direction:column; }
+.search-wrap { padding:4px 16px 10px; }
+.search-box { height:44px; border-radius:8px; background:#111; display:flex; align-items:center; padding:0 4px 0 14px; gap:6px; }
+.search-box input { flex:1; min-width:0; border:0; background:transparent; color:#fff; font-size:15px; line-height:20px; outline:none; padding:0; font-family:inherit; }
+.search-box input::placeholder { color:#94949b; }
+.search-clear { width:40px; height:40px; border:0; border-radius:50%; background:transparent; color:#94949b; display:grid; place-items:center; cursor:pointer; padding:0; }
+.search-clear svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; }
+.groups-scroll { flex:1; overflow-y:auto; padding:0 16px 26px; scrollbar-width:none; }
+.groups-scroll::-webkit-scrollbar { display:none; }
+.year-header { position:sticky; top:0; z-index:2; padding:6px 0 4px; background:#000; color:#94949b; font-size:12px; line-height:17px; font-weight:600; font-variant-numeric:tabular-nums; }
+.memory-card { position:relative; width:100%; height:166px; margin-bottom:10px; border:0; padding:0; border-radius:8px; overflow:hidden; background:#111; color:#fff; text-align:left; cursor:pointer; display:block; transition:transform 140ms cubic-bezier(.2,.72,.25,1); -webkit-tap-highlight-color:transparent; }
+.memory-card:active { transform:scale(.985); transition-duration:90ms; }
+.memory-card img { width:100%; height:100%; object-fit:cover; display:block; }
+.memory-card::after { content:""; position:absolute; inset:0; background:linear-gradient(to top, rgba(0,0,0,.76), rgba(0,0,0,0) 66%); pointer-events:none; }
+.memory-copy { position:absolute; z-index:1; left:15px; right:15px; bottom:13px; display:flex; align-items:flex-end; justify-content:space-between; gap:12px; }
+.memory-copy h2 { margin:0; font-size:19px; line-height:25px; font-weight:680; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.memory-count { flex:none; padding:5px 8px; border-radius:999px; background:rgba(0,0,0,.7); color:#fff; font-size:12px; line-height:17px; font-weight:650; font-variant-numeric:tabular-nums; }
+.groups-state { flex:1; display:grid; place-items:center; padding:32px; text-align:center; }
+.state-text { margin:0; font-size:14px; line-height:22px; color:#b8b8bd; }
+
+/* 通用页面内容 */
+.page-scroll { position:absolute; top:108px; left:0; right:0; bottom:0; overflow-y:auto; padding:4px 16px 30px; scrollbar-width:none; }
+.page-scroll::-webkit-scrollbar { display:none; }
+.section-label { padding:8px 4px 9px; color:#94949b; font-size:12px; line-height:17px; font-weight:600; }
+.surface { background:#111; border-radius:8px; overflow:hidden; }
+.divider { height:1px; background:#1c1c1f; }
+.set-row { width:100%; min-height:68px; padding:12px 14px; border:0; background:transparent; color:#fff; display:flex; align-items:center; gap:12px; text-align:left; cursor:pointer; transition:background-color 90ms linear; -webkit-tap-highlight-color:transparent; }
+.set-row:active { background:#19191b; }
+.set-ico { width:34px; height:34px; border-radius:7px; background:#202023; display:grid; place-items:center; flex:none; }
+.set-ico svg { width:18px; height:18px; fill:none; stroke:#fff; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.set-title { flex:1; font-size:15px; line-height:21px; font-weight:580; }
+.set-val { color:#b8b8bd; font-size:12px; line-height:18px; font-variant-numeric:tabular-nums; }
+.chev { width:18px; height:18px; fill:none; stroke:#94949b; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.cleanup-row { width:100%; min-height:68px; padding:12px 16px; border:0; background:transparent; color:#fff; display:flex; align-items:center; gap:8px; text-align:left; cursor:pointer; transition:background-color 90ms linear; }
+.cleanup-row:active { background:#19191b; }
+.cleanup-row .t { flex:1; font-size:15px; line-height:21px; font-weight:580; }
+.cleanup-row .v { color:#b8b8bd; font-size:12px; line-height:18px; font-variant-numeric:tabular-nums; }
+.radio { width:22px; height:22px; border-radius:50%; border:1.5px solid #55555b; display:grid; place-items:center; flex:none; }
+.radio i { width:12px; height:12px; border-radius:50%; background:#fff; opacity:0; }
+.row-selected .radio { border-color:#fff; }
+.row-selected .radio i { opacity:1; }
+.guide-row { width:100%; min-height:58px; padding:11px 14px; display:flex; align-items:center; gap:12px; }
+.guide-row + .guide-row { border-top:1px solid #1c1c1f; }
+.guide-ico { width:34px; height:34px; border-radius:7px; background:#202023; display:grid; place-items:center; flex:none; }
+.guide-ico svg { width:18px; height:18px; fill:none; stroke:#fff; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.guide-row span { font-size:15px; line-height:21px; font-weight:580; color:#fff; }
+.about-wrap { padding:48px 20px 0; display:flex; flex-direction:column; align-items:center; height:100%; }
+.app-logo { width:60px; height:60px; border-radius:15px; background:#171719; display:grid; place-items:center; }
+.app-logo svg { width:29px; height:29px; fill:none; stroke:#fff; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.about-name { margin:20px 0 0; font-size:25px; line-height:32px; font-weight:680; }
+.about-ver { margin:8px 0 28px; color:#b8b8bd; font-size:14px; line-height:22px; font-variant-numeric:tabular-nums; }
+.about-stats { width:100%; background:#111; border-radius:8px; padding:14px 16px; }
+.about-stats .l1 { font-size:14px; line-height:20px; font-weight:550; color:#fff; font-variant-numeric:tabular-nums; }
+.about-stats .l2 { margin-top:4px; font-size:12px; line-height:17px; color:#94949b; }
+.about-stats .l3 { margin-top:8px; font-size:12px; line-height:17px; color:#b8b8bd; font-variant-numeric:tabular-nums; }
+.about-foot { margin-top:auto; padding:28px 0 28px; color:#94949b; font-size:12px; line-height:17px; }
+.privacy-body { padding:4px 20px 32px; }
+.privacy-hero { padding:18px 0 22px; }
+.privacy-hero .big-ico { width:62px; height:62px; border-radius:16px; background:#171719; display:grid; place-items:center; margin-bottom:20px; }
+.privacy-hero .big-ico svg { width:29px; height:29px; fill:none; stroke:#fff; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.privacy-hero h2 { margin:0; font-size:25px; line-height:32px; font-weight:680; }
+.privacy-hero p { margin:10px 0 0; color:#b8b8bd; font-size:14px; line-height:22px; }
+.privacy-heading { margin:24px 0 7px; color:#b8b8bd; font-size:14px; line-height:20px; font-weight:500; }
+.privacy-row { min-height:58px; padding:11px 14px; display:flex; align-items:center; gap:11px; font-size:14px; line-height:20px; color:#fff; }
+.privacy-row + .privacy-row { border-top:1px solid #1d1d20; }
+.privacy-row svg { width:18px; height:18px; flex:none; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+
+/* 连拍·相似 扇形堆叠 */
+.fan-scroll { position:absolute; top:108px; left:0; right:0; bottom:0; overflow-y:auto; padding:4px 16px 26px; scrollbar-width:none; touch-action:pan-y; }
+.fan-scroll::-webkit-scrollbar { display:none; }
+.fan-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; row-gap:14px; }
+.fan-item { display:block; width:100%; padding:0; border:0; background:transparent; color:#fff; text-align:left; cursor:grab; border-radius:8px; -webkit-tap-highlight-color:transparent; touch-action:pan-y; transition:transform 140ms cubic-bezier(.2,.72,.25,1); }
+.fan-item:active { transform:scale(.985); transition-duration:90ms; cursor:grabbing; }
+.fan-item.dragging, .fan-item.dragging:active { transform:none; transition:none; }
+.fan-item:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.fan { position:relative; display:block; width:100%; aspect-ratio:175 / 180; overflow:visible; }
+.fan-card { position:absolute; left:9%; width:82%; top:8%; aspect-ratio:1 / 1; display:block; border-radius:8px; overflow:hidden; background:#141416; transform-origin:50% 84%; will-change:transform,opacity; pointer-events:none; }
+.fan-card img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+.fan-card .card-scrim { position:absolute; inset:0; z-index:2; pointer-events:none; background:linear-gradient(to top, rgba(0,0,0,.62) 0%, rgba(0,0,0,.16) 36%, rgba(0,0,0,0) 60%); }
+.fan-card .card-dim { position:absolute; inset:0; z-index:3; pointer-events:none; background:#000; opacity:0; }
+.fan-card::before { content:""; position:absolute; inset:0; z-index:4; border-radius:8px; box-shadow:inset 0 0 0 1px rgba(255,255,255,.10); pointer-events:none; }
+.fan-footer-scrim { position:absolute; z-index:34; left:9%; width:82%; bottom:24px; height:46px; pointer-events:none; background:linear-gradient(to top, rgba(0,0,0,.52), rgba(0,0,0,0)); border-radius:0 0 8px 8px; }
+.fan-footer { position:absolute; z-index:40; left:9%; width:82%; bottom:30px; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:0 10px; pointer-events:none; }
+.fan-footer .stack-title { font-size:13px; line-height:17px; font-weight:650; color:#fff; font-variant-numeric:tabular-nums; text-shadow:0 1px 2px rgba(0,0,0,.4); white-space:nowrap; }
+.fan-footer .stack-count { height:22px; padding:0 7px; border-radius:999px; background:rgba(0,0,0,.72); color:#fff; font-size:11px; line-height:22px; font-weight:650; font-variant-numeric:tabular-nums; white-space:nowrap; flex:none; }
+.grid-empty { position:absolute; top:108px; left:0; right:0; bottom:0; display:grid; place-items:center; padding:32px; text-align:center; }
+
+/* 待删除区 */
+.pending-head { height:108px; padding:52px 16px 8px 8px; display:flex; align-items:center; gap:8px; }
+.pending-head h1 { margin:0; font-size:28px; line-height:34px; font-weight:680; color:#fff; white-space:nowrap; }
+.pending-head .count { color:#94949b; font-size:18px; line-height:24px; font-weight:500; font-variant-numeric:tabular-nums; margin-left:-1px; }
+.pending-head .spacer { flex:1; }
+.head-action { min-height:48px; min-width:48px; padding:0 10px; border:0; border-radius:999px; background:transparent; color:#fff; font-size:14px; line-height:20px; font-weight:650; cursor:pointer; }
+.pending-body { position:absolute; top:108px; left:0; right:0; bottom:0; overflow-y:auto; scrollbar-width:none; }
+.pending-body::-webkit-scrollbar { display:none; }
+.pending-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:2px; padding:0 2px 100px; align-content:start; }
+.ptile { position:relative; aspect-ratio:1/1; padding:0; border:0; border-radius:3px; overflow:hidden; background:#141416; cursor:pointer; transition:transform 140ms cubic-bezier(.2,.72,.25,1), opacity 180ms cubic-bezier(.2,.72,.25,1); -webkit-tap-highlight-color:transparent; }
+.ptile:active { transform:scale(.985); transition-duration:90ms; }
+.ptile img { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+.ptile.removing { opacity:0; transform:scale(.92); }
+.ptile .check { position:absolute; top:6px; right:6px; width:22px; height:22px; border-radius:6px; background:rgba(0,0,0,.4); border:1.5px solid rgba(255,255,255,.78); display:grid; place-items:center; box-sizing:border-box; }
+.ptile.checked .check { background:#fff; border-color:#fff; }
+.ptile .check svg { width:15px; height:15px; fill:none; stroke:#080808; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; opacity:0; }
+.ptile.checked .check svg { opacity:1; }
+.pending-empty { position:absolute; top:108px; left:0; right:0; bottom:0; display:grid; place-items:center; padding:32px; }
+.pending-bar { position:absolute; left:0; right:0; bottom:0; z-index:5; padding:12px 16px 24px; background:#000; }
+.pending-bar .primary-btn { width:100%; }
+
+/* 覆盖层 / 弹层 */
+.summary { position:absolute; inset:0; z-index:18; background:#000; color:#fff; }
+.summary-content { position:absolute; left:28px; right:28px; top:40%; transform:translateY(-50%); text-align:center; }
+.summary-num { font-size:60px; line-height:64px; font-weight:600; font-variant-numeric:tabular-nums; color:#fff; }
+.summary-label { margin-top:9px; font-size:15px; line-height:20px; color:#b8b8bd; }
+.summary-btn { position:absolute; left:16px; right:16px; bottom:24px; width:auto; }
+.overlay { position:absolute; inset:0; z-index:50; }
+.overlay .scrim-btn { position:absolute; inset:0; width:100%; height:100%; border:0; padding:0; background:rgba(0,0,0,.66); cursor:default; }
+.sheet-panel { position:absolute; left:0; right:0; bottom:0; background:#141416; color:#fff; border-radius:20px 20px 0 0; padding:8px 20px 28px; box-shadow:0 -14px 36px rgba(0,0,0,.32); max-height:78%; overflow-y:auto; }
+.sheet-head { min-height:58px; display:flex; align-items:center; justify-content:space-between; }
+.sheet-head h2 { margin:0; font-size:20px; line-height:26px; font-weight:650; }
+.info-row { padding:14px 0; border-top:1px solid #252528; }
+.info-label { display:block; margin-bottom:4px; color:#94949b; font-size:13px; line-height:18px; font-weight:500; }
+.info-val { display:block; color:#fff; font-size:15px; line-height:22px; overflow-wrap:anywhere; }
+.info-path { width:100%; padding:0; border:0; background:transparent; color:inherit; display:flex; align-items:center; justify-content:space-between; gap:10px; text-align:left; cursor:pointer; min-height:48px; }
+.info-path .pv { color:#b8b8bd; font-size:13px; line-height:20px; overflow-wrap:anywhere; }
+.info-path svg { width:20px; height:20px; fill:none; stroke:#b8b8bd; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.sheet-panel.confirm-sheet { background:#111; }
+.confirm-title { margin:22px 0 0; font-size:23px; line-height:30px; font-weight:680; }
+.confirm-desc { margin:10px 0 22px; color:#b8b8bd; font-size:14px; line-height:22px; }
+.text-btn { width:100%; min-height:48px; border:0; background:transparent; color:#fff; font-size:14px; line-height:20px; font-weight:650; cursor:pointer; padding:0 18px; }
+.text-btn.muted { color:#b8b8bd; }
+.system-overlay { position:absolute; inset:0; z-index:54; background:rgba(0,0,0,.78); display:grid; place-items:center; padding:28px; }
+.system-dialog { width:100%; border-radius:20px; padding:24px 22px 12px; background:#18181a; box-shadow:0 14px 38px rgba(0,0,0,.4); color:#fff; }
+.system-dialog h2 { margin:0; font-size:21px; line-height:28px; font-weight:650; }
+.system-dialog p { margin:10px 0 22px; color:#b8b8bd; font-size:14px; line-height:21px; }
+.system-actions { display:flex; justify-content:flex-end; gap:4px; }
+.system-actions button { min-width:76px; height:46px; border:0; border-radius:12px; background:transparent; color:#fff; font-size:14px; font-weight:650; cursor:pointer; }
+.system-actions button.confirm { color:#ff625b; }
+.pending-viewer { position:absolute; inset:0; z-index:45; background:#000; overflow:hidden; touch-action:none; }
+.pv-stage { position:absolute; inset:0; }
+.pv-stage img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; will-change:transform; transform-origin:50% 50%; }
+.pv-meta { pointer-events:none; }
+.pv-bar { position:absolute; left:16px; right:16px; bottom:24px; z-index:5; }
+.pv-bar .primary-btn { width:100%; }
+.toast { position:absolute; z-index:55; left:16px; right:16px; bottom:22px; min-height:52px; padding:0 8px 0 18px; border-radius:8px; background:#242426; display:flex; align-items:center; justify-content:space-between; gap:12px; opacity:0; transform:translateY(8px); transition:opacity 180ms cubic-bezier(.2,.72,.25,1), transform 180ms cubic-bezier(.2,.72,.25,1); pointer-events:none; }
+.toast.show { opacity:1; transform:translateY(0); pointer-events:auto; }
+.toast.out { opacity:0; transform:translateY(6px); transition:opacity 140ms cubic-bezier(.4,0,1,1), transform 140ms cubic-bezier(.4,0,1,1); pointer-events:none; }
+.toast.on-summary { bottom:92px; }
+.toast-copy { font-size:14px; line-height:20px; font-weight:550; color:#fff; min-width:0; }
+.toast-copy #toastCount { color:#b8b8bd; margin-left:6px; font-variant-numeric:tabular-nums; }
+.toast-action { min-width:72px; height:48px; padding:0 14px; border:0; border-radius:12px; background:transparent; color:#fff; font-size:14px; font-weight:650; cursor:pointer; }
+.phone-toast { position:absolute; z-index:56; left:16px; right:16px; bottom:22px; min-height:44px; padding:12px 16px; border-radius:8px; background:rgba(36,36,38,.96); color:#fff; font-size:13px; line-height:20px; font-weight:550; opacity:0; transform:translateY(8px); transition:opacity 160ms cubic-bezier(.2,.72,.25,1), transform 160ms cubic-bezier(.2,.72,.25,1); pointer-events:none; }
+.phone-toast.show { opacity:1; transform:translateY(0); }
+.app.reduced .toast, .app.reduced .phone-toast { transform:none !important; transition-duration:100ms !important; }
+.app.reduced .stage-card, .app.reduced .topbar, .app.reduced .group-header, .app.reduced .stage-meta, .app.reduced .info-btn, .app.reduced .live-tag { transition-duration:120ms !important; }
+.app.reduced .stage-live { transition-duration:80ms !important; animation:none !important; }
+
+/* panel */
+.panel { position:sticky; top:14px; min-width:0; }
+.panel h2 { margin:0; font-size:21px; line-height:28px; font-weight:650; }
+.panel > p { margin:6px 0 14px; color:var(--muted); font-size:13.5px; line-height:20px; }
+.control-row { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; align-items:center; }
+.toggle-chip, .ghost-chip { height:36px; padding:0 14px; border-radius:999px; border:1px solid var(--border); background:#fff; color:#444; font-size:13px; font-weight:600; cursor:pointer; transition:background-color 120ms, color 120ms, border-color 120ms; }
+.toggle-chip[aria-pressed="true"] { background:#171717; border-color:#171717; color:#fff; }
+.ghost-chip { background:var(--soft); border-color:transparent; }
+.ghost-chip:hover { background:#e8e8ea; }
+.readout { display:grid; gap:5px; padding:12px 14px; border-radius:10px; background:#f6f6f7; margin-bottom:12px; font-size:12.5px; line-height:19px; }
+.readout-row { display:grid; grid-template-columns:74px 1fr; gap:10px; }
+.readout-row span { color:var(--muted); }
+.readout-row b { font-weight:600; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.panel-tabs { display:flex; gap:18px; border-bottom:1px solid var(--border); margin-bottom:12px; }
+.panel-tab { position:relative; border:0; background:transparent; padding:4px 0 10px; color:var(--muted); font-size:13px; font-weight:600; cursor:pointer; }
+.panel-tab[aria-selected="true"] { color:var(--fg); }
+.panel-tab[aria-selected="true"]::after { content:""; position:absolute; left:0; right:0; bottom:-1px; height:2px; background:currentColor; }
+.spec-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+.spec-card { padding:11px 12px; border-radius:9px; background:var(--soft); }
+.spec-card strong { display:block; font-size:13px; line-height:18px; font-weight:650; margin-bottom:3px; }
+.spec-card span { display:block; color:var(--muted); font-size:12px; line-height:17px; }
+.feature-list { margin:0 0 12px; padding:0; list-style:none; display:grid; gap:0; border-top:1px solid var(--border); }
+.feature-list li { display:grid; grid-template-columns:110px 1fr; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); font-size:12.5px; line-height:18px; }
+.feature-list b { font-weight:650; }
+.feature-list span { color:var(--muted); }
+.log-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:6px; }
+.log-head h3 { margin:0; font-size:13.5px; font-weight:650; }
+.log-head span { color:var(--muted); font-size:12px; }
+.log { margin:0; padding:0; list-style:none; border-top:1px solid var(--border); max-height:170px; overflow-y:auto; }
+.log li { display:grid; grid-template-columns:50px 1fr; gap:8px; padding:6px 0; border-bottom:1px solid var(--border); font-size:12px; line-height:17px; color:#333; }
+.log li time { color:var(--muted); font-variant-numeric:tabular-nums; }
+@media (max-width:1080px) { .review-layout { grid-template-columns:1fr; } .panel { position:static; } .stage { min-height:0; } }
+@media (max-width:560px) { .review-head { padding:16px; } .review-layout { padding:14px 12px 24px; } .stage { padding:12px 0; } .spec-grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header class="review-head">
+  <div class="review-mark" aria-hidden="true">流</div>
+  <div class="review-title">
+    <h1>流 · 交互原型 v1.15（界面 + 动效 + 相似堆叠）</h1>
+    <p>对应 Release 1.15（versionCode 18）· 一个页面合并界面原型、动效与手感规范、连拍·相似扇形堆叠与顶部滑切</p>
+  </div>
+  <span class="review-version">App v1.15 · 最新</span>
+</header>
+<main class="review-layout">
+  <section class="stage-column">
+    <div class="scene-nav" role="tablist" aria-label="快捷直达">
+      <button class="scene-tab" data-jump="roving" aria-selected="true">漫游</button>
+      <button class="scene-tab" data-jump="shiji" aria-selected="false">拾忆</button>
+      <button class="scene-tab" data-jump="similarGroups" aria-selected="false">连拍·相似</button>
+      <button class="scene-tab" data-jump="pending" aria-selected="false">待删除区</button>
+      <button class="scene-tab" data-jump="settings" aria-selected="false">设置</button>
+    </div>
+    <div class="stage">
+      <div class="device-wrap"><div class="device"><div class="phone" id="phone">
+        <div class="app" id="app">
+          <div class="status-bar">
+            <span>9:41</span>
+            <span class="status-icons" aria-hidden="true">
+              <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+              <svg viewBox="0 0 18 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 4.2a10.5 10.5 0 0 1 15 0M4 6.8a7 7 0 0 1 10 0M6.6 9.4a3.4 3.4 0 0 1 4.8 0"/><circle cx="9" cy="11" r=".8" fill="currentColor"/></svg>
+              <svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1.5" width="19" height="9" rx="2.4"/><rect x="3" y="3.5" width="13" height="5" rx="1" fill="currentColor" stroke="none"/><path d="M22 5v2"/></svg>
+            </span>
+          </div>
+
+          <!-- 共用顶栏：流 + 居中 漫游｜拾忆 + 齿轮 + 待删除入口 -->
+          <header class="topbar" id="topbar">
+            <button class="brand" id="brandBtn" aria-label="流，换一组" title="漫游：换一组 / 拾忆：随机进入一组">流</button>
+            <div class="mode-switch" role="group" aria-label="浏览模式">
+              <button class="mode-btn" id="tabRoving" aria-pressed="true">漫游</button>
+              <button class="mode-btn" id="tabShiji" aria-pressed="false">拾忆</button>
+            </div>
+            <div class="top-actions">
+              <button class="icon-btn" id="gearBtn" aria-label="设置">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9.1a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.05a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.02Z"/></svg>
+              </button>
+              <button class="queue-pill" data-queue aria-label="待删除区">
+                <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1.2"/><path d="M5 8v10.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V8M10 12h4"/></svg>
+                <span class="queue-count" hidden>0</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- 照片浏览（漫游 / 拾忆组内 / 相似组内 / 清理分类组内） -->
+          <section class="screen" id="screenViewer" data-page="viewer">
+            <div class="stage-view" id="stageView">
+              <div class="stage-card stage-adj" id="cardAdj" hidden><img id="imgAdj" alt="" draggable="false"><div class="scrim"></div></div>
+              <div class="stage-card" id="cardCur"><img id="imgCur" alt="" draggable="false"><img class="stage-live" id="imgLive" alt="" draggable="false"><div class="scrim"></div></div>
+              <div class="delete-badge" id="delBadge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+              <div class="live-tag" id="liveTag"><i></i>LIVE</div>
+              <div class="stage-meta" id="stageMeta"><p class="viewer-date" id="vDate"></p><p class="viewer-place" id="vPlace"></p></div>
+              <button class="info-btn" id="infoBtn" aria-label="照片信息"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.2"/></svg></button>
+            </div>
+            <header class="group-header" id="groupHeader" hidden>
+              <button class="icon-btn" id="groupBack" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+              <div class="group-title-wrap"><span id="groupTitle"></span><span id="groupProgress"></span></div>
+              <button class="queue-pill" data-queue aria-label="待删除区"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1.2"/><path d="M5 8v10.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V8M10 12h4"/></svg><span class="queue-count" hidden>0</span></button>
+            </header>
+            <div class="group-empty" id="groupEmpty" hidden>
+              <div class="empty-inner">
+                <div class="empty-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 3-3 5 4"/></svg></div>
+                <h2>这一组看完了</h2>
+                <button class="primary-btn" id="groupEmptyBack">返回拾忆</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 拾忆列表 -->
+          <section class="screen" id="screenGroups" data-page="groups" hidden>
+            <div class="groups-wrap">
+              <div class="search-wrap">
+                <div class="search-box">
+                  <input id="shijiSearch" type="text" placeholder="搜索城市或年月" autocomplete="off" aria-label="搜索城市或年月">
+                  <button class="search-clear" id="shijiClear" aria-label="清除搜索" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+                </div>
+              </div>
+              <div class="groups-scroll" id="shijiList"></div>
+            </div>
+          </section>
+
+          <!-- 设置 -->
+          <section class="screen page" data-page="settings" id="scrSettings" hidden>
+            <header class="page-header"><button class="icon-btn page-back" data-back aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>设置</h1></header>
+            <div class="page-scroll">
+              <div class="section-label">浏览</div>
+              <div class="surface">
+                <button class="set-row" id="rowGroupSize"><span class="set-ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 3-3 5 4"/></svg></span><span class="set-title">每组张数</span><span class="set-val" id="setGroupSizeVal">10 张</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+                <div class="divider"></div>
+                <button class="set-row" id="rowFolders"><span class="set-ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></span><span class="set-title">文件夹</span><span class="set-val">3 / 3</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+                <div class="divider"></div>
+                <button class="set-row" id="rowGuide"><span class="set-ico"><svg viewBox="0 0 24 24"><path d="M8 11V6a2 2 0 1 1 4 0v4M12 10V4a2 2 0 1 1 4 0v6M16 10V7a2 2 0 1 1 4 0v7a6 6 0 0 1-6 6h-1.5a5 5 0 0 1-4-2L5 13.5a1.8 1.8 0 0 1 2.7-2.3L8 12"/></svg></span><span class="set-title">手势说明</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+                <div class="divider"></div>
+                <button class="set-row" id="rowSimilar"><span class="set-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="12" height="12" rx="2"/><path d="M8 20h10a2 2 0 0 0 2-2V8"/></svg></span><span class="set-title">相似照片</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+              </div>
+              <div class="section-label" style="margin-top:26px">其他</div>
+              <div class="surface">
+                <button class="set-row" id="rowPrivacy"><span class="set-ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6Z"/></svg></span><span class="set-title">隐私</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+                <div class="divider"></div>
+                <button class="set-row" id="rowAbout"><span class="set-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.2"/></svg></span><span class="set-title">关于</span><span class="set-val">流 1.15</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 每组张数 -->
+          <section class="screen page" data-page="groupSize" id="scrGroupSize" hidden>
+            <header class="page-header"><button class="icon-btn page-back" data-back aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>每组张数</h1></header>
+            <div class="page-scroll">
+              <div class="surface" id="groupSizeRows"></div>
+            </div>
+          </section>
+
+          <!-- 手势说明 -->
+          <section class="screen page" data-page="guide" id="scrGuide" hidden>
+            <header class="page-header"><button class="icon-btn page-back" data-back aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>手势说明</h1></header>
+            <div class="page-scroll">
+              <div class="surface">
+                <div class="guide-row"><span class="guide-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></span><span>单击：显示或隐藏控件</span></div>
+                <div class="guide-row"><span class="guide-ico"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/><circle cx="12" cy="12" r="7"/></svg></span><span>双击：放大 2×，再双击还原</span></div>
+                <div class="guide-row"><span class="guide-ico"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M4 15l5-5M20 9l-5 5"/></svg></span><span>双指捏合：缩放 1×–4×</span></div>
+                <div class="guide-row"><span class="guide-ico"><svg viewBox="0 0 24 24"><path d="M8 11V6a2 2 0 1 1 4 0v4M12 10V4a2 2 0 1 1 4 0v6M16 10V7a2 2 0 1 1 4 0v7a6 6 0 0 1-6 6h-1.5a5 5 0 0 1-4-2L5 13.5a1.8 1.8 0 0 1 2.7-2.3L8 12"/></svg></span><span>放大后单指拖动：查看照片细节</span></div>
+                <div class="guide-row"><span class="guide-ico"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="m10 9.5 4 2.5-4 2.5Z"/></svg></span><span>长按 LIVE 照片：原地播放，松手停止</span></div>
+                <div class="guide-row"><span class="guide-ico"><svg viewBox="0 0 24 24"><path d="M4 7c3-2 6 1 8 0s5-2 8 0M4 12c3-2 6 1 8 0s5-2 8 0M4 17c3-2 6 1 8 0s5-2 8 0"/></svg></span><span>点「流」：换一组（拾忆下随机进一组）</span></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 相似照片入口 -->
+          <section class="screen page" data-page="similar" id="scrSimilar" hidden>
+            <header class="page-header"><button class="icon-btn page-back" data-back aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>相似照片</h1></header>
+            <div class="page-scroll">
+              <div class="surface">
+                <button class="cleanup-row" id="rowScreenshot"><span class="t">截图</span><span class="v" id="simShotCount">6 张</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+                <div class="divider" id="simDiv1"></div>
+                <button class="cleanup-row" id="rowLarge"><span class="t">大图</span><span class="v" id="simLargeCount">5 张</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+                <div class="divider" id="simDiv2"></div>
+                <button class="cleanup-row" id="rowSimilarGroups"><span class="t">连拍·相似</span><span class="v" id="simGroupCount">12 组</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 连拍·相似 扇形堆叠 -->
+          <section class="screen page" data-page="similarGroups" id="scrSimilarGroups" hidden>
+            <header class="page-header"><button class="icon-btn page-back" data-back aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>连拍·相似</h1></header>
+            <div class="fan-scroll" id="similarScroll"><div class="fan-grid" id="similarGrid"></div></div>
+            <div class="grid-empty" id="similarEmpty" hidden><div class="empty-inner"><div class="empty-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 3-3 5 4"/></svg></div><h2>没有相似照片</h2></div></div>
+          </section>
+
+          <!-- 待删除区 -->
+          <section class="screen page" data-page="pending" id="scrPending" hidden>
+            <div class="pending-head" id="pendingHead"></div>
+            <div class="pending-body" id="pendingBody"></div>
+            <div class="pending-bar" id="pendingBar"></div>
+          </section>
+
+          <!-- 关于 -->
+          <section class="screen page" data-page="about" id="scrAbout" hidden>
+            <header class="page-header"><button class="icon-btn page-back" data-back aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>关于</h1></header>
+            <div class="about-wrap">
+              <div class="app-logo"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 3-3 5 4"/></svg></div>
+              <p class="about-name">流</p>
+              <p class="about-ver">版本 1.15</p>
+              <div class="about-stats">
+                <div class="l1" id="aboutSummary">已清理 23 张 · 估算释放 86 MB</div>
+                <div class="l2">已移入系统回收站 · 估算释放空间</div>
+                <div class="l3" id="aboutYm">今年 18 张 · 本月 4 张</div>
+              </div>
+              <p class="about-foot">离线城市数据：GeoNames · CC BY 4.0</p>
+            </div>
+          </section>
+
+          <!-- 隐私 -->
+          <section class="screen page" data-page="privacy" id="scrPrivacy" hidden>
+            <header class="page-header"><button class="icon-btn page-back" data-back aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>隐私</h1></header>
+            <div class="page-scroll">
+              <div class="privacy-body" style="padding:0">
+                <div class="privacy-hero">
+                  <div class="big-ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6Z"/></svg></div>
+                  <h2>照片只在本机处理</h2>
+                  <p>照片只在本机读取，不会上传。</p>
+                </div>
+                <div class="privacy-heading">会读取</div>
+                <div class="surface">
+                  <div class="privacy-row"><svg viewBox="0 0 24 24" stroke="#fff"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 3-3 5 4"/></svg>照片与文件夹</div>
+                  <div class="privacy-row"><svg viewBox="0 0 24 24" stroke="#fff"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.2"/></svg>拍摄时间、位置</div>
+                </div>
+                <div class="privacy-heading">不会申请</div>
+                <div class="surface">
+                  <div class="privacy-row"><svg viewBox="0 0 24 24" stroke="#b8b8bd"><path d="M6 6l12 12M18 6L6 18"/></svg>网络访问权限</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 结果页 -->
+          <div class="summary" id="summary" hidden>
+            <div class="summary-content" id="summaryContent">
+              <div class="summary-num" id="sumY">0</div>
+              <div class="summary-label">张照片已清理</div>
+            </div>
+            <button class="primary-btn summary-btn" id="nextGroupBtn">下一组</button>
+          </div>
+
+          <!-- 信息蒙层 -->
+          <div class="overlay info-overlay" id="infoOverlay" hidden>
+            <button class="scrim-btn" data-close="info" aria-label="关闭信息"></button>
+            <div class="sheet-panel">
+              <div class="sheet-head"><h2>信息</h2><button class="icon-btn" data-close="info" aria-label="关闭" style="background:transparent"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+              <div class="info-row"><span class="info-label">时间</span><span class="info-val" id="infoTime"></span></div>
+              <div class="info-row"><span class="info-label">地址</span><span class="info-val" id="infoPlace"></span></div>
+              <div class="info-row"><span class="info-label">文件信息</span><span class="info-val" id="infoFile"></span></div>
+              <div class="info-row"><span class="info-label">拍摄参数</span><span class="info-val" id="infoCam"></span></div>
+              <div class="info-row"><span class="info-label">文件路径</span><button class="info-path" id="infoPath"><span class="pv" id="infoPathText"></span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+            </div>
+          </div>
+
+          <!-- 确认删除弹层 -->
+          <div class="overlay" id="confirmOverlay" hidden>
+            <button class="scrim-btn" data-close="confirm" aria-label="关闭"></button>
+            <div class="sheet-panel confirm-sheet">
+              <h2 class="confirm-title" id="confirmTitle">删除 0 张照片？</h2>
+              <p class="confirm-desc">会移到系统「最近删除」，30 天内可恢复。</p>
+              <button class="primary-btn danger" id="confirmDeleteBtn">确认删除</button>
+              <button class="text-btn muted" data-close="confirm">取消</button>
+            </div>
+          </div>
+
+          <!-- 系统确认弹窗（模拟） -->
+          <div class="system-overlay" id="systemOverlay" hidden>
+            <div class="system-dialog" role="alertdialog" aria-modal="true" aria-labelledby="sysTitle">
+              <h2 id="sysTitle">允许「流」将这些照片移至最近删除？</h2>
+              <p id="sysDesc">照片将在 30 天内可恢复。</p>
+              <div class="system-actions">
+                <button id="sysCancel">取消</button>
+                <button class="confirm" id="sysAllow">允许</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 待删除区大图 -->
+          <div class="pending-viewer" id="pendingViewer" hidden>
+            <div class="pv-stage" id="pvStage"><img id="pvImg" alt="" draggable="false"></div>
+            <header class="group-header pv-head">
+              <button class="icon-btn page-back" id="pvBack" aria-label="返回待删除区"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+              <div class="group-title-wrap"><span id="pvProgress"></span></div>
+              <button class="icon-btn" id="pvInfo" aria-label="照片信息"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.2"/></svg></button>
+            </header>
+            <div class="stage-meta pv-meta"><p class="viewer-date" id="pvDate"></p><p class="viewer-place" id="pvPlace"></p></div>
+            <div class="pv-bar"><button class="primary-btn" id="pvRestore">移出待删除</button></div>
+          </div>
+
+          <!-- Toast -->
+          <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+            <div class="toast-copy"><span id="toastText"></span><span id="toastCount"></span></div>
+            <button class="toast-action" id="toastUndo" hidden>撤销</button>
+          </div>
+          <div class="phone-toast" id="phoneToast" role="status" aria-live="polite"></div>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="interaction-foot">
+      <span><kbd>上下滑</kbd> 双卡跟手切换（组内固定顺序）</span>
+      <span><kbd>左右滑</kbd> 标记待删除（3 秒撤销）</span>
+      <span><kbd>单击</kbd> 显隐控件</span>
+      <span><kbd>双击 / 双指</kbd> 缩放</span>
+      <span><kbd>长按 LIVE</kbd> 原位播放</span>
+      <span><kbd>连拍·相似</kbd> 左右拖顶部照片切换</span>
+      <span><kbd>待删除区</kbd> 长按进入多选</span>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <h2>一个原型看全 v1.15</h2>
+    <p>合并了原「UI v1.3 原型」与「动效原型」，并按 <b>Release 1.15</b> 最新实现更新：漫游、拾忆、相似照片（扇形堆叠 B + 顶部滑切）、待删除区、设置与全部动效/无障碍规范。</p>
+    <div class="control-row">
+      <button class="toggle-chip" id="toggleReduced" aria-pressed="false">减少动态效果</button>
+      <button class="ghost-chip" id="btnReset">重置演示</button>
+    </div>
+    <div class="readout">
+      <div class="readout-row"><span>当前页面</span><b id="roPage">漫游 · 照片浏览</b></div>
+      <div class="readout-row"><span>当前状态</span><b id="roState">—</b></div>
+      <div class="readout-row"><span>最近动效</span><b id="roMotion">—</b></div>
+      <div class="readout-row"><span>版本</span><b>App 1.15（versionCode 18）· 本页同步更新</b></div>
+    </div>
+    <div class="panel-tabs" role="tablist">
+      <button class="panel-tab" id="ptabFeatures" aria-selected="true">功能覆盖</button>
+      <button class="panel-tab" id="ptabMotion" aria-selected="false">动效参数</button>
+    </div>
+    <div id="panelFeatures">
+      <ul class="feature-list">
+        <li><b>漫游</b><span>共用顶栏（漫游｜拾忆居中）· 双卡跟手 · 左右滑待删红 X 引导 + 飞出 + 3 秒撤销 · 结果页只留「Y 张照片已清理」+ 下一组（≤200ms）· 点「流」换一组</span></li>
+        <li><b>拾忆</b><span>年份吸顶分段 · 搜索城市或年月（含未知地点）· 「那年今日」顶部组卡 · 点开组内从第 1 张开始位置双向更新 · 点「流」随机进一组</span></li>
+        <li><b>相似照片</b><span>设置 → 相似照片（截图 / 大图 / 连拍·相似）· 连拍·相似为方案 B 扇形堆叠：2 列、±8°、真实后层缩略图压暗 24% · 左右拖顶部照片循环切换（v3 规格）· 点开从当前正面开始</span></li>
+        <li><b>待删除区</b><span>3 列网格 · 大图支持上下滑切换、双击缩放、移出待删除 · 长按缩略图进入多选（已选 N / 全选 / 取消 / 移出待删除 N）· 确认删除 → App 弹层 → 系统确认 → 列表淡出过渡</span></li>
+        <li><b>设置 / 关于</b><span>每组张数（下一组生效）· 手势说明 6 条图标+一句话 · 关于读取真实版本 1.15 + 本地清理统计（已清理 N 张 · 估算释放空间）</span></li>
+        <li><b>无障碍 / 规范</b><span>减少动态效果全局降级（仅淡入淡出/直接就位）· 触觉仅四类（标记 CONFIRM / 撤销 CLOCK_TICK / 确认删除 CONFIRM / 完成一组 CLOCK_TICK）· 48dp 点击区 · 日期 yyyy-MM-DD</span></li>
+      </ul>
+    </div>
+    <div id="panelMotion" hidden>
+      <div class="spec-grid">
+        <div class="spec-card"><strong>动效曲线 / 时长</strong><span>EaseOut (0.2,0.72,0.25,1)；EaseFly (0.22,0.56,0.35,1)；EaseInOut (0.4,0,0.2,1)；EaseIn (0.4,0,1,1)。按压 90/140ms；页面进 180 / 出 120；上下切 240；飞出 220；回位 260；结果页 220；切组 180；toast 180/140；Live 120/100</span></div>
+        <div class="spec-card"><strong>双卡跟手</strong><span>上下滑：当前张 1:1 跟手，相邻张同位移从反向进入；松手过 15%H 或 0.55px/ms 继续 240ms 补完；组首/组尾边界 ≤24dp 橡皮筋 + 200ms 回位；减少动态效果 120ms 纯淡入</span></div>
+        <div class="spec-card"><strong>待删除 · 标记与撤销</strong><span>横拖：1:1 跟手 + 倾斜 6°/W（≤8°）；仅横向拖动显示红 X 圆徽标（进度 0.55–1），松手/取消/飞出立即淡出；过 22%W 或 0.55px/ms 飞出 220ms → 1.15W / 8° / alpha .15；回位 260ms；toast 3s；撤销 restore-in 200ms</span></div>
+        <div class="spec-card"><strong>结果页 / 下一组</strong><span>结果页内容 220ms 淡入 + 6dp（减少动态效果 120ms 淡入），数字静态不滚动；下一组首图 180ms 淡入 + 6%H 上浮（≤200ms，无 loading）；进入结果页与下一组无触觉滥用</span></div>
+        <div class="spec-card"><strong>连拍·相似（方案 B）</strong><span>2 列扇形：后左 −8°、后右 +8°、正面 0°，后层真图压暗 24%，日期与张数固定底部；仅顶部一张跟手（72dp 软阻尼、±9°、1.02 缩放）；44dp 位移或 0.45dp/ms（≤100ms 窗口且 ≥12dp）切换；左=下一张右=上一张循环；松手旧顶部 240ms 回到底部（2→右后 / 3→左后 / 4+→缩小淡出），新正面 180ms 就位，其余 220ms；点按进组从当前正面开始</span></div>
+        <div class="spec-card"><strong>控件 / 弹层 / 降级</strong><span>单击显隐：隐藏 140ms EaseInOut、显示 160ms EaseOut，±8dp；双击 220ms 2× 以点为中心；捏合 1–4×，归位 200ms；信息蒙层/确认弹层 260/180ms；tab 内容交叉淡化 150ms、顶栏不动；减少动态效果：仅淡入淡出或直接就位</span></div>
+      </div>
+    </div>
+    <div class="log-head"><h3>事件日志</h3><span>原型日志（含动效/触觉标注）</span></div>
+    <ol class="log" id="log"></ol>
+  </aside>
+</main>
+<script>
+(() => {
+  'use strict';
+  const W = 394, H = 844;
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  /* ---------- easing & rAF ---------- */
+  function cubicBezier(x1, y1, x2, y2) {
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    const sx = t => ((ax * t + bx) * t + cx) * t;
+    const sy = t => ((ay * t + by) * t + cy) * t;
+    const dx = t => (3 * ax * t + 2 * bx) * t + cx;
+    return x => {
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      let t = x;
+      for (let i = 0; i < 6; i++) {
+        const err = sx(t) - x;
+        if (Math.abs(err) < 1e-4) break;
+        const d = dx(t);
+        if (Math.abs(d) < 1e-6) break;
+        t -= err / d;
+      }
+      return sy(clamp(t, 0, 1));
+    };
+  }
+  const EASE = { out: cubicBezier(0.2, 0.72, 0.25, 1), inOut: cubicBezier(0.4, 0, 0.2, 1), fly: cubicBezier(0.22, 0.56, 0.35, 1), inn: cubicBezier(0.4, 0, 1, 1) };
+  const CSS_EASE = { out: 'cubic-bezier(0.2,0.72,0.25,1)', inOut: 'cubic-bezier(0.4,0,0.2,1)', fly: 'cubic-bezier(0.22,0.56,0.35,1)', inn: 'cubic-bezier(0.4,0,1,1)' };
+  function makeAnim() {
+    let token = null;
+    return {
+      run(ms, ease, frame) {
+        this.cancel();
+        const t = { dead: false, raf: 0, done: false };
+        token = t;
+        return new Promise(resolve => {
+          const finish = val => { if (t.done) return; t.done = true; if (token === t) token = null; resolve(val); };
+          t.finish = finish;
+          if (ms <= 0) { frame(1, 1); finish(true); return; }
+          frame(ease ? ease(0) : 0, 0);
+          const start = performance.now();
+          const tick = now => {
+            if (t.dead) return;
+            const raw = Math.min(1, (now - start) / ms);
+            frame(ease ? ease(raw) : raw, raw);
+            if (raw < 1) t.raf = requestAnimationFrame(tick); else finish(true);
+          };
+          t.raf = requestAnimationFrame(tick);
+        });
+      },
+      cancel() { if (!token) return; const t = token; token = null; t.dead = true; cancelAnimationFrame(t.raf); t.finish(false); },
+      get active() { return !!token; }
+    };
+  }
+
+      /* ---------- generated burst photos (self-contained) ---------- */
+    const PALETTES = [
+      ['#ff8a5c', '#ffd29d', '#7a3f6d', '#fff1c9', '#2a1730'],
+      ['#2f6f8f', '#9fd6e0', '#1c4b63', '#ffe9b0', '#0a2230'],
+      ['#3b3f7a', '#8a6fb5', '#1d2148', '#ffd27a', '#101226'],
+      ['#4f7a6a', '#b7d7c5', '#2f5a4e', '#f6f0cf', '#1a332c'],
+      ['#e09b5b', '#f3d4a2', '#b56a3a', '#fff4dc', '#4a2a17'],
+      ['#6b5b95', '#c8a8d8', '#3d3269', '#ffe7b0', '#191330']
+    ];
+    const KINDS = ['mountain', 'sea', 'forest', 'city', 'desert'];
+    const PLACES = ['浙江 · 杭州', '上海 · 徐汇', '浙江 · 湖州', '江苏 · 苏州', '北京 · 朝阳', '四川 · 成都', '云南 · 大理', '广东 · 深圳'];
+    const TOTAL_GROUPS = 60;
+    const COUNT_PATTERN = [3, 5, 2, 4, 6, 3, 2, 4, 5, 3, 2, 6, 4, 3, 5, 2];
+    const srcCache = new Map();
+
+    function fmtDate(d) {
+      const p = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+    function buildGroups() {
+      const base = new Date(2025, 4, 3, 17, 12, 0);
+      const arr = [];
+      for (let i = 0; i < TOTAL_GROUPS; i++) {
+        const dt = new Date(base.getTime() - Math.floor(i * 1.6) * 86400000 - (i % 5) * 3600000);
+        const count = COUNT_PATTERN[i % COUNT_PATTERN.length];
+        const landscape = i % 2 === 0;
+        arr.push({
+          id: i, date: fmtDate(dt), timeMs: dt.getTime(), count,
+          arW: landscape ? 4 : 3, arH: landscape ? 3 : 4,
+          kind: KINDS[(i * 2 + Math.floor(i / 5)) % KINDS.length],
+          paletteIdx: (i * 2 + 1) % PALETTES.length,
+          place: PLACES[(i * 3) % PLACES.length],
+          pending: new Set()
+        });
+      }
+      return arr;
+    }
+    function sceneInner(g, w, h) {
+      const c = PALETTES[g.paletteIdx], kind = g.kind;
+      const base = `<rect x="-120" y="-120" width="${w + 240}" height="${h + 240}" fill="url(#sky${g.id})"/>`;
+      if (kind === 'mountain') {
+        return base + `
+          <circle cx="${w * .68}" cy="${h * .3}" r="${Math.min(w, h) * .11}" fill="${c[3]}" opacity=".92"/>
+          <path d="M-80 ${h * .64} L${w * .22} ${h * .42} L${w * .42} ${h * .58} L${w * .66} ${h * .36} L${w + 80} ${h * .58} V${h + 100} H-80Z" fill="${c[1]}" opacity=".72"/>
+          <path d="M-80 ${h * .74} L${w * .3} ${h * .55} L${w * .52} ${h * .68} L${w * .78} ${h * .5} L${w + 80} ${h * .66} V${h + 100} H-80Z" fill="${c[2]}" opacity=".9"/>
+          <path d="M-80 ${h * .86} Q${w * .3} ${h * .8} ${w * .58} ${h * .86} T${w + 80} ${h * .84} V${h + 100} H-80Z" fill="${c[4]}"/>`;
+      }
+      if (kind === 'sea') {
+        const hy = h * .52;
+        return base + `
+          <circle cx="${w * .5}" cy="${hy - h * .09}" r="${Math.min(w, h) * .1}" fill="${c[3]}" opacity=".95"/>
+          <rect x="-100" y="${hy}" width="${w + 200}" height="${h - hy + 120}" fill="${c[4]}"/>
+          <g stroke="${c[3]}" stroke-linecap="round" opacity=".7">
+            <line x1="${w * .3}" y1="${hy + h * .06}" x2="${w * .7}" y2="${hy + h * .06}" stroke-width="${h * .012}"/>
+            <line x1="${w * .38}" y1="${hy + h * .12}" x2="${w * .62}" y2="${hy + h * .12}" stroke-width="${h * .01}"/>
+            <line x1="${w * .26}" y1="${hy + h * .19}" x2="${w * .46}" y2="${hy + h * .19}" stroke-width="${h * .009}"/>
+            <line x1="${w * .56}" y1="${hy + h * .22}" x2="${w * .78}" y2="${hy + h * .22}" stroke-width="${h * .008}"/>
+          </g>
+          <path d="M-100 ${h * .78} Q${w * .25} ${h * .73} ${w * .5} ${h * .78} T${w + 100} ${h * .76} V${h + 100} H-100Z" fill="${c[2]}"/>`;
+      }
+      if (kind === 'city') {
+        let blocks = '';
+        for (let i = 0; i < 7; i++) {
+          const bw = w / 7 * (0.72 + ((i * 37) % 5) / 12);
+          const x = i * (w / 7) + w * .012;
+          const bh = h * (0.22 + ((i * 53) % 7) / 20);
+          const y = h - bh;
+          blocks += `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" fill="${c[2]}"/>`;
+          for (let r = 0; r < Math.floor(bh / (h * .055)); r++) {
+            for (let k = 0; k < 3; k++) {
+              if ((i * 5 + r * 3 + k * 7) % 4 === 0) {
+                blocks += `<rect x="${x + bw * (0.18 + k * 0.26)}" y="${y + h * .03 + r * h * .055}" width="${bw * .14}" height="${h * .02}" fill="${c[3]}" opacity=".78"/>`;
+              }
+            }
+          }
+        }
+        return base + `<circle cx="${w * .76}" cy="${h * .2}" r="${Math.min(w, h) * .07}" fill="${c[3]}" opacity=".85"/>${blocks}`;
+      }
+      if (kind === 'forest') {
+        let trees = '';
+        for (let layer = 0; layer < 3; layer++) {
+          const baseY = h * (0.62 + layer * 0.12);
+          const color = c[2 + Math.min(layer, 2)];
+          const count = 9 + layer * 3;
+          for (let i = 0; i < count; i++) {
+            const cx = (i + 0.5) * w / count + ((i * 17 + layer * 9) % 13 - 6);
+            const th = h * (0.24 + layer * 0.08) * (0.7 + ((i * 7 + layer) % 5) / 10);
+            const tw = th * 0.42;
+            trees += `<path d="M${cx} ${baseY - th} L${cx + tw} ${baseY} L${cx - tw} ${baseY}Z" fill="${color}" opacity="${0.6 + layer * 0.16}"/>`;
+          }
+        }
+        return base + `<circle cx="${w * .3}" cy="${h * .26}" r="${Math.min(w, h) * .09}" fill="${c[3]}" opacity=".65"/><rect x="-100" y="${h * .5}" width="${w + 200}" height="${h * .5 + 100}" fill="${c[1]}" opacity=".28"/>${trees}`;
+      }
+      return base + `
+        <circle cx="${w * .72}" cy="${h * .28}" r="${Math.min(w, h) * .12}" fill="${c[3]}" opacity=".9"/>
+        <path d="M-100 ${h * .62} Q${w * .28} ${h * .46} ${w * .52} ${h * .62} T${w + 100} ${h * .58} V${h + 100} H-100Z" fill="${c[1]}" opacity=".82"/>
+        <path d="M-100 ${h * .78} Q${w * .3} ${h * .64} ${w * .58} ${h * .78} T${w + 100} ${h * .72} V${h + 100} H-100Z" fill="${c[2]}"/>
+        <path d="M-100 ${h * .9} Q${w * .35} ${h * .82} ${w * .7} ${h * .9} T${w + 100} ${h * .88} V${h + 100} H-100Z" fill="${c[4]}"/>`;
+    }
+    function photoSrc(g, variant) {
+      const key = g.id + ':' + variant;
+      if (srcCache.has(key)) return srcCache.get(key);
+      const w = g.arW >= g.arH ? 960 : 720;
+      const h = g.arW >= g.arH ? 720 : 960;
+      const shift = variant - (g.count - 1) / 2;
+      const sc = 1.08 + shift * 0.012;
+      const dx = shift * 8, dy = shift * 6;
+      const dark = clamp(0.04 - shift * 0.02, 0, 0.14);
+      const light = clamp(0.03 + shift * 0.015, 0, 0.12);
+      const c = PALETTES[g.paletteIdx];
+      const inner = sceneInner(g, w, h);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="sky${g.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset=".62" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[4]}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="${c[4]}"/><g transform="translate(${w / 2 + dx} ${h / 2 + dy}) scale(${sc}) translate(${-w / 2} ${-h / 2})">${inner}</g><rect width="${w}" height="${h}" fill="#000" opacity="${dark.toFixed(3)}"/><rect width="${w}" height="${h}" fill="#fff" opacity="${light.toFixed(3)}"/></svg>`;
+      const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      srcCache.set(key, src);
+      return src;
+    }
+
+  /* ---------- data ---------- */
+  let genId = 10000;
+  const PHOTO_MAP = new Map();
+  function makeDescPhoto(id, date, place, kindIdx, arW, arH, count, variant, live) {
+    const g = { id: genId++, arW: arW || 4, arH: arH || 3, kind: KINDS[kindIdx % KINDS.length], paletteIdx: (kindIdx * 2 + 1) % PALETTES.length, count: count || 1 };
+    const p = { id, src: photoSrc(g, variant || 0), date, place, live: !!live, ar: (arW || 4) / (arH || 3) };
+    PHOTO_MAP.set(id, p);
+    return p;
+  }
+  const REG_PHOTOS = [];
+  for (let i = 0; i < 40; i++) {
+    const dt = new Date(2025, 4, 3, 17, 12); dt.setDate(dt.getDate() - Math.floor(i * 1.3));
+    REG_PHOTOS.push(makeDescPhoto('p' + i, fmtDate(dt), PLACES[i % PLACES.length], i, i % 2 ? 3 : 4, i % 2 ? 4 : 3, 1, 0, i % 11 === 2));
+  }
+  const MEMORY_GROUPS = [];
+  const MEMORY_SPECS = [
+    ['2025年5月 · 杭州', 2025, 4, '2025-05-03', '浙江 · 杭州'],
+    ['2025年4月 · 湖州', 2025, 3, '2025-04-12', '浙江 · 湖州'],
+    ['2024年10月 · 苏州', 2024, 5, '2024-10-02', '江苏 · 苏州'],
+    ['2023年8月 · 成都', 2023, 4, '2023-08-18', '四川 · 成都'],
+    ['2023年8月 · 未知地点', 2023, 3, '2023-08-21', '未知地点'],
+    ['2023年12月 · 大理', 2023, 4, '2023-12-18', '云南 · 大理'],
+    ['2022年12月 · 大理', 2022, 3, '2022-12-31', '云南 · 大理'],
+    ['2021年8月 · 杭州', 2021, 3, '2021-08-07', '浙江 · 杭州']
+  ];
+  MEMORY_SPECS.forEach(([title, year, count, base, place], gi) => {
+    const photos = [];
+    for (let k = 0; k < count; k++) {
+      const dt = new Date(base + 'T12:00:00'); dt.setDate(dt.getDate() + k);
+      photos.push(makeDescPhoto(`m${gi}_${k}`, fmtDate(dt), place, gi * 2 + k, k % 2 ? 3 : 4, k % 2 ? 4 : 3, 1, 0, (gi + k) % 7 === 3));
+    }
+    MEMORY_GROUPS.push({ key: 'mg' + gi, title, year, photos });
+  });
+  const ANNIVERSARY_SPEC = MEMORY_SPECS[5];
+  const ANNIVERSARY_GROUP = (() => {
+    const title = '3 年前的今天 · ' + ANNIVERSARY_SPEC[2] + ' 张';
+    const srcGroup = MEMORY_GROUPS[5];
+    return { key: 'anniv', title, year: 2023, isAnniversary: true, photos: srcGroup.photos };
+  })();
+  const SIM_COUNTS = [3, 5, 2, 4, 6, 3, 2, 4, 5, 3, 2, 4];
+  const SIM_GROUPS = SIM_COUNTS.map((count, gi) => {
+    const dt = new Date(2025, 4, 3); dt.setDate(dt.getDate() - gi * 3);
+    const date = fmtDate(dt);
+    const place = PLACES[(gi * 2) % PLACES.length];
+    const desc = { id: genId++, arW: gi % 2 ? 3 : 4, arH: gi % 2 ? 4 : 3, kind: KINDS[(gi * 2) % KINDS.length], paletteIdx: (gi * 2 + 1) % PALETTES.length, count };
+    const photos = Array.from({ length: count }, (_, v) => {
+      const p = { id: `s${gi}_${v}`, src: photoSrc(desc, v), date, place, live: false, ar: desc.arW / desc.arH };
+      PHOTO_MAP.set(p.id, p);
+      return p;
+    });
+    return { id: gi, date, place, photos, front: 0 };
+  });
+  const SCREENSHOT_IDS = ['p7', 'p8', 'p17', 'p18', 'p29', 'p38'];
+  const LARGE_IDS = ['p16', 'p19', 'p23', 'p31', 'p33'];
+
+  /* ---------- state ---------- */
+  const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const state = {
+    reduced: prefersReduced,
+    mainMode: 'roving',
+    pageStack: ['home'],
+    chromeVisible: true,
+    groupSize: 10,
+    shijiQuery: '',
+    pending: new Set(),
+    cleanup: { total: 23, bytes: 86, year: 18, month: 4 },
+    roving: { groupIndex: 0, currentId: 'p0', viewed: new Set(['p0']), groupMarked: new Set(), summaryOpen: false },
+    ctx: null,
+    undo: null,
+    pendingSelecting: false,
+    pendingSelected: new Set(),
+    pendingViewerId: null,
+    pv: { zoom: 1, panX: 0, panY: 0, drag: null },
+    livePlaying: false,
+    infoPhoto: null,
+    lastShijiMap: new Map(),
+    busy: false
+  };
+  state.pending = new Set(['p12', 'p15', 'p24', 'p27', 'p36']);
+
+  /* ---------- DOM refs ---------- */
+  const app = $('#app'), phone = $('#phone'), topbar = $('#topbar'), screenViewer = $('#screenViewer'), screenGroups = $('#screenGroups');
+  const stageView = $('#stageView'), cardCur = $('#cardCur'), cardAdj = $('#cardAdj'), imgCur = $('#imgCur'), imgAdj = $('#imgAdj'), imgLive = $('#imgLive');
+  const delBadge = $('#delBadge'), liveTag = $('#liveTag'), vDate = $('#vDate'), vPlace = $('#vPlace'), infoBtn = $('#infoBtn');
+  const groupHeader = $('#groupHeader'), groupTitle = $('#groupTitle'), groupProgress = $('#groupProgress'), groupBack = $('#groupBack'), groupEmpty = $('#groupEmpty'), groupEmptyBack = $('#groupEmptyBack');
+  const brandBtn = $('#brandBtn'), tabRoving = $('#tabRoving'), tabShiji = $('#tabShiji'), gearBtn = $('#gearBtn');
+  const shijiSearch = $('#shijiSearch'), shijiClear = $('#shijiClear'), shijiList = $('#shijiList');
+  const summaryEl = $('#summary'), summaryContent = $('#summaryContent'), sumY = $('#sumY'), nextGroupBtn = $('#nextGroupBtn');
+  const infoOverlay = $('#infoOverlay'), infoTime = $('#infoTime'), infoPlace = $('#infoPlace'), infoFile = $('#infoFile'), infoCam = $('#infoCam'), infoPathText = $('#infoPathText');
+  const confirmOverlay = $('#confirmOverlay'), confirmTitle = $('#confirmTitle'), confirmDeleteBtn = $('#confirmDeleteBtn');
+  const systemOverlay = $('#systemOverlay'), sysDesc = $('#sysDesc'), sysCancel = $('#sysCancel'), sysAllow = $('#sysAllow');
+  const pendingViewer = $('#pendingViewer'), pvStage = $('#pvStage'), pvImg = $('#pvImg'), pvProgress = $('#pvProgress'), pvDate = $('#pvDate'), pvPlace = $('#pvPlace'), pvBack = $('#pvBack'), pvInfo = $('#pvInfo'), pvRestore = $('#pvRestore');
+  const pendingHead = $('#pendingHead'), pendingBody = $('#pendingBody'), pendingBar = $('#pendingBar');
+  const similarGrid = $('#similarGrid'), similarEmpty = $('#similarEmpty'), similarScroll = $('#similarScroll');
+  const toastEl = $('#toast'), toastText = $('#toastText'), toastCount = $('#toastCount'), toastUndo = $('#toastUndo'), phoneToast = $('#phoneToast');
+  const logEl = $('#log'), roPage = $('#roPage'), roState = $('#roState'), roMotion = $('#roMotion');
+  const toggleReduced = $('#toggleReduced'), btnReset = $('#btnReset');
+  const settleAnim = makeAnim(), enterAnim = makeAnim(), zoomAnim = makeAnim();
+  let logLines = [];
+  const sessionStart = performance.now();
+  let toastTimer = null, toastHideTimer = null, phoneToastTimer = null, undoTimeout = null;
+
+  /* ---------- log / readout ---------- */
+  function log(text) {
+    const t = ((performance.now() - sessionStart) / 1000).toFixed(1) + 's';
+    logLines.push({ t, text });
+    if (logLines.length > 100) logLines.shift();
+    const li = document.createElement('li');
+    const time = document.createElement('time'); time.textContent = t;
+    const span = document.createElement('span'); span.textContent = text;
+    li.append(time, span);
+    logEl.prepend(li);
+    while (logEl.children.length > 16) logEl.lastElementChild.remove();
+    roMotion.textContent = text;
+  }
+  function showPhoneToast(text, ms = 1600) {
+    phoneToast.textContent = text;
+    phoneToast.classList.add('show');
+    clearTimeout(phoneToastTimer);
+    phoneToastTimer = setTimeout(() => phoneToast.classList.remove('show'), ms);
+  }
+  function pageLabel() {
+    const top = state.pageStack[state.pageStack.length - 1];
+    if (top === 'home') return state.mainMode === 'roving' ? '漫游 · 照片浏览' : '拾忆 · 回忆组列表';
+    if (top === 'groupViewer' && state.ctx) return (state.ctx.kind === 'shiji' ? '拾忆组内' : state.ctx.kind === 'similar' ? '连拍·相似 · 组内' : '清理分类 · 组内') + ' · ' + state.ctx.title;
+    return ({ settings: '设置', groupSize: '每组张数', guide: '手势说明', similar: '相似照片', similarGroups: '连拍·相似', pending: '待删除区', about: '关于', privacy: '隐私' })[top] || top;
+  }
+  function updateReadout() {
+    roPage.textContent = pageLabel();
+    const top = state.pageStack[state.pageStack.length - 1];
+    let s = '';
+    if (top === 'home' && state.mainMode === 'roving') {
+      const p = currentPhoto(); const rem = rovingRemaining(); const idx = p ? rem.indexOf(p.id) : -1;
+      s = p ? `第 ${state.roving.groupIndex + 1} 组 · 第 ${idx + 1}/${rem.length} 张 · ${p.date}${p.live ? ' · LIVE' : ''} · 本组已清理 ${state.roving.groupMarked.size} · 总待删 ${state.pending.size}` : `相册为空 · 待删 ${state.pending.size}`;
+    } else if (top === 'groupViewer' && state.ctx) {
+      const rem = ctxRemaining(); const idx = rem.indexOf(state.ctx.currentId);
+      s = rem.length ? `第 ${idx + 1}/${rem.length} 张 · ${state.ctx.title} · 总待删 ${state.pending.size}` : `${state.ctx.title} · 本组已无剩余 · 总待删 ${state.pending.size}`;
+    } else if (top === 'home' && state.mainMode === 'shiji') {
+      s = `回忆组 ${MEMORY_GROUPS.length} + 那年今日 · 搜索「${state.shijiQuery || '无'}」· 总待删 ${state.pending.size}`;
+    } else if (top === 'similarGroups') {
+      s = `相似组 ${simActiveGroups().length} 组 · 总待删 ${state.pending.size}`;
+    } else if (top === 'pending') {
+      s = state.pendingSelecting ? `选择态 · 已选 ${state.pendingSelected.size} / ${pendingItems().length}` : `待删除 ${pendingItems().length} 张`;
+    } else if (top === 'settings' || top === 'groupSize') {
+      s = `每组 ${state.groupSize} 张`;
+    } else if (top === 'about') {
+      s = `已清理 ${state.cleanup.total} 张 · 估算释放 ${state.cleanup.bytes} MB`;
+    } else {
+      s = `待删 ${state.pending.size} 张`;
+    }
+    roState.textContent = s;
+  }
+  const updateQueueUI = () => {
+    const n = state.pending.size;
+    $$('.queue-pill').forEach(btn => {
+      const c = btn.querySelector('.queue-count');
+      if (c) { c.textContent = String(n); c.hidden = n <= 0; }
+      btn.setAttribute('aria-label', `待删除区，${n} 张`);
+    });
+  };
+
+    /* ---------- toast ---------- */
+  function showToast(msg, { count = null, action = null, duration = 3000, onSummary = false } = {}) {
+    const visible = !toastEl.hidden && toastEl.classList.contains('show');
+    toastText.textContent = msg;
+    toastCount.textContent = count != null ? String(count) : '';
+    toastUndo.hidden = action !== 'undo';
+    toastEl.classList.toggle('on-summary', !!onSummary);
+    clearTimeout(toastTimer); clearTimeout(toastHideTimer);
+    if (!visible) {
+      toastEl.hidden = false;
+      toastEl.classList.remove('out', 'show');
+      void toastEl.offsetWidth;
+      toastEl.classList.add('show');
+    } else {
+      toastEl.classList.remove('out');
+      toastEl.classList.add('show');
+    }
+    toastTimer = setTimeout(() => hideToast(), duration);
+  }
+  function hideToast() {
+    clearTimeout(toastTimer); clearTimeout(toastHideTimer);
+    if (state.undo) { clearTimeout(undoTimeout); state.undo = null; }
+    if (toastEl.hidden) return;
+    toastEl.classList.remove('show');
+    toastEl.classList.add('out');
+    toastHideTimer = setTimeout(() => {
+      if (toastEl.classList.contains('out')) { toastEl.hidden = true; toastEl.classList.remove('out'); }
+    }, state.reduced ? 120 : 160);
+  }
+
+  /* ---------- roving / group helpers ---------- */
+  function rovingGroupSlice() {
+    const start = (state.roving.groupIndex % 4) * 10;
+    return Array.from({ length: 10 }, (_, k) => REG_PHOTOS[(start + k) % REG_PHOTOS.length].id);
+  }
+  function rovingRemaining() { return rovingGroupSlice().filter(id => !state.pending.has(id)); }
+  function ctxRemaining() { return state.ctx ? state.ctx.originalIds.filter(id => !state.pending.has(id)) : []; }
+  function isGroupView() { return state.pageStack[state.pageStack.length - 1] === 'groupViewer'; }
+  function currentPhoto() {
+    if (isGroupView() && state.ctx) return state.ctx.currentId ? (PHOTO_MAP.get(state.ctx.currentId) || null) : null;
+    if (state.pageStack[state.pageStack.length - 1] === 'home' && state.mainMode === 'roving') return PHOTO_MAP.get(state.roving.currentId) || null;
+    return PHOTO_MAP.get(state.roving.currentId) || null;
+  }
+  function getNeighbor(dir) {
+    if (isGroupView() && state.ctx) {
+      const rem = ctxRemaining(); if (rem.length <= 1) return null;
+      const idx = rem.indexOf(state.ctx.currentId); if (idx < 0) return null;
+      return rem[(idx + dir + rem.length) % rem.length];
+    }
+    if (state.mainMode !== 'roving' || state.pageStack[state.pageStack.length - 1] !== 'home') return null;
+    const rem = rovingRemaining(); const idx = rem.indexOf(state.roving.currentId); if (idx < 0) return null;
+    const ni = idx + dir;
+    return ni >= 0 && ni < rem.length ? rem[ni] : null;
+  }
+  function viewerActive() {
+    if (!infoOverlay.hidden || !confirmOverlay.hidden || !systemOverlay.hidden) return false;
+    const top = state.pageStack[state.pageStack.length - 1];
+    if (top === 'groupViewer') return groupEmpty.hidden;
+    if (top === 'home' && state.mainMode === 'roving') return !state.roving.summaryOpen && summaryEl.hidden;
+    return false;
+  }
+  function syncChrome() {
+    const top = state.pageStack[state.pageStack.length - 1];
+    const inViewer = top === 'groupViewer' || (top === 'home' && state.mainMode === 'roving');
+    topbar.hidden = top !== 'home';
+    app.classList.toggle('chrome-hidden', inViewer && !state.chromeVisible);
+    if (!inViewer) app.classList.remove('chrome-hidden');
+  }
+  function toggleChrome() {
+    if (!viewerActive()) return;
+    state.chromeVisible = !state.chromeVisible;
+    syncChrome();
+    log(`单击 → ${state.chromeVisible ? '显示' : '隐藏'}控件（隐藏 140ms EaseInOut / 显示 160ms EaseOut，±8dp）`);
+    updateReadout();
+  }
+
+  /* ---------- stage render / motion ---------- */
+  const sv = { dragX: 0, dragY: 0, dragRot: 0, dragAlpha: 1, enterY: 0, enterScale: 1, enterAlpha: 1, adjVisible: false, adjDir: 0, adjY: 0 };
+  function applyStage() {
+    const tx = state.panX + sv.dragX;
+    const ty = state.panY + sv.dragY + sv.enterY;
+    const sc = state.zoom * sv.enterScale;
+    cardCur.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${sc}) rotate(${sv.dragRot}deg)`;
+    cardCur.style.opacity = String(clamp(sv.dragAlpha * sv.enterAlpha, 0, 1));
+    if (sv.adjVisible) {
+      cardAdj.hidden = false;
+      cardAdj.style.transform = `translate3d(0, ${sv.adjY}px, 0)`;
+      cardAdj.style.opacity = '1';
+    } else { cardAdj.hidden = true; }
+  }
+  function showBadge(op) { delBadge.classList.add('show'); delBadge.style.opacity = String(op); }
+  function hideBadge() { delBadge.classList.remove('show'); delBadge.style.opacity = ''; }
+  function resetSvg() {
+    sv.dragX = 0; sv.dragY = 0; sv.dragRot = 0; sv.dragAlpha = 1;
+    sv.enterY = 0; sv.enterScale = 1; sv.enterAlpha = 1;
+    sv.adjVisible = false; sv.adjDir = 0; sv.adjY = 0;
+    state.zoom = 1; state.panX = 0; state.panY = 0;
+    hideBadge(); cardAdj.hidden = true;
+  }
+  function updateViewerUI() {
+    if (isGroupView() && state.ctx) {
+      const rem = ctxRemaining();
+      if (!state.ctx.currentId || !rem.includes(state.ctx.currentId)) state.ctx.currentId = rem[0] || null;
+      if (rem.length === 0) {
+        groupEmpty.hidden = false; groupHeader.hidden = true;
+        groupEmptyBack.textContent = state.ctx.backLabel || '返回';
+        imgCur.removeAttribute('src'); imgLive.removeAttribute('src');
+        liveTag.classList.remove('on');
+      } else {
+        groupEmpty.hidden = true; groupHeader.hidden = false;
+        groupBack.setAttribute('aria-label', state.ctx.backLabel || '返回');
+        groupTitle.textContent = state.ctx.title;
+        const idx = rem.indexOf(state.ctx.currentId);
+        groupProgress.textContent = `${idx + 1} / ${rem.length}`;
+      }
+    } else {
+      groupEmpty.hidden = true; groupHeader.hidden = true;
+    }
+    const p = currentPhoto();
+    if (p) {
+      vDate.textContent = p.date; vPlace.textContent = p.place || '';
+      liveTag.classList.toggle('on', !!p.live);
+    } else {
+      vDate.textContent = ''; vPlace.textContent = ''; liveTag.classList.remove('on');
+    }
+    updateQueueUI();
+    updateReadout();
+  }
+  function runEnter(kind) {
+    enterAnim.cancel();
+    sv.enterY = 0; sv.enterScale = 1; sv.enterAlpha = 1;
+    if (state.reduced) {
+      enterAnim.run(120, EASE.inOut, e => { sv.enterAlpha = e; applyStage(); });
+      return;
+    }
+    const presets = {
+      next: { dur: 260, y: 0.14 * H, scale: 1, alpha: 0.72 },
+      prev: { dur: 260, y: -0.14 * H, scale: 1, alpha: 0.72 },
+      restore: { dur: 200, y: 0, scale: 0.97, alpha: 0.5 },
+      nextGroup: { dur: 180, y: 0.06 * H, scale: 1, alpha: 0 }
+    };
+    const p = presets[kind] || presets.next;
+    enterAnim.run(p.dur, EASE.out, e => {
+      const k = 1 - e;
+      sv.enterY = p.y * k;
+      sv.enterScale = p.scale + (1 - p.scale) * e;
+      sv.enterAlpha = p.alpha + (1 - p.alpha) * e;
+      applyStage();
+    }).then(ok => {
+      if (!ok) return;
+      sv.enterY = 0; sv.enterScale = 1; sv.enterAlpha = 1; applyStage();
+    });
+  }
+  function renderCurPhoto(enterKind) {
+    settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+    const p = currentPhoto();
+    if (p) {
+      imgCur.src = p.src; imgCur.alt = p.date + ' ' + (p.place || '');
+      imgLive.src = p.src;
+    } else {
+      imgCur.removeAttribute('src'); imgLive.removeAttribute('src');
+    }
+    cardCur.classList.remove('playing');
+    state.livePlaying = false;
+    cancelHold();
+    resetSvg();
+    applyStage();
+    updateViewerUI();
+    syncChrome();
+    if (enterKind && p) runEnter(enterKind);
+    updateReadout();
+  }
+
+  /* ---------- roving summary / groups ---------- */
+  function goSummary(source) {
+    state.busy = false;
+    settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+    stopLive(); cancelHold(); cancelTapTimer(); drag = null; pointers.clear(); pinch = null;
+    hideBadge(); resetSvg(); applyStage();
+    state.roving.summaryOpen = true;
+    sumY.textContent = String(state.roving.groupMarked.size);
+    summaryEl.hidden = false;
+    const red = state.reduced;
+    const frames = red ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }];
+    summaryContent.getAnimations().forEach(a => a.cancel());
+    nextGroupBtn.getAnimations().forEach(a => a.cancel());
+    summaryContent.animate(frames, { duration: red ? 120 : 220, easing: red ? CSS_EASE.inOut : CSS_EASE.out, fill: 'both' });
+    nextGroupBtn.animate(frames, { duration: red ? 120 : 220, easing: red ? CSS_EASE.inOut : CSS_EASE.out, fill: 'both' });
+    if (!toastEl.hidden) toastEl.classList.add('on-summary');
+    log(`完成一组 → 结果页淡入 ${red ? 120 : 220}ms EaseOut（${source === 'swipe' ? '组尾上滑' : source === 'mark' ? '最后一张待删' : '演示'}；触觉 CLOCK_TICK）· 清理 ${state.roving.groupMarked.size} 张`);
+    updateReadout();
+  }
+  function hideSummaryNow() {
+    state.roving.summaryOpen = false;
+    summaryEl.hidden = true;
+    summaryContent.getAnimations().forEach(a => a.cancel());
+    nextGroupBtn.getAnimations().forEach(a => a.cancel());
+  }
+  function advanceRovingGroup(kind) {
+    let guard = 0;
+    do { state.roving.groupIndex = (state.roving.groupIndex + 1) % 4; guard++; } while (rovingRemaining().length === 0 && guard < 8);
+    const rem = rovingRemaining();
+    state.roving.currentId = rem[0] || null;
+    state.roving.viewed = new Set(rem[0] ? [rem[0]] : []);
+    state.roving.groupMarked = new Set();
+    state.chromeVisible = true;
+    hideSummaryNow();
+    clearTimeout(undoTimeout); state.undo = null; hideToast();
+    syncChrome();
+    if (!rem.length) { renderCurPhoto(null); return; }
+    const enterKind = kind === 'refresh' ? 'nextGroup' : (kind || 'nextGroup');
+    renderCurPhoto(enterKind);
+    if (kind === 'refresh') log('点「流」→ 换一组：首图 180ms 淡入 + 6%H 上浮（无 loading、无总结页）');
+    else log('下一组 → 首图 180ms EaseOut 入场（≤200ms，无 loading）');
+    updateReadout();
+  }
+  function nextRovingGroup() {
+    if (!state.roving.summaryOpen) return;
+    advanceRovingGroup('nextGroup');
+  }
+  function registerUndo(id, scope) {
+    state.undo = { photoId: id, scope };
+    clearTimeout(undoTimeout);
+    undoTimeout = setTimeout(() => { if (state.undo && state.undo.photoId === id) state.undo = null; }, 3000);
+  }
+  function undoLast() {
+    const u = state.undo; if (!u) return;
+    state.undo = null; clearTimeout(undoTimeout);
+    hideToast();
+    state.pending.delete(u.photoId); updateQueueUI();
+    if (u.scope === 'roving') {
+      state.roving.groupMarked.delete(u.photoId);
+      if (state.roving.summaryOpen) { hideSummaryNow(); }
+      state.roving.currentId = u.photoId; state.roving.viewed.add(u.photoId);
+      state.busy = false;
+      renderCurPhoto('restore');
+      log('撤销 → 回原位 restore-in 200ms EaseOut（触觉 CLOCK_TICK）');
+    } else if (u.scope === 'group' && state.ctx) {
+      state.ctx.currentId = u.photoId; state.ctx.viewed.add(u.photoId);
+      groupEmpty.hidden = true;
+      state.busy = false;
+      renderCurPhoto('restore');
+      log('撤销 → 回原位 restore-in 200ms EaseOut（触觉 CLOCK_TICK）');
+    }
+    updateReadout();
+  }
+  function markPendingAfterFly() {
+    const p = currentPhoto(); if (!p) return;
+    const id = p.id;
+    if (isGroupView() && state.ctx) {
+      const before = ctxRemaining(); const idxBefore = Math.max(0, before.indexOf(id));
+      state.ctx.viewed.add(id); state.pending.add(id); updateQueueUI();
+      registerUndo(id, 'group');
+      const rem = ctxRemaining();
+      showToast('已移到待删除', { count: state.pending.size, action: 'undo', duration: 3000 });
+      if (rem.length === 0) {
+        state.ctx.currentId = null; state.busy = false;
+        resetSvg(); applyStage(); stopLive(true); updateViewerUI();
+        log('组内全部标记待删 → 显示「这一组看完了」');
+        return;
+      }
+      const nextId = rem[Math.min(idxBefore, rem.length - 1)];
+      state.ctx.currentId = nextId; state.ctx.viewed.add(nextId);
+      state.busy = false;
+      resetSvg(); renderCurPhoto('next');
+      log(`标记待删 → 组内剩 ${rem.length} 张，下一张入场 14%H / 260ms EaseOut`);
+      return;
+    }
+    const before = rovingRemaining(); const idxBefore = Math.max(0, before.indexOf(id));
+    state.roving.viewed.add(id); state.roving.groupMarked.add(id); state.pending.add(id); updateQueueUI();
+    registerUndo(id, 'roving');
+    const rem = rovingRemaining();
+    if (rem.length === 0) {
+      state.busy = false;
+      resetSvg(); applyStage(); stopLive(true);
+      goSummary('mark');
+      showToast('已移到待删除', { count: state.pending.size, action: 'undo', duration: 3000, onSummary: true });
+      log(`标记最后一张 → 结果页淡入 220ms EaseOut + 6dp（触觉 CLOCK_TICK）· 清理 ${state.roving.groupMarked.size} 张`);
+      return;
+    }
+    const nextId = rem[Math.min(idxBefore, rem.length - 1)];
+    state.roving.currentId = nextId; state.roving.viewed.add(nextId);
+    state.busy = false;
+    showToast('已移到待删除', { count: state.pending.size, action: 'undo', duration: 3000 });
+    resetSvg(); renderCurPhoto('next');
+    log(`标记待删 → 下一张入场 14%H / 260ms EaseOut（toast 3 秒撤销）`);
+  }
+
+  /* ---------- live / zoom / pinch ---------- */
+  function startLive() {
+    state.livePlaying = true;
+    cardCur.classList.add('playing');
+    log('LIVE 长按 460ms → 原图位置与尺寸播放（120ms 淡入，松手停止）');
+    updateReadout();
+  }
+  function stopLive() {
+    if (!state.livePlaying) return;
+    state.livePlaying = false;
+    cardCur.classList.remove('playing');
+    log('LIVE 松手 → 100ms 淡出回静态');
+  }
+  function maxPan(z) {
+    const p = currentPhoto(); const ar = p && p.ar ? p.ar : 4 / 3;
+    const fitW = Math.min(W, H * ar), fitH = fitW / ar;
+    return { x: Math.max(0, (fitW * z - W) / 2), y: Math.max(0, (fitH * z - H) / 2) };
+  }
+  function animateZoomTo(z1, x1, y1, ms) {
+    if (ms <= 0) { state.zoom = z1; state.panX = x1; state.panY = y1; applyStage(); return; }
+    const z0 = state.zoom, x0 = state.panX, y0 = state.panY;
+    zoomAnim.run(ms, EASE.out, e => {
+      state.zoom = z0 + (z1 - z0) * e; state.panX = x0 + (x1 - x0) * e; state.panY = y0 + (y1 - y0) * e; applyStage();
+    });
+  }
+  function toggleZoom(x, y) {
+    if (!currentPhoto()) return;
+    zoomAnim.cancel();
+    if (state.zoom <= 1.011) {
+      state.chromeVisible = false; syncChrome();
+      const b = maxPan(2);
+      const tx = clamp(W / 2 - x, -b.x, b.x), ty = clamp(H / 2 - y, -b.y, b.y);
+      animateZoomTo(2, tx, ty, state.reduced ? 0 : 220);
+      log(`双击 → 2× 以点按位置为中心${state.reduced ? '（直接就位）' : ' · 220ms EaseOut'}`);
+    } else {
+      animateZoomTo(1, 0, 0, state.reduced ? 0 : 220);
+      log(`双击 → 还原 1×${state.reduced ? '' : ' · 220ms EaseOut'}`);
+    }
+    updateReadout();
+  }
+  function cancelTapTimer() { if (singleTapTimer) { clearTimeout(singleTapTimer); singleTapTimer = null; } }
+  function cancelHold() { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } }
+  function handleTap(x, y) {
+    const now = performance.now();
+    if (lastTap && now - lastTap.time <= 300 && Math.hypot(x - lastTap.x, y - lastTap.y) <= 28) {
+      cancelTapTimer(); lastTap = null; toggleZoom(x, y); return;
+    }
+    lastTap = { x, y, time: now }; cancelTapTimer();
+    singleTapTimer = setTimeout(() => {
+      if (lastTap && lastTap.time === now) { lastTap = null; toggleChrome(); }
+    }, 300);
+  }
+  function startPinch() {
+    const pts = [...pointers.values()].slice(-2); if (pts.length < 2) return;
+    cancelHold(); drag = null; hideBadge(); stopLive();
+    const a = pts[0], b = pts[1]; const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    pinch = { startDist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), startZoom: state.zoom, startPanX: state.panX, startPanY: state.panY, startMidX: mid.x, startMidY: mid.y };
+    state.chromeVisible = false; syncChrome();
+  }
+  function updatePinch() {
+    if (!pinch) return;
+    const pts = [...pointers.values()].slice(-2); if (pts.length < 2) return;
+    const a = pts[0], b = pts[1]; const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    const z = clamp(pinch.startZoom * dist / pinch.startDist, 1, 4);
+    const cx = W / 2, cy = H / 2;
+    const ox = (pinch.startMidX - cx - pinch.startPanX) / pinch.startZoom;
+    const oy = (pinch.startMidY - cy - pinch.startPanY) / pinch.startZoom;
+    const bnd = maxPan(z);
+    state.zoom = z;
+    state.panX = clamp(mid.x - cx - z * ox, -bnd.x, bnd.x);
+    state.panY = clamp(mid.y - cy - z * oy, -bnd.y, bnd.y);
+    applyStage();
+  }
+  function endPinch() {
+    pinch = null;
+    if (pointers.size > 0) ignoreUntilAllUp = true;
+    if (state.zoom <= 1.02) {
+      state.chromeVisible = true; syncChrome();
+      const z0 = state.zoom, x0 = state.panX, y0 = state.panY;
+      if (state.reduced) { state.zoom = 1; state.panX = 0; state.panY = 0; applyStage(); }
+      else {
+        zoomAnim.run(200, EASE.out, e => {
+          const k = 1 - e;
+          state.zoom = 1 + (z0 - 1) * k; state.panX = x0 * k; state.panY = y0 * k; applyStage();
+        });
+      }
+      log(`捏合归位 → 1× / ${state.reduced ? '即时' : '200ms EaseOut'}`);
+    }
+  }
+
+  /* ---------- settle / fly helpers ---------- */
+  function snapBackX() {
+    const x0 = sv.dragX, r0 = sv.dragRot;
+    if (state.reduced) { sv.dragX = 0; sv.dragY = 0; sv.dragRot = 0; sv.dragAlpha = 1; applyStage(); log('未过阈值 · 减少动态效果：即时回位'); return; }
+    settleAnim.run(260, EASE.out, e => { const k = 1 - e; sv.dragX = x0 * k; sv.dragRot = r0 * k; sv.dragAlpha = 1; applyStage(); }).then(ok => {
+      if (!ok) return;
+      sv.dragX = 0; sv.dragY = 0; sv.dragRot = 0; sv.dragAlpha = 1; applyStage();
+    });
+    log('未过阈值 → 回位 260ms EaseOut');
+  }
+  function snapBackY(ms) {
+    const y0 = sv.dragY, a0 = sv.dragAlpha, ay0 = sv.adjY, dir = sv.adjDir, adv = sv.adjVisible;
+    if (state.reduced) {
+      sv.dragX = 0; sv.dragY = 0; sv.dragRot = 0; sv.dragAlpha = 1; sv.adjVisible = false; cardAdj.hidden = true; sv.adjDir = 0; sv.adjY = 0; applyStage();
+      log('回位 · 减少动态效果：即时复位'); return;
+    }
+    const targetAdj = dir === 1 ? H : -H;
+    settleAnim.run(ms, EASE.out, e => {
+      const k = 1 - e;
+      sv.dragX = 0; sv.dragY = y0 * k; sv.dragRot = 0;
+      sv.dragAlpha = a0 + (1 - a0) * e;
+      if (adv) sv.adjY = ay0 + (targetAdj - ay0) * e;
+      applyStage();
+    }).then(ok => {
+      if (!ok) return;
+      sv.dragX = 0; sv.dragY = 0; sv.dragRot = 0; sv.dragAlpha = 1; sv.adjVisible = false; sv.adjDir = 0; sv.adjY = 0; cardAdj.hidden = true; applyStage();
+    });
+    log(`${ms === 200 ? '边界' : '未过阈值'} → 回位 ${ms}ms EaseOut`);
+  }
+  function startSummarySwipe(dy) {
+    if (state.reduced) { resetSvg(); applyStage(); goSummary('swipe'); return; }
+    state.busy = true; hideBadge();
+    const y0 = dy, a0 = sv.dragAlpha;
+    settleAnim.run(160, EASE.out, e => {
+      sv.dragY = y0 + (-H * 0.28 - y0) * e; sv.dragAlpha = a0 * (1 - e); applyStage();
+    }).then(ok => {
+      if (!ok) { state.busy = false; return; }
+      resetSvg(); applyStage(); goSummary('swipe');
+    });
+  }
+  function switchCurrentTo(nid, dir) {
+    if (isGroupView() && state.ctx) { state.ctx.currentId = nid; state.ctx.viewed.add(nid); }
+    else { state.roving.currentId = nid; state.roving.viewed.add(nid); }
+    renderCurPhoto(null);
+  }
+  function commitVertical(d) {
+    const nid = d.neighborId; if (!nid) return;
+    const dir = d.dir;
+    state.busy = true; hideBadge();
+    if (state.reduced) {
+      state.busy = false;
+      switchCurrentTo(nid, dir);
+      sv.enterAlpha = 0; applyStage();
+      enterAnim.run(120, EASE.inOut, e => { sv.enterAlpha = e; applyStage(); });
+      log(`上下滑切换 → ${dir === 1 ? '下一张' : '上一张'}（减少动态效果：120ms 纯淡入）`);
+      return;
+    }
+    const startY = sv.dragY, startAdjY = sv.adjY;
+    const targetY = dir === 1 ? -H : H;
+    log(`上下滑切换 → ${dir === 1 ? '下一张' : '上一张'}：双卡跟手 · ${dir === 1 ? '240ms' : '240ms'} EaseOut`);
+    settleAnim.run(240, EASE.out, e => {
+      sv.dragY = startY + (targetY - startY) * e;
+      sv.adjY = startAdjY + (0 - startAdjY) * e;
+      applyStage();
+    }).then(ok => {
+      if (!ok) { state.busy = false; return; }
+      state.busy = false;
+      switchCurrentTo(nid, dir);
+    });
+  }
+  function startHorizontalFly(dir) {
+    state.busy = true; hideBadge(); cancelHold();
+    log('标记待删除 → 飞出 220ms EaseFly（1.15W / 8° / alpha .15；触觉 CONFIRM）');
+    const startX = sv.dragX, startRot = sv.dragRot;
+    const finish = () => { state.busy = false; markPendingAfterFly(dir); };
+    if (state.reduced) {
+      settleAnim.run(100, EASE.inOut, e => { sv.dragAlpha = 1 - e; applyStage(); }).then(ok => { if (ok) finish(); });
+      return;
+    }
+    settleAnim.run(220, EASE.fly, (e, raw) => {
+      sv.dragX = startX + (dir * W * 1.15 - startX) * e;
+      sv.dragRot = startRot + (dir * 8 - startRot) * e;
+      sv.dragAlpha = 1 - 0.85 * EASE.inn(raw);
+      applyStage();
+    }).then(ok => { if (ok) finish(); });
+  }
+
+  /* ---------- stage gestures ---------- */
+  let pointers = new Map(), drag = null, pinch = null, ignoreUntilAllUp = false, lastTap = null, singleTapTimer = null, holdTimer = null;
+  function localPoint(e) {
+    const r = stageView.getBoundingClientRect();
+    const sx = W / r.width, sy = H / r.height;
+    return { x: (e.clientX - r.left) * sx, y: (e.clientY - r.top) * sy };
+  }
+  function onStageDown(e) {
+    if (!viewerActive()) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    if (e.target && e.target.closest && e.target.closest('button')) return;
+    if (!infoOverlay.hidden || !confirmOverlay.hidden || !systemOverlay.hidden) return;
+    const pt = localPoint(e);
+    if (pt.x < 24 || pt.x > W - 24) return;
+    if (pointers.size === 0) { ignoreUntilAllUp = false; if (zoomAnim.active) zoomAnim.cancel(); }
+    if (state.busy && pointers.size === 0) return;
+    pointers.set(e.pointerId, pt);
+    if (pointers.size >= 2) {
+      cancelHold(); drag = null; cancelTapTimer(); lastTap = null; hideBadge(); startPinch(); return;
+    }
+    const zoomed = state.zoom > 1.011;
+    const d = { id: e.pointerId, startX: pt.x, startY: pt.y, startTime: performance.now(), axis: null, moved: false, held: false, mode: zoomed ? 'pan' : 'view', startPanX: state.panX, startPanY: state.panY, dx: 0, dy: 0, baseY: 0, baseAlpha: 1, dir: 0, neighborId: null, boundary: false, summaryPull: false };
+    if (enterAnim.active) {
+      enterAnim.cancel();
+      d.baseY = sv.enterY; d.baseAlpha = sv.enterAlpha;
+      sv.enterY = 0; sv.enterScale = 1; sv.enterAlpha = 1;
+      sv.dragY = d.baseY; sv.dragAlpha = d.baseAlpha; applyStage();
+    }
+    drag = d;
+    if (!zoomed) {
+      const p = currentPhoto();
+      if (p && p.live) {
+        cancelHold();
+        holdTimer = setTimeout(() => {
+          if (drag !== d || d.axis || d.moved || state.zoom > 1.011 || !viewerActive()) return;
+          holdTimer = null; d.held = true; startLive();
+        }, 460);
+      }
+    }
+  }
+  function onStageMove(e) {
+    if (!pointers.has(e.pointerId)) return;
+    const pt = localPoint(e); pointers.set(e.pointerId, pt);
+    if (pinch) { if (pointers.size >= 2) updatePinch(); return; }
+    const d = drag; if (!d || d.id !== e.pointerId) return;
+    const dx = pt.x - d.startX, dy = pt.y - d.startY; const dist = Math.hypot(dx, dy);
+    if (holdTimer && dist > 8) cancelHold();
+    if (d.held) return;
+    if (d.mode === 'pan') {
+      if (dist > 3) d.moved = true;
+      if (!d.moved) return;
+      const b = maxPan(state.zoom);
+      state.panX = clamp(d.startPanX + dx, -b.x, b.x);
+      state.panY = clamp(d.startPanY + dy, -b.y, b.y);
+      applyStage(); return;
+    }
+    if (ignoreUntilAllUp) return;
+    if (!d.axis && dist > 8) {
+      d.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      cancelTapTimer(); lastTap = null;
+      if (d.axis === 'y') {
+        d.dir = dy < 0 ? 1 : -1;
+        d.neighborId = getNeighbor(d.dir);
+        d.boundary = d.neighborId == null && (d.dir === -1 || isGroupView());
+        d.summaryPull = d.neighborId == null && d.dir === 1 && !isGroupView();
+        if (d.neighborId) {
+          const np = PHOTO_MAP.get(d.neighborId); imgAdj.src = np.src; imgAdj.alt = '';
+          sv.adjVisible = true; sv.adjDir = d.dir; sv.adjY = (d.dir === 1 ? H : -H) + dy;
+        } else { sv.adjVisible = false; cardAdj.hidden = true; }
+      } else { sv.adjVisible = false; cardAdj.hidden = true; }
+    }
+    if (!d.axis) return;
+    if (d.axis === 'x') {
+      d.dx = dx;
+      sv.dragX = dx; sv.dragY = d.baseY; sv.dragRot = state.reduced ? 0 : clamp(dx / W * 6, -8, 8); sv.dragAlpha = d.baseAlpha;
+      const p = clamp(Math.abs(dx) / (0.22 * W), 0, 1.6);
+      showBadge(clamp(0.55 + 0.45 * p, 0.55, 1));
+      sv.adjVisible = false; cardAdj.hidden = true;
+      applyStage();
+    } else {
+      d.dy = dy;
+      if (d.boundary) {
+        const pull = 24 * (1 - Math.exp(-Math.abs(dy) / 64));
+        sv.dragX = 0; sv.dragY = d.baseY + (dy < 0 ? -pull : pull); sv.dragRot = 0; sv.dragAlpha = 1;
+        sv.adjVisible = false; cardAdj.hidden = true; hideBadge(); applyStage();
+      } else if (d.summaryPull) {
+        sv.dragX = 0; sv.dragY = d.baseY + dy; sv.dragRot = 0; sv.dragAlpha = clamp(1 - Math.abs(dy) / H * 0.8, 0.55, 1);
+        sv.adjVisible = false; cardAdj.hidden = true; hideBadge(); applyStage();
+      } else {
+        sv.dragX = 0; sv.dragY = d.baseY + dy; sv.dragRot = 0; sv.dragAlpha = 1;
+        sv.adjVisible = true; sv.adjY = (d.dir === 1 ? H : -H) + dy;
+        hideBadge(); applyStage();
+      }
+    }
+  }
+  function onStageUp(e) {
+    if (!pointers.has(e.pointerId)) return;
+    const pt = localPoint(e); pointers.delete(e.pointerId);
+    if (pointers.size === 0) ignoreUntilAllUp = false;
+    if (pinch) { if (pointers.size < 2) endPinch(); return; }
+    const d = drag; if (!d || d.id !== e.pointerId) return;
+    drag = null; cancelHold();
+    if (d.held || state.livePlaying) { stopLive(); hideBadge(); return; }
+    if (ignoreUntilAllUp) { hideBadge(); return; }
+    const dx = pt.x - d.startX, dy = pt.y - d.startY, dist = Math.hypot(dx, dy);
+    const elapsed = Math.max(1, performance.now() - d.startTime);
+    if (d.mode === 'pan') { if (!d.moved && dist < 8) handleTap(pt.x, pt.y); return; }
+    if (d.axis === null) { if (dist < 8) handleTap(pt.x, pt.y); return; }
+    if (d.axis === 'x') {
+      const v = Math.abs(dx) / elapsed;
+      const will = Math.abs(dx) >= 0.22 * W || v >= 0.55;
+      hideBadge();
+      if (will) startHorizontalFly(dx < 0 ? -1 : 1);
+      else snapBackX();
+      return;
+    }
+    if (d.axis === 'y') {
+      hideBadge();
+      if (d.boundary) { snapBackY(200); return; }
+      const v = Math.abs(dy) / elapsed;
+      const commit = Math.abs(dy) >= 0.15 * H || v >= 0.55;
+      if (d.summaryPull) { if (commit) startSummarySwipe(dy); else snapBackY(260); return; }
+      if (!commit) { snapBackY(260); return; }
+      commitVertical(d);
+    }
+  }
+  function onStageCancel(e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) ignoreUntilAllUp = false;
+    if (pinch) { if (pointers.size < 2) endPinch(); return; }
+    const d = drag; if (!d || d.id !== e.pointerId) return;
+    drag = null; cancelHold(); hideBadge();
+    if (d.axis === 'x') snapBackX();
+    else if (d.axis === 'y') snapBackY(260);
+  }
+
+  /* ---------- 拾忆 ---------- */
+  function normalizeSearch(s) { return String(s).toLowerCase().replace(/[\s年\-/月]/g, ''); }
+  function renderShiji() {
+    const q = state.shijiQuery;
+    shijiSearch.value = q;
+    shijiClear.hidden = !q;
+    const terms = q.trim().split(/\s+/).filter(Boolean).map(normalizeSearch);
+    const match = (title) => { const nt = normalizeSearch(title); return terms.every(t => nt.includes(t)); };
+    state.lastShijiMap = new Map();
+    let html = '';
+    if (!q.trim()) {
+      state.lastShijiMap.set(ANNIVERSARY_GROUP.key, ANNIVERSARY_GROUP);
+      html += memoryCardHtml(ANNIVERSARY_GROUP);
+    }
+    const matched = MEMORY_GROUPS.filter(g => match(g.title));
+    if (q.trim() && matched.length === 0) {
+      shijiList.innerHTML = `<div class="groups-state" style="min-height:420px"><div class="empty-inner"><div class="empty-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 3-3 5 4"/></svg></div><h2>没有找到</h2></div></div>`;
+      updateReadout(); return;
+    }
+    const byYear = new Map();
+    for (const g of matched) { if (!byYear.has(g.year)) byYear.set(g.year, []); byYear.get(g.year).push(g); }
+    const years = [...byYear.keys()].sort((a, b) => b - a);
+    for (const y of years) {
+      html += `<div class="year-header">${y}年</div>`;
+      for (const g of byYear.get(y)) { state.lastShijiMap.set(g.key, g); html += memoryCardHtml(g); }
+    }
+    shijiList.innerHTML = html;
+    updateReadout();
+  }
+  function memoryCardHtml(g) {
+    return `<button class="memory-card" data-mem-key="${g.key}" aria-label="${g.title}，${g.photos.length} 张"><img src="${g.photos[0].src}" alt="" draggable="false"><div class="memory-copy"><h2>${g.title}</h2><span class="memory-count">${g.photos.length} 张</span></div></button>`;
+  }
+  function openGroupViewer({ kind, title, ids, backLabel }) {
+    clearTransientForJump();
+    state.chromeVisible = true;
+    state.ctx = { kind, title, originalIds: ids.slice(), currentId: null, viewed: new Set(), backLabel: backLabel || '返回' };
+    const rem = ctxRemaining();
+    state.ctx.currentId = rem[0] || null;
+    if (rem[0]) state.ctx.viewed.add(rem[0]);
+    state.pageStack.push('groupViewer');
+    showPage('groupViewer');
+    log(`打开组「${title}」· ${rem.length} 张（组内从当前第 1 张开始，无总结页）`);
+  }
+  function openCategory(kind) {
+    const srcIds = kind === 'screenshot' ? SCREENSHOT_IDS : LARGE_IDS;
+    const ids = srcIds.filter(id => !state.pending.has(id));
+    if (!ids.length) return;
+    openGroupViewer({ kind: 'category', title: kind === 'screenshot' ? '截图' : '大图', ids, backLabel: '返回相似照片' });
+  }
+
+  /* ---------- pages / navigation ---------- */
+  const PAGE_IDS = { settings: 'scrSettings', groupSize: 'scrGroupSize', guide: 'scrGuide', similar: 'scrSimilar', similarGroups: 'scrSimilarGroups', pending: 'scrPending', about: 'scrAbout', privacy: 'scrPrivacy' };
+  function getPageEl(page) {
+    if (page === 'home') return state.mainMode === 'roving' ? screenViewer : screenGroups;
+    if (page === 'groupViewer') return screenViewer;
+    return document.getElementById(PAGE_IDS[page]);
+  }
+  function animatePageIn(el) {
+    if (!el) return;
+    el.getAnimations().forEach(a => a.cancel());
+    const red = state.reduced;
+    const frames = red ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }];
+    el.animate(frames, { duration: red ? 120 : 180, easing: red ? CSS_EASE.inOut : CSS_EASE.out, fill: 'backwards' });
+  }
+  function updateTabs() {
+    tabRoving.setAttribute('aria-pressed', state.mainMode === 'roving' ? 'true' : 'false');
+    tabShiji.setAttribute('aria-pressed', state.mainMode === 'shiji' ? 'true' : 'false');
+  }
+  function updateSceneTabs(page) {
+    $$('.scene-tab').forEach(b => b.setAttribute('aria-selected', 'false'));
+    let key = null;
+    if (page === 'home') key = state.mainMode;
+    else if (page === 'similarGroups' || page === 'pending' || page === 'settings' || page === 'similar' || page === 'groupSize' || page === 'guide' || page === 'about' || page === 'privacy') key = page === 'similarGroups' ? 'similarGroups' : page === 'pending' ? 'pending' : 'settings';
+    const tab = key ? $(`.scene-tab[data-jump="${key}"]`) : null;
+    if (tab) tab.setAttribute('aria-selected', 'true');
+  }
+  function showPage(page, { noAnim = false } = {}) {
+    $$('.screen').forEach(el => { el.hidden = true; });
+    const target = getPageEl(page);
+    if (target) target.hidden = false;
+    topbar.hidden = page !== 'home';
+    summaryEl.hidden = !(page === 'home' && state.mainMode === 'roving' && state.roving.summaryOpen);
+    if (page === 'home') {
+      if (state.mainMode === 'roving') {
+        screenViewer.hidden = false; screenGroups.hidden = true;
+        state.chromeVisible = true; updateTabs(); syncChrome();
+        renderCurPhoto(null);
+      } else {
+        screenGroups.hidden = false; screenViewer.hidden = true;
+        app.classList.remove('chrome-hidden'); updateTabs(); renderShiji();
+      }
+    } else if (page === 'groupViewer') {
+      screenViewer.hidden = false; topbar.hidden = true;
+      app.classList.remove('chrome-hidden');
+      renderCurPhoto(null); updateViewerUI();
+    } else if (page === 'settings') { renderSettings(); }
+    else if (page === 'groupSize') { renderGroupSize(); }
+    else if (page === 'similar') { renderSimilarPage(); }
+    else if (page === 'similarGroups') { simRenderList(); }
+    else if (page === 'pending') { state.pendingViewerId = null; pendingViewer.hidden = true; renderPending(); }
+    else if (page === 'about') { renderAbout(); }
+    if (!noAnim && target) animatePageIn(target);
+    updateSceneTabs(page);
+    updateReadout();
+  }
+  function pushPage(page) {
+    hideBadge(); stopLive(); cancelHold(); cancelTapTimer(); drag = null; pointers.clear(); pinch = null;
+    state.pageStack.push(page);
+    showPage(page);
+  }
+  function popPage() {
+    if (state.pageStack.length <= 1) return;
+    const leaving = state.pageStack.pop();
+    settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+    stopLive(); hideBadge(); cancelHold(); drag = null; pointers.clear(); pinch = null; state.busy = false;
+    if (leaving === 'groupViewer') {
+      state.ctx = null; clearTimeout(undoTimeout); state.undo = null; hideToast();
+    }
+    if (leaving === 'pending') {
+      state.pendingSelecting = false; state.pendingSelected.clear(); state.pendingViewerId = null; pendingViewer.hidden = true;
+    }
+    showPage(state.pageStack[state.pageStack.length - 1]);
+  }
+  function setMainMode(mode) {
+    if (state.mainMode === mode) return;
+    if (state.pageStack[state.pageStack.length - 1] !== 'home') return;
+    settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+    stopLive(); hideBadge(); cancelHold(); drag = null; pointers.clear(); pinch = null; state.busy = false;
+    clearTimeout(undoTimeout); state.undo = null; hideToast();
+    state.mainMode = mode;
+    state.chromeVisible = true;
+    const showEl = mode === 'roving' ? screenViewer : screenGroups;
+    const hideEl = mode === 'roving' ? screenGroups : screenViewer;
+    hideEl.hidden = true; showEl.hidden = false;
+    app.classList.remove('chrome-hidden');
+    updateTabs(); syncChrome();
+    if (mode === 'roving') { renderCurPhoto(null); }
+    else { renderShiji(); }
+    const red = state.reduced;
+    showEl.getAnimations().forEach(a => a.cancel());
+    showEl.animate(red ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0 }, { opacity: 1 }], { duration: red ? 120 : 150, easing: red ? CSS_EASE.inOut : CSS_EASE.inOut, fill: 'backwards' });
+    log(`tab ${mode === 'roving' ? '拾忆→漫游' : '漫游→拾忆'}：顶栏位置/尺寸不动，内容区 150ms 交叉淡化`);
+    updateSceneTabs('home');
+    updateReadout();
+  }
+  function clearTransientForJump() {
+    settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+    simCancelAll();
+    drag = null; pointers.clear(); pinch = null; cancelHold(); cancelTapTimer(); lastTap = null;
+    hideBadge(); stopLive(); state.busy = false;
+    clearTimeout(undoTimeout); state.undo = null; hideToast();
+    infoOverlay.hidden = true; confirmOverlay.hidden = true; systemOverlay.hidden = true;
+    pendingViewer.hidden = true; state.pendingViewerId = null; state.pendingSelecting = false; state.pendingSelected.clear();
+    hideSummaryNow();
+    pendingViewer.hidden = true;
+  }
+  function jumpTo(key) {
+    clearTransientForJump();
+    state.chromeVisible = true;
+    if (key === 'roving') { state.mainMode = 'roving'; state.pageStack = ['home']; showPage('home'); }
+    else if (key === 'shiji') { state.mainMode = 'shiji'; state.pageStack = ['home']; showPage('home'); }
+    else if (key === 'settings') { state.mainMode = 'roving'; state.pageStack = ['home', 'settings']; showPage('settings'); }
+    else if (key === 'similar') { state.mainMode = 'roving'; state.pageStack = ['home', 'settings', 'similar']; showPage('similar'); }
+    else if (key === 'similarGroups') { state.mainMode = 'roving'; state.pageStack = ['home', 'settings', 'similar', 'similarGroups']; showPage('similarGroups'); }
+    else if (key === 'pending') { state.mainMode = 'roving'; state.pageStack = ['home', 'pending']; showPage('pending'); }
+    log('快捷直达：' + pageLabel());
+  }
+
+  /* ---------- settings / about / similar page ---------- */
+  function renderSettings() {
+    $('#setGroupSizeVal').textContent = `${state.groupSize} 张`;
+  }
+  function renderGroupSize() {
+    const sizes = [10, 30, 50, 100];
+    $('#groupSizeRows').innerHTML = sizes.map((size, i) => `${i ? '<div class="divider"></div>' : ''}<button class="set-row ${state.groupSize === size ? 'row-selected' : ''}" data-size="${size}" role="radio" aria-checked="${state.groupSize === size}"><span class="radio"><i></i></span><span class="set-title">${size} 张</span></button>`).join('');
+  }
+  function renderAbout() {
+    const c = state.cleanup;
+    $('#aboutSummary').textContent = `已清理 ${c.total} 张 · 估算释放 ${c.bytes} MB`;
+    $('#aboutYm').textContent = `今年 ${c.year} 张 · 本月 ${c.month} 张`;
+  }
+  function renderSimilarPage() {
+    const shotCount = SCREENSHOT_IDS.filter(id => !state.pending.has(id)).length;
+    const largeCount = LARGE_IDS.filter(id => !state.pending.has(id)).length;
+    const groupCount = simActiveGroups().length;
+    $('#simShotCount').textContent = `${shotCount} 张`;
+    $('#simLargeCount').textContent = `${largeCount} 张`;
+    $('#simGroupCount').textContent = `${groupCount} 组`;
+    $('#rowScreenshot').hidden = shotCount === 0;
+    $('#simDiv1').hidden = shotCount === 0 || (largeCount === 0 && groupCount === 0);
+    $('#rowLarge').hidden = largeCount === 0;
+    $('#simDiv2').hidden = largeCount === 0 || groupCount === 0;
+    $('#rowSimilarGroups').hidden = groupCount === 0;
+  }
+  function renderGroupSizeSelection() { renderGroupSize(); renderSettings(); }
+
+  /* ---------- 相似照片：扇形堆叠 + 顶部照片手势切换 ---------- */
+  const SIM_POSES = {
+    f: { tx: 0, ty: 0, rot: 0, scale: 1, alpha: 1, dim: 0, z: 30 },
+    r: { tx: 0, ty: 0, rot: 8, scale: 1, alpha: 1, dim: 0.24, z: 20 },
+    l: { tx: 0, ty: 0, rot: -8, scale: 1, alpha: 1, dim: 0.24, z: 10 },
+    hide: { tx: 0, ty: 4, rot: 0, scale: 0.94, alpha: 0, dim: 0.24, z: 0 },
+    hideL: { tx: 0, ty: 4, rot: -8, scale: 0.94, alpha: 0, dim: 0.24, z: 0 }
+  };
+  const SIM_CARD_W = 143.5, SIM_AXIS_LOCK = 8, SIM_DIST = 44, SIM_VEL = 0.45, SIM_MIN_FLICK = 12, SIM_SOFT_START = 72, SIM_SOFT = 0.35;
+  const simClonePose = p => ({ tx: p.tx, ty: p.ty, rot: p.rot, scale: p.scale, alpha: p.alpha, dim: p.dim, z: p.z });
+  const simLerpPose = (a, b, e) => ({ tx: a.tx + (b.tx - a.tx) * e, ty: a.ty + (b.ty - a.ty) * e, rot: a.rot + (b.rot - a.rot) * e, scale: a.scale + (b.scale - a.scale) * e, alpha: a.alpha + (b.alpha - a.alpha) * e, dim: a.dim + (b.dim - a.dim) * e, z: b.z });
+  const simDamp = dx => { const a = Math.abs(dx), s = Math.sign(dx); return a <= SIM_SOFT_START ? dx : s * (SIM_SOFT_START + (a - SIM_SOFT_START) * SIM_SOFT); };
+  let simRecs = [], simById = new Map(), simDrag = null, simPressState = null, simSuppressItem = null, simSuppressTimer = null;
+  function simRemaining(g) { return g.photos.filter(p => !state.pending.has(p.id)); }
+  function simActiveGroups() { return SIM_GROUPS.filter(g => simRemaining(g).length >= 2); }
+  function simCanonicalPose(slot) { return simClonePose(SIM_POSES[slot === 'p' || slot === 'nx' ? 'hide' : slot]); }
+  function simSlotVariant(rec, slot) {
+    const N = rec.remaining.length, k = rec.front;
+    if (slot === 'f') return k;
+    if (slot === 'r') return (k + 1) % N;
+    if (slot === 'l') return (k + 2) % N;
+    if (slot === 'p') return (k - 1 + N) % N;
+    return (k + 3) % N;
+  }
+  function simApplyPose(rec, slot, pose) {
+    const card = rec.cards[slot]; if (!card) return;
+    card.el.style.transform = `translate3d(${pose.tx.toFixed(2)}px, ${pose.ty.toFixed(2)}px, 0) rotate(${pose.rot.toFixed(3)}deg) scale(${pose.scale.toFixed(4)})`;
+    card.el.style.opacity = String(pose.alpha);
+    card.el.style.zIndex = String(pose.z);
+    card.dimEl.style.opacity = String(pose.dim);
+    rec.cur[slot] = pose;
+  }
+  function simSetCanonical(rec) {
+    for (const slot of Object.keys(rec.cards)) {
+      const card = rec.cards[slot];
+      const variant = simSlotVariant(rec, slot);
+      const src = rec.remaining[variant].src;
+      if (card.img.getAttribute('src') !== src) card.img.src = src;
+      simApplyPose(rec, slot, simCanonicalPose(slot));
+    }
+    rec.el.dataset.front = String(rec.front);
+  }
+  function simRenderList() {
+    simCancelAll();
+    const active = simActiveGroups();
+    // adjust fronts
+    for (const g of SIM_GROUPS) {
+      const rem = simRemaining(g);
+      if (rem.length >= 2) g.front = ((g.front % rem.length) + rem.length) % rem.length;
+    }
+    simRecs = []; simById.clear();
+    similarGrid.innerHTML = active.map(g => {
+      const remain = simRemaining(g);
+      const N = remain.length;
+      const slots = N === 2 ? ['f', 'r'] : N === 3 ? ['f', 'r', 'l'] : ['nx', 'p', 'l', 'r', 'f'];
+      const cards = slots.map(s => `<span class="fan-card" data-slot="${s}"><img alt="" draggable="false"><span class="card-scrim"></span><span class="card-dim"></span></span>`).join('');
+      return `<button class="fan-item" data-sim-id="${g.id}" aria-label="${g.date}，${N} 张相似照片"><span class="fan">${cards}<span class="fan-footer-scrim"></span><span class="fan-footer"><span class="stack-title">${g.date}</span><span class="stack-count">${N} 张</span></span></span></button>`;
+    }).join('');
+    similarEmpty.hidden = active.length > 0;
+    similarScroll.hidden = active.length === 0;
+    $('#simGroupCount').textContent = `${active.length} 组`;
+    similarGrid.querySelectorAll('.fan-item').forEach(el => {
+      const g = SIM_GROUPS[Number(el.dataset.simId)];
+      const remain = simRemaining(g);
+      const rec = { g, remaining: remain, front: g.front, el, cards: {}, cur: {}, trackToken: null, settleFinish: null };
+      el.querySelectorAll('.fan-card').forEach(c => { rec.cards[c.dataset.slot] = { el: c, img: c.querySelector('img'), dimEl: c.querySelector('.card-dim') }; });
+      simRecs.push(rec); simById.set(g.id, rec);
+      simSetCanonical(rec);
+    });
+    updateReadout();
+  }
+  function simFinishSettle(rec, forced) {
+    if (!rec || !rec.trackToken) return;
+    const token = rec.trackToken; token.dead = true; cancelAnimationFrame(token.raf); rec.trackToken = null;
+    const f = rec.settleFinish; rec.settleFinish = null;
+    if (f) f(forced !== false);
+  }
+  function simRunTracks(rec, tracks, finish) {
+    simFinishSettle(rec, false);
+    const token = { dead: false, raf: 0 };
+    rec.trackToken = token; rec.settleFinish = finish;
+    const prepared = [];
+    for (const tr of tracks) {
+      if (!rec.cards[tr.slot]) continue;
+      const from = simClonePose(rec.cur[tr.slot] || simCanonicalPose(tr.slot));
+      prepared.push({ slot: tr.slot, from, to: simClonePose(tr.to), dur: Math.max(1, tr.dur) });
+    }
+    for (const tr of prepared) rec.cards[tr.slot].el.style.zIndex = String(tr.to.z);
+    const t0 = performance.now();
+    const tick = now => {
+      if (token.dead) return;
+      const elapsed = now - t0; let done = true;
+      for (const tr of prepared) {
+        const raw = Math.min(1, elapsed / tr.dur);
+        const pose = simLerpPose(tr.from, tr.to, EASE.out(raw));
+        simApplyPose(rec, tr.slot, pose);
+        if (raw < 1) done = false;
+      }
+      if (!done) token.raf = requestAnimationFrame(tick);
+      else {
+        rec.trackToken = null;
+        const f = rec.settleFinish; rec.settleFinish = null;
+        if (f) f(false);
+      }
+    };
+    token.raf = requestAnimationFrame(tick);
+  }
+  function simApplyDrag(rec, dx) {
+    const N = rec.remaining.length;
+    const p = Math.min(1, Math.abs(dx) / SIM_DIST);
+    const tx = simDamp(dx);
+    simApplyPose(rec, 'f', {
+      tx, ty: 0,
+      rot: state.reduced ? 0 : clamp(tx / SIM_CARD_W * 15, -9, 9),
+      scale: state.reduced ? 1 : 1 + 0.02 * Math.min(1, Math.abs(dx) / SIM_DIST),
+      alpha: 1, dim: 0, z: 30
+    });
+    for (const slot of ['r', 'l', 'p', 'nx']) if (rec.cards[slot]) simApplyPose(rec, slot, simCanonicalPose(slot));
+    if (state.reduced || dx === 0) return;
+    const dim = 0.24 - 0.14 * p;
+    if (dx < 0) simApplyPose(rec, 'r', { tx: 0, ty: 0, rot: 8 * (1 - p), scale: 1, alpha: 1, dim, z: 20 });
+    else if (N === 2) simApplyPose(rec, 'r', { tx: 0, ty: 0, rot: 8 * (1 - p), scale: 1, alpha: 1, dim, z: 20 });
+    else if (N === 3) simApplyPose(rec, 'l', { tx: 0, ty: 0, rot: -8 * (1 - p), scale: 1, alpha: 1, dim, z: 10 });
+    else simApplyPose(rec, 'p', { tx: 0, ty: 4 * (1 - p), rot: 0, scale: 0.94 + 0.06 * p, alpha: clamp((p - 0.15) / 0.85, 0, 1), dim, z: 15 });
+  }
+  function simAnimateCancel(rec) {
+    const tracks = Object.keys(rec.cards).map(slot => ({ slot, to: simCanonicalPose(slot), dur: 220 }));
+    simRunTracks(rec, tracks, () => {
+      simSetCanonical(rec);
+      log(`连拍·相似：未过阈值 → 回弹 220ms EaseOut（正面仍 ${rec.front + 1}/${rec.remaining.length}）`);
+      updateReadout();
+    });
+  }
+  function simAnimateCommit(rec, dir) {
+    const N = rec.remaining.length; const tracks = [];
+    const add = (slot, to, dur) => { if (rec.cards[slot]) tracks.push({ slot, to, dur }); };
+    if (dir === 'next') {
+      add('f', N === 2 ? SIM_POSES.r : N === 3 ? SIM_POSES.l : SIM_POSES.hideL, 240);
+      add('r', SIM_POSES.f, 180);
+      if (N >= 3) add('l', SIM_POSES.r, 220);
+      if (N >= 4) add('nx', SIM_POSES.l, 220);
+    } else {
+      add('f', SIM_POSES.r, 240);
+      if (N === 2) add('r', SIM_POSES.f, 180);
+      else if (N === 3) { add('l', SIM_POSES.f, 180); add('r', SIM_POSES.l, 220); }
+      else { add('p', SIM_POSES.f, 180); add('r', SIM_POSES.l, 220); add('l', SIM_POSES.hideL, 200); }
+    }
+    simRunTracks(rec, tracks, () => {
+      rec.front = dir === 'next' ? (rec.front + 1) % N : (rec.front - 1 + N) % N;
+      rec.g.front = rec.front;
+      simSetCanonical(rec);
+      log(`连拍·相似：${dir === 'next' ? '左滑下一张' : '右滑上一张'} → 当前正面 ${rec.front + 1}/${N}（顶部 240ms 回到底部，新正面 180ms 就位）`);
+      updateReadout();
+    });
+  }
+  function simCommitInstant(rec, dir) {
+    const N = rec.remaining.length;
+    rec.front = dir === 'next' ? (rec.front + 1) % N : (rec.front - 1 + N) % N;
+    rec.g.front = rec.front;
+    simSetCanonical(rec);
+    log(`连拍·相似：${dir === 'next' ? '左滑下一张' : '右滑上一张'} → 当前正面 ${rec.front + 1}/${N}（减少动态效果：直接就位）`);
+    updateReadout();
+  }
+  function simVelocity(samples) {
+    if (!samples || samples.length < 2) return 0;
+    const a = samples[0], b = samples[samples.length - 1];
+    return (b.x - a.x) / Math.max(1, b.t - a.t);
+  }
+  function simPrune(samples, now) { while (samples.length > 2 && now - samples[0].t > 100) samples.shift(); }
+  function simCancelAll() {
+    for (const rec of simRecs) {
+      if (rec.trackToken) simFinishSettle(rec, true);
+      rec.el.classList.remove('dragging');
+    }
+    if (simPressState) { clearTimeout(simPressState.timer); simPressState = null; }
+    simDrag = null;
+  }
+  function simSuppressClick(el) {
+    simSuppressItem = el;
+    clearTimeout(simSuppressTimer);
+    simSuppressTimer = setTimeout(() => { simSuppressItem = null; }, 350);
+  }
+  function simOnDown(e) {
+    if (state.pageStack[state.pageStack.length - 1] !== 'similarGroups') return;
+    if (e.button !== undefined && e.button !== 0) return;
+    const el = e.target && e.target.closest ? e.target.closest('.fan-item') : null;
+    if (!el || !similarGrid.contains(el)) return;
+    const rec = simById.get(Number(el.dataset.simId)); if (!rec) return;
+    if (rec.trackToken) simFinishSettle(rec, true);
+    const now = performance.now();
+    simDrag = { rec, id: e.pointerId, startX: e.clientX, startY: e.clientY, startTime: now, axis: null, dx: 0, samples: [{ x: e.clientX, t: now }] };
+  }
+  function simOnMove(e) {
+    if (!simDrag || e.pointerId !== simDrag.id) return;
+    const now = performance.now();
+    const dx = e.clientX - simDrag.startX, dy = e.clientY - simDrag.startY;
+    const dist = Math.hypot(dx, dy);
+    if (!simDrag.axis) {
+      if (dist <= SIM_AXIS_LOCK) return;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        simDrag.axis = 'x';
+        simDrag.rec.el.classList.add('dragging');
+      } else {
+        simDrag.axis = 'y';
+        return;
+      }
+    }
+    if (simDrag.axis !== 'x') return;
+    simDrag.dx = dx;
+    simDrag.samples.push({ x: e.clientX, t: now });
+    simPrune(simDrag.samples, now);
+    simApplyDrag(simDrag.rec, dx);
+  }
+  function simOnUp(e) {
+    if (!simDrag || e.pointerId !== simDrag.id) return;
+    const d = simDrag; simDrag = null;
+    d.rec.el.classList.remove('dragging');
+    if (d.axis !== 'x') { simSuppressClick(d.rec.el); return; }
+    simSuppressClick(d.rec.el);
+    const now = performance.now();
+    const dxFinal = e.clientX - d.startX;
+    d.dx = dxFinal;
+    d.samples.push({ x: e.clientX, t: now });
+    simPrune(d.samples, now);
+    const vx = simVelocity(d.samples);
+    const dist = Math.abs(dxFinal);
+    const commit = dist >= SIM_DIST || (Math.abs(vx) >= SIM_VEL && dist >= SIM_MIN_FLICK);
+    const dir = dxFinal < 0 ? 'next' : 'prev';
+    simApplyDrag(d.rec, dxFinal);
+    if (commit) {
+      if (state.reduced) simCommitInstant(d.rec, dir);
+      else simAnimateCommit(d.rec, dir);
+    } else {
+      if (state.reduced) {
+        simSetCanonical(d.rec);
+        log('连拍·相似：未过阈值（减少动态效果：即时回位）');
+        updateReadout();
+      } else simAnimateCancel(d.rec);
+    }
+  }
+  function simOnCancel(e) {
+    if (!simDrag || e.pointerId !== simDrag.id) return;
+    const d = simDrag; simDrag = null;
+    d.rec.el.classList.remove('dragging');
+    if (d.axis === 'x') {
+      simSuppressClick(d.rec.el);
+      if (state.reduced) { simSetCanonical(d.rec); }
+      else simAnimateCancel(d.rec);
+    }
+  }
+  function openSimilarGroup(rec) {
+    const remain = rec.remaining, N = remain.length;
+    const ids = Array.from({ length: N }, (_, i) => remain[(rec.front + i) % N].id);
+    openGroupViewer({ kind: 'similar', title: rec.g.date, ids, backLabel: '返回相似组' });
+  }
+
+  /* ---------- 待删除区 ---------- */
+  function pendingItems() { return [...state.pending].map(id => PHOTO_MAP.get(id)).filter(Boolean); }
+  function renderPending() {
+    if (state.pendingViewerId != null && !state.pending.has(state.pendingViewerId)) state.pendingViewerId = null;
+    const items = pendingItems();
+    const valid = new Set(items.map(p => p.id));
+    for (const id of [...state.pendingSelected]) if (!valid.has(id)) state.pendingSelected.delete(id);
+    if (state.pendingSelecting && items.length === 0) { state.pendingSelecting = false; state.pendingSelected.clear(); }
+    if (state.pendingSelecting) {
+      pendingHead.innerHTML = `<button class="icon-btn page-back" data-pend-act="exitSel" aria-label="退出选择"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>已选 ${state.pendingSelected.size}</h1><span class="spacer"></span><button class="head-action" data-pend-act="toggleAll">${state.pendingSelected.size === items.length ? '取消全选' : '全选'}</button><button class="head-action" data-pend-act="cancelSel">取消</button>`;
+    } else {
+      pendingHead.innerHTML = `<button class="icon-btn page-back" data-pend-act="back" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>待删除</h1><span class="count">${items.length}</span><span class="spacer"></span>`;
+    }
+    if (items.length === 0) {
+      pendingBody.innerHTML = `<div class="pending-empty"><div class="empty-inner"><div class="empty-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 3-3 5 4"/></svg></div><h2>待删除区是空的</h2><button class="primary-btn" data-pend-act="continue">继续浏览</button></div></div>`;
+      pendingBar.innerHTML = '';
+    } else {
+      const tiles = items.map(p => {
+        const checked = state.pendingSelected.has(p.id);
+        return `<button class="ptile ${checked ? 'checked' : ''}" data-pend-id="${p.id}" aria-label="${state.pendingSelecting ? '选择' : '查看'} ${p.date} 的照片"><img src="${p.src}" alt="" draggable="false">${state.pendingSelecting ? `<span class="check"><svg viewBox="0 0 24 24"><path d="M5 12l4.5 4.5L19 7"/></svg></span>` : ''}</button>`;
+      }).join('');
+      pendingBody.innerHTML = `<div class="pending-grid">${tiles}</div>`;
+      if (state.pendingSelecting) pendingBar.innerHTML = `<button class="primary-btn" data-pend-act="restoreSel" ${state.pendingSelected.size === 0 ? 'disabled' : ''}>移出待删除 ${state.pendingSelected.size}</button>`;
+      else pendingBar.innerHTML = `<button class="primary-btn danger" data-pend-act="confirmDelete">确认删除 ${items.length} 张</button>`;
+    }
+    updateReadout();
+  }
+  function handlePendingAct(act) {
+    if (act === 'back') { popPage(); return; }
+    if (act === 'exitSel' || act === 'cancelSel') { state.pendingSelecting = false; state.pendingSelected.clear(); renderPending(); log('退出多选态'); return; }
+    if (act === 'continue') { state.mainMode = 'roving'; state.pageStack = ['home']; state.chromeVisible = true; showPage('home'); return; }
+    if (act === 'toggleAll') {
+      const items = pendingItems();
+      if (state.pendingSelected.size === items.length) state.pendingSelected.clear();
+      else state.pendingSelected = new Set(items.map(p => p.id));
+      renderPending(); return;
+    }
+    if (act === 'restoreSel') {
+      const ids = [...state.pendingSelected]; if (!ids.length) return;
+      ids.forEach(id => state.pending.delete(id));
+      state.pendingSelecting = false; state.pendingSelected.clear();
+      updateQueueUI(); renderPending();
+      showPhoneToast(`已移出待删除 ${ids.length} 张`);
+      log(`多选移出待删除 ${ids.length} 张 → 列表补位`);
+      return;
+    }
+    if (act === 'confirmDelete') {
+      const items = pendingItems(); if (!items.length) return;
+      confirmTitle.textContent = `删除 ${items.length} 张照片？`;
+      showOverlay(confirmOverlay);
+      log('确认删除弹层 → 遮罩 200ms / 面板 260ms EaseOut');
+      return;
+    }
+  }
+  function performDeleteAllPending() {
+    const items = pendingItems(), n = items.length; if (!n) return;
+    const tiles = $$('.ptile');
+    tiles.forEach(t => t.classList.add('removing'));
+    const finish = () => {
+      items.forEach(p => state.pending.delete(p.id));
+      state.cleanup.total += n; state.cleanup.bytes += n * 3;
+      state.cleanup.year += n; state.cleanup.month += n;
+      state.pendingSelecting = false; state.pendingSelected.clear();
+      updateQueueUI(); renderPending();
+      showToast('已移到系统最近删除', { count: n, duration: 2200 });
+      log(`删除成功 → 列表 180ms 淡出 + 缩小补位；本地清理统计 +${n} 张（触觉 CONFIRM）`);
+    };
+    if (state.reduced) finish(); else setTimeout(finish, 180);
+  }
+  function togglePendingSelected(id) {
+    if (!state.pendingSelected) state.pendingSelected = new Set();
+    if (state.pendingSelected.has(id)) state.pendingSelected.delete(id); else state.pendingSelected.add(id);
+    renderPending();
+  }
+  let pendPress = null, suppressPendingClick = false;
+  function openPendingViewer(id) {
+    state.pendingViewerId = id;
+    state.pv.zoom = 1; state.pv.panX = 0; state.pv.panY = 0;
+    renderPendingViewer(null);
+    log('打开待删除区大图（复用上下滑切换 + 双击 2× 缩放）');
+  }
+  function closePendingViewer() {
+    state.pendingViewerId = null;
+    pendingViewer.hidden = true;
+    state.pv.zoom = 1; state.pv.panX = 0; state.pv.panY = 0;
+    renderPending();
+  }
+  function applyPvTransform(animate) {
+    pvImg.style.transition = animate && !state.reduced ? 'transform 220ms cubic-bezier(0.2,0.72,0.25,1)' : 'none';
+    pvImg.style.opacity = '1';
+    pvImg.style.transform = `translate3d(${state.pv.panX}px, ${state.pv.panY}px, 0) scale(${state.pv.zoom})`;
+  }
+  function renderPendingViewer(enterDir) {
+    const items = pendingItems();
+    if (!items.length) { closePendingViewer(); return; }
+    let id = state.pendingViewerId;
+    if (!items.some(p => p.id === id)) { state.pendingViewerId = items[0].id; id = items[0].id; }
+    const p = PHOTO_MAP.get(id); const idx = items.findIndex(x => x.id === id);
+    pendingViewer.hidden = false;
+    pvImg.src = p.src; pvImg.alt = '';
+    pvProgress.textContent = `${idx + 1} / ${items.length}`;
+    pvDate.textContent = p.date; pvPlace.textContent = p.place || '';
+    state.pv.zoom = 1; state.pv.panX = 0; state.pv.panY = 0;
+    pvImg.getAnimations().forEach(a => a.cancel());
+    applyPvTransform(false);
+    if (enterDir) {
+      const red = state.reduced;
+      const frames = red ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: .6, transform: `translateY(${enterDir * H * 0.14}px)` }, { opacity: 1, transform: 'translateY(0)' }];
+      pvImg.animate(frames, { duration: red ? 120 : 260, easing: red ? CSS_EASE.inOut : CSS_EASE.out, fill: 'backwards' });
+    }
+    updateReadout();
+  }
+  let pvDrag = null, pvLastTap = null;
+  function pvLocal(e) {
+    const r = pendingViewer.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+  }
+  function pvOnDown(e) {
+    if (pendingViewer.hidden) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    if (e.target.closest && e.target.closest('button')) return;
+    const pt = pvLocal(e);
+    pvDrag = { id: e.pointerId, startX: pt.x, startY: pt.y, startTime: performance.now(), axis: null, moved: false, mode: state.pv.zoom > 1.011 ? 'pan' : 'swap', startPanX: state.pv.panX, startPanY: state.pv.panY, dx: 0, dy: 0 };
+  }
+  function pvOnMove(e) {
+    if (!pvDrag || e.pointerId !== pvDrag.id) return;
+    const pt = pvLocal(e); const dx = pt.x - pvDrag.startX, dy = pt.y - pvDrag.startY; const dist = Math.hypot(dx, dy);
+    if (pvDrag.mode === 'pan') {
+      if (dist > 3) pvDrag.moved = true;
+      if (!pvDrag.moved) return;
+      const maxX = W * (state.pv.zoom - 1) / 2, maxY = H * (state.pv.zoom - 1) / 2;
+      state.pv.panX = clamp(pvDrag.startPanX + dx, -maxX, maxX);
+      state.pv.panY = clamp(pvDrag.startPanY + dy, -maxY, maxY);
+      applyPvTransform(false); return;
+    }
+    if (!pvDrag.axis && dist > 8) {
+      pvDrag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      pvDrag.moved = true;
+      pvImg.getAnimations().forEach(a => a.cancel());
+    }
+    if (pvDrag.axis === 'y') {
+      pvDrag.dy = dy;
+      pvImg.style.transition = 'none';
+      pvImg.style.transform = `translate3d(0, ${dy}px, 0) scale(1)`;
+      pvImg.style.opacity = String(clamp(1 - Math.abs(dy) / H * 0.8, 0.55, 1));
+    }
+  }
+  function pvHandleTap(x, y) {
+    const now = performance.now();
+    if (pvLastTap && now - pvLastTap.time <= 300 && Math.hypot(x - pvLastTap.x, y - pvLastTap.y) <= 28) {
+      pvLastTap = null;
+      if (state.pv.zoom <= 1.011) { state.pv.zoom = 2; state.pv.panX = 0; state.pv.panY = 0; applyPvTransform(true); log('待删除大图：双击 → 2× 缩放（220ms EaseOut）'); }
+      else { state.pv.zoom = 1; state.pv.panX = 0; state.pv.panY = 0; applyPvTransform(true); log('待删除大图：双击 → 还原 1×'); }
+    } else { pvLastTap = { x, y, time: now }; }
+  }
+  function pvOnUp(e) {
+    if (!pvDrag || e.pointerId !== pvDrag.id) return;
+    const d = pvDrag; pvDrag = null;
+    const pt = pvLocal(e); const dx = pt.x - d.startX, dy = pt.y - d.startY, dist = Math.hypot(dx, dy);
+    const elapsed = Math.max(1, performance.now() - d.startTime);
+    if (dist < 8 && !d.moved) { pvHandleTap(pt.x, pt.y); return; }
+    if (d.mode === 'pan') return;
+    if (d.axis === 'y') {
+      if (Math.abs(dy) >= 0.15 * H || Math.abs(dy) / elapsed >= 0.55) {
+        const dir = dy < 0 ? 1 : -1;
+        const items = pendingItems(); if (items.length <= 1) { pvImg.style.transition = 'transform 220ms cubic-bezier(0.2,0.72,0.25,1), opacity 220ms'; applyPvTransform(false); return; }
+        const idx = items.findIndex(x => x.id === state.pendingViewerId);
+        state.pendingViewerId = items[(idx + dir + items.length) % items.length].id;
+        renderPendingViewer(dir);
+        log(`待删除大图：上下滑切换 → ${items[(idx + dir + items.length) % items.length].date}`);
+      } else {
+        if (state.reduced) { applyPvTransform(false); }
+        else {
+          pvImg.style.transition = 'transform 220ms cubic-bezier(0.2,0.72,0.25,1), opacity 220ms';
+          pvImg.style.transform = 'translate3d(0, 0, 0) scale(1)';
+          pvImg.style.opacity = '1';
+        }
+      }
+    }
+  }
+  function pvOnCancel(e) { if (pvDrag && e.pointerId === pvDrag.id) { pvDrag = null; applyPvTransform(false); } }
+
+  /* ---------- overlays ---------- */
+  function showOverlay(overlay) {
+    overlay.hidden = false;
+    const scrim = overlay.querySelector('.scrim-btn'), panel = overlay.querySelector('.sheet-panel');
+    const red = state.reduced;
+    scrim.getAnimations().forEach(a => a.cancel()); panel.getAnimations().forEach(a => a.cancel());
+    scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: red ? 120 : 200, easing: CSS_EASE.out, fill: 'both' });
+    panel.animate(red ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }], { duration: red ? 120 : 260, easing: red ? CSS_EASE.inOut : CSS_EASE.out, fill: 'both' });
+  }
+  function hideOverlay(overlay) {
+    if (overlay.hidden) return;
+    const panel = overlay.querySelector('.sheet-panel'); const red = state.reduced;
+    if (!panel) { overlay.hidden = true; return; }
+    panel.getAnimations().forEach(a => a.cancel());
+    const anim = panel.animate(red ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'translateY(0)' }, { transform: 'translateY(100%)' }], { duration: red ? 120 : 180, easing: red ? CSS_EASE.inOut : CSS_EASE.inn, fill: 'forwards' });
+    anim.onfinish = () => { overlay.hidden = true; panel.getAnimations().forEach(a => a.cancel()); };
+  }
+  function openInfo(photo) {
+    if (!photo) return;
+    state.infoPhoto = photo;
+    infoTime.textContent = photo.date;
+    infoPlace.textContent = photo.place || '未记录';
+    infoFile.textContent = '4032 × 3024 · 3.2 MB · JPEG';
+    infoCam.textContent = '26 mm · f/1.8 · 1/120 s · ISO 100';
+    infoPathText.textContent = `/storage/emulated/0/DCIM/Camera/IMG_${photo.id}.jpg`;
+    showOverlay(infoOverlay);
+    log('打开信息蒙层（遮罩 200ms / 面板 260ms EaseOut）');
+  }
+
+  /* ---------- events ---------- */
+  // stage gestures
+  stageView.addEventListener('pointerdown', onStageDown);
+  window.addEventListener('pointermove', onStageMove);
+  window.addEventListener('pointerup', onStageUp);
+  window.addEventListener('pointercancel', onStageCancel);
+  stageView.addEventListener('contextmenu', e => e.preventDefault());
+
+  // brand / tabs / gear / queue / info
+  brandBtn.addEventListener('click', () => {
+    const top = state.pageStack[state.pageStack.length - 1];
+    if (top !== 'home') return;
+    if (state.mainMode === 'roving') {
+      if (state.roving.summaryOpen) return;
+      advanceRovingGroup('refresh');
+    } else {
+      const g = MEMORY_GROUPS[Math.floor(Math.random() * MEMORY_GROUPS.length)];
+      openGroupViewer({ kind: 'shiji', title: g.title, ids: g.photos.map(p => p.id), backLabel: '返回拾忆' });
+      log(`拾忆模式点「流」→ 随机进入一组回忆「${g.title}」`);
+    }
+  });
+  tabRoving.addEventListener('click', () => setMainMode('roving'));
+  tabShiji.addEventListener('click', () => setMainMode('shiji'));
+  gearBtn.addEventListener('click', () => { pushPage('settings'); log('设置入口 → 页面 180ms 淡入 + 8dp（返回 120ms）'); });
+  $$('[data-queue]').forEach(btn => btn.addEventListener('click', () => {
+    if (state.pageStack[state.pageStack.length - 1] === 'pending') return;
+    hideBadge(); stopLive(); clearTimeout(undoTimeout); state.undo = null; hideToast();
+    state.pendingSelecting = false; state.pendingSelected.clear(); state.pendingViewerId = null;
+    pushPage('pending');
+    log(`待删除区入口 → 页面 180ms 淡入（当前待删 ${state.pending.size} 张）`);
+  }));
+  infoBtn.addEventListener('click', () => openInfo(currentPhoto()));
+  groupBack.addEventListener('click', () => popPage());
+  groupEmptyBack.addEventListener('click', () => popPage());
+  nextGroupBtn.addEventListener('click', nextRovingGroup);
+  toastUndo.addEventListener('click', undoLast);
+
+  // page back / overlay close delegation
+  app.addEventListener('click', e => {
+    const back = e.target.closest('[data-back]');
+    if (back) { popPage(); return; }
+    const close = e.target.closest('[data-close]');
+    if (close) {
+      const t = close.dataset.close;
+      if (t === 'info') hideOverlay(infoOverlay);
+      else if (t === 'confirm') hideOverlay(confirmOverlay);
+      return;
+    }
+  });
+  document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); popPage(); }));
+
+  // settings rows
+  $('#rowGroupSize').addEventListener('click', () => { pushPage('groupSize'); log('每组张数设置（从下一组生效）'); });
+  $('#rowFolders').addEventListener('click', () => { showPhoneToast('文件夹范围（原型未展开）'); log('文件夹范围入口（原型未展开）'); });
+  $('#rowGuide').addEventListener('click', () => { pushPage('guide'); log('手势说明 6 条（图标 + 一句话）'); });
+  $('#rowSimilar').addEventListener('click', () => { pushPage('similar'); log('相似照片入口（截图 / 大图 / 连拍·相似）'); });
+  $('#rowPrivacy').addEventListener('click', () => { pushPage('privacy'); });
+  $('#rowAbout').addEventListener('click', () => { pushPage('about'); log('关于 · 读取真实版本 1.15 + 本地清理统计'); });
+  $('#groupSizeRows').addEventListener('click', e => {
+    const btn = e.target.closest('[data-size]'); if (!btn) return;
+    state.groupSize = Number(btn.dataset.size);
+    renderGroupSizeSelection();
+    showPhoneToast(`每组 ${state.groupSize} 张 · 从下一组开始生效`);
+    log(`每组张数改为 ${state.groupSize} 张（从下一组生效，不打断当前组）`);
+  });
+  $('#rowScreenshot').addEventListener('click', () => { log('打开「截图」清理组（复用卡片流，无总结页）'); openCategory('screenshot'); });
+  $('#rowLarge').addEventListener('click', () => { log('打开「大图」清理组（复用卡片流，无总结页）'); openCategory('large'); });
+  $('#rowSimilarGroups').addEventListener('click', () => { pushPage('similarGroups'); log('连拍·相似：2 列扇形堆叠 · 左右拖顶部照片切换（点击进入组内）'); });
+
+  // shiji
+  shijiSearch.addEventListener('input', () => { state.shijiQuery = shijiSearch.value; renderShiji(); shijiList.scrollTop = 0; });
+  shijiClear.addEventListener('click', () => { state.shijiQuery = ''; renderShiji(); shijiList.scrollTop = 0; });
+  shijiList.addEventListener('click', e => {
+    const card = e.target.closest('.memory-card'); if (!card) return;
+    const g = state.lastShijiMap.get(card.dataset.memKey); if (!g) return;
+    openGroupViewer({ kind: 'shiji', title: g.title, ids: g.photos.map(p => p.id), backLabel: '返回拾忆' });
+  });
+
+  // fan stack sim
+  similarGrid.addEventListener('pointerdown', simOnDown);
+  window.addEventListener('pointermove', simOnMove);
+  window.addEventListener('pointerup', simOnUp);
+  window.addEventListener('pointercancel', simOnCancel);
+  similarGrid.addEventListener('click', e => {
+    const el = e.target.closest('.fan-item'); if (!el) return;
+    if (simSuppressItem === el) { simSuppressItem = null; return; }
+    const rec = simById.get(Number(el.dataset.simId)); if (!rec) return;
+    openSimilarGroup(rec);
+    log(`点按一摞「${rec.g.date}」→ 进入组内卡片流，从当前正面 ${rec.front + 1}/${rec.remaining.length} 开始`);
+  });
+
+  // pending page
+  $('#scrPending').addEventListener('click', e => {
+    const act = e.target.closest('[data-pend-act]');
+    if (act) { handlePendingAct(act.dataset.pendAct); return; }
+    const tile = e.target.closest('.ptile');
+    if (tile) {
+      if (suppressPendingClick) { suppressPendingClick = false; return; }
+      const id = tile.dataset.pendId;
+      if (state.pendingSelecting) { togglePendingSelected(id); log(`多选：${state.pendingSelected.has(id) ? '选中' : '取消'} ${PHOTO_MAP.get(id).date}（已选 ${state.pendingSelected.size}）`); }
+      else openPendingViewer(id);
+    }
+  });
+  pendingBody.addEventListener('pointerdown', e => {
+    if (state.pageStack[state.pageStack.length - 1] !== 'pending') return;
+    if (state.pendingSelecting) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    const tile = e.target.closest('.ptile'); if (!tile) return;
+    pendPress = { tile, id: e.pointerId, x: e.clientX, y: e.clientY, timer: 0 };
+    pendPress.timer = setTimeout(() => {
+      if (!pendPress) return;
+      const id = tile.dataset.pendId;
+      pendPress = null;
+      suppressPendingClick = true;
+      state.pendingSelecting = true; state.pendingSelected = new Set([id]);
+      renderPending();
+      log('长按缩略图 → 进入多选态（标题变「已选 N」+ 全选 / 取消）');
+    }, 450);
+  });
+  window.addEventListener('pointermove', e => { if (!pendPress || e.pointerId !== pendPress.id) return; if (Math.hypot(e.clientX - pendPress.x, e.clientY - pendPress.y) > 8) { clearTimeout(pendPress.timer); pendPress = null; } });
+  window.addEventListener('pointerup', e => {
+    if (pendPress && e.pointerId === pendPress.id) { clearTimeout(pendPress.timer); pendPress = null; }
+    if (suppressPendingClick) setTimeout(() => { suppressPendingClick = false; }, 80);
+  });
+  window.addEventListener('pointercancel', e => { if (pendPress) { clearTimeout(pendPress.timer); pendPress = null; } suppressPendingClick = false; });
+
+  // confirm / system
+  confirmDeleteBtn.addEventListener('click', () => {
+    hideOverlay(confirmOverlay);
+    const n = pendingItems().length;
+    if (!n) return;
+    sysDesc.textContent = `${n} 张照片将在 30 天内可恢复。`;
+    systemOverlay.hidden = false;
+    log('系统确认弹窗（模拟）');
+  });
+  sysCancel.addEventListener('click', () => { systemOverlay.hidden = true; log('已取消系统删除（不计数）'); });
+  sysAllow.addEventListener('click', () => { systemOverlay.hidden = true; performDeleteAllPending(); });
+
+  // info overlay path
+  infoPath.addEventListener('click', () => {
+    hideOverlay(infoOverlay);
+    showPhoneToast('已打开系统相册当前照片（原型模拟）');
+    log('点击文件路径 → 直接打开系统相册并定位当前照片（无文件夹入口）');
+  });
+
+  // pending viewer
+  pendingViewer.addEventListener('pointerdown', pvOnDown);
+  window.addEventListener('pointermove', pvOnMove);
+  window.addEventListener('pointerup', pvOnUp);
+  window.addEventListener('pointercancel', pvOnCancel);
+  pvBack.addEventListener('click', closePendingViewer);
+  pvInfo.addEventListener('click', () => openInfo(PHOTO_MAP.get(state.pendingViewerId)));
+  pvRestore.addEventListener('click', () => {
+    const id = state.pendingViewerId; if (!id) return;
+    const itemsBefore = pendingItems(); const idx = Math.max(0, itemsBefore.findIndex(p => p.id === id));
+    state.pending.delete(id); updateQueueUI();
+    const remain = pendingItems();
+    showPhoneToast('已移出待删除');
+    log(`移出待删除 → ${PHOTO_MAP.get(id).date}`);
+    if (!remain.length) { closePendingViewer(); return; }
+    state.pendingViewerId = remain[Math.min(idx, remain.length - 1)].id;
+    renderPendingViewer(idx < remain.length ? 1 : -1);
+  });
+
+  // panel controls
+  $$('.scene-tab').forEach(b => b.addEventListener('click', () => jumpTo(b.dataset.jump)));
+  function syncReduced() {
+    toggleReduced.setAttribute('aria-pressed', state.reduced ? 'true' : 'false');
+    app.classList.toggle('reduced', state.reduced);
+  }
+  toggleReduced.addEventListener('click', () => {
+    state.reduced = !state.reduced;
+    syncReduced();
+    log(`减少动态效果：${state.reduced ? '开（位移/旋转/飞出取消，仅 120ms 淡入淡出或直接就位）' : '关'}`);
+  });
+  btnReset.addEventListener('click', () => { window.location.reload(); });
+  $('#ptabFeatures').addEventListener('click', () => { $('#ptabFeatures').setAttribute('aria-selected', 'true'); $('#ptabMotion').setAttribute('aria-selected', 'false'); $('#panelFeatures').hidden = false; $('#panelMotion').hidden = true; });
+  $('#ptabMotion').addEventListener('click', () => { $('#ptabFeatures').setAttribute('aria-selected', 'false'); $('#ptabMotion').setAttribute('aria-selected', 'true'); $('#panelFeatures').hidden = true; $('#panelMotion').hidden = false; });
+
+  // keyboard shortcut for tests/reviewers: R reset? no.
+
+  // expose debug / test hook
+  window.__liuProto = {
+    state,
+    jumpTo,
+    snapshot() {
+      const top = state.pageStack[state.pageStack.length - 1];
+      return {
+        v: '1.15',
+        page: top,
+        mainMode: state.mainMode,
+        stack: state.pageStack.slice(),
+        roving: { groupIndex: state.roving.groupIndex, currentId: state.roving.currentId, remaining: rovingRemaining(), viewed: [...state.roving.viewed], marked: [...state.roving.groupMarked], summaryOpen: state.roving.summaryOpen },
+        ctx: state.ctx ? { kind: state.ctx.kind, title: state.ctx.title, currentId: state.ctx.currentId, remaining: ctxRemaining() } : null,
+        pendingCount: state.pending.size,
+        pendingIds: [...state.pending],
+        pendingSelecting: state.pendingSelecting,
+        pendingSelected: [...state.pendingSelected],
+        pendingViewerId: state.pendingViewerId,
+        summaryVisible: !summaryEl.hidden,
+        sumY: sumY.textContent,
+        groupEmptyVisible: !groupEmpty.hidden,
+        toastVisible: !toastEl.hidden && toastEl.classList.contains('show'),
+        toastText: toastText.textContent,
+        toastCount: toastCount.textContent,
+        undo: state.undo ? { ...state.undo } : null,
+        chromeHidden: app.classList.contains('chrome-hidden'),
+        zoom: state.zoom,
+        panX: state.panX,
+        panY: state.panY,
+        livePlaying: state.livePlaying,
+        reduced: state.reduced,
+        infoOpen: !infoOverlay.hidden,
+        confirmOpen: !confirmOverlay.hidden,
+        systemOpen: !systemOverlay.hidden,
+        shijiQuery: state.shijiQuery,
+        shijiCards: $$('#shijiList .memory-card').length,
+        shijiYears: $$('#shijiList .year-header').map(x => x.textContent),
+        groupSize: state.groupSize,
+        cleanup: { ...state.cleanup },
+        simGroups: simActiveGroups().length,
+        simFronts: simRecs.map(r => ({ id: r.g.id, N: r.remaining.length, front: r.front })),
+        cardTransform: cardCur.style.transform,
+        cardOpacity: cardCur.style.opacity,
+        adjHidden: cardAdj.hidden,
+        log: logLines.slice(-18)
+      };
+    }
+  };
+
+  /* ---------- boot ---------- */
+  syncReduced();
+  state.roving.currentId = rovingRemaining()[0] || null;
+  updateQueueUI();
+  showPage('home', { noAnim: true });
+  log('原型就绪：流 App v1.15 统一原型（界面 + 动效 + 相似堆叠 B + 顶部滑切）');
+
+})();
+</script>
+</body>
+</html>
