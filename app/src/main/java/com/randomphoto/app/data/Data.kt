@@ -43,11 +43,14 @@ val PhotoEntity.fullPath: String get() = PhotoFormat.fullPath(relativePath, disp
 data class PhotoSyncKey(
     @ColumnInfo(name = "id") val id: Long, @ColumnInfo(name = "dateModifiedMs") val dateModifiedMs: Long,
     @ColumnInfo(name = "exifIndexed") val exifIndexed: Boolean, )
+data class CityRecalcRow(val id: Long, val lat: Double, val lng: Double, val city: String?)
 @Dao interface PhotoDao {
     @Query("SELECT * FROM photo") fun observeAll(): Flow<List<PhotoEntity>>
     @Query("SELECT * FROM photo WHERE id = :id") fun observeById(id: Long): Flow<PhotoEntity?>
     @Query("SELECT * FROM photo WHERE id IN (:ids)") suspend fun getByIds(ids: List<Long>): List<PhotoEntity>
     @Query("SELECT id, dateModifiedMs, exifIndexed FROM photo") suspend fun loadSyncKeys(): List<PhotoSyncKey>
+    @Query("SELECT id, lat, lng, city FROM photo WHERE lat IS NOT NULL AND lng IS NOT NULL") suspend fun cityRecalcRows(): List<CityRecalcRow>
+    @Query("UPDATE photo SET city = :city WHERE id = :id AND lat = :lat AND lng = :lng AND (city IS NULL OR city != :city)") suspend fun updateCity(id: Long, lat: Double, lng: Double, city: String)
     @Query("SELECT id FROM photo WHERE city IS NULL AND lat IS NOT NULL") suspend fun idsWithGpsMissingCity(): List<Long>
     @Query("SELECT id FROM photo WHERE lat IS NULL") suspend fun idsMissingGps(): List<Long>
     @Query("SELECT id FROM photo WHERE dHashIndexed = 0 ORDER BY dateModifiedMs DESC LIMIT :limit") suspend fun unindexedHashIds(limit: Int): List<Long>
@@ -124,6 +127,7 @@ class PhotoRepository(context: Context) {
     private val deckDao = db.deckDao()
     private val pendingDao = db.pendingDeleteDao()
     private val cleanupDao = db.cleanupStatDao()
+    private val cityPrefs = appContext.getSharedPreferences(CITY_RECALC_PREFS, Context.MODE_PRIVATE)
     val photos: Flow<List<PhotoEntity>> = photoDao.observeAll()
     val cleanupStats: Flow<List<CleanupStatEntity>> = cleanupDao.observeAll()
     val pendingPhotos: Flow<List<PhotoEntity>> = pendingDao.observePendingPhotos()
@@ -137,6 +141,25 @@ class PhotoRepository(context: Context) {
     suspend fun getPhotos(ids: List<Long>): List<PhotoEntity> = if (ids.isEmpty()) emptyList() else ids.distinct().chunked(500).flatMap { photoDao.getByIds(it) }
     suspend fun idsWithGpsMissingCity(): List<Long> = photoDao.idsWithGpsMissingCity()
     suspend fun idsMissingGps(): List<Long> = photoDao.idsMissingGps()
+    /**
+     * 数据集版本升级后后台重算有 GPS 的存量照片 city：仅更新 city 字段，不重写其它字段；
+     * 低优先级单线程分批写回，可在浏览时并行执行；SQL 带 lat/lng 条件避免覆盖并发 EXIF 结果。
+     * 全部完成后才记录版本号；中断/失败下次启动重跑（幂等，city 未变不写）。
+     */
+    suspend fun recalcCitiesIfNeeded() {
+        if (!CityRules.needsRecalc(cityPrefs.getInt(KEY_CITY_DATASET_VERSION, 0))) return
+        withContext(cityDispatcher) {
+            val rows = photoDao.cityRecalcRows()
+            rows.chunked(CITY_RECALC_BATCH).forEach { chunk ->
+                val updates = CityRules.planCityUpdates(chunk.map { CityRules.PhotoCity(it.id, it.lat, it.lng, it.city) }) { lat, lng -> CityDatabase.cityAt(appContext, lat, lng) }
+                if (updates.isNotEmpty()) db.withTransaction {
+                    updates.forEach { u -> photoDao.updateCity(u.id, u.lat, u.lng, u.city) }
+                }
+                delay(CITY_RECALC_BATCH_DELAY_MS)
+            }
+            cityPrefs.edit().putInt(KEY_CITY_DATASET_VERSION, CityRules.DATASET_VERSION).apply()
+        }
+    }
     /**
      * 第一段：MediaStore 分页元数据快扫，过滤 IS_PENDING=0、IS_TRASHED=0；清理系统中已不存在的记录（含待删除区）。
      * 使用 (DATE_MODIFIED, _ID) 键集分页，避免大相册 OFFSET 扫描。返回需要 EXIF 索引的 id。
@@ -356,33 +379,40 @@ class PhotoRepository(context: Context) {
     companion object {
         private const val PAGE_SIZE = 500; private const val EXIF_CONCURRENCY = 12; private const val EXIF_BATCH = 100; private const val HEADER_BYTES = 64 * 1024
         private const val HASH_BATCH = 40; private const val HASH_BATCH_DELAY_MS = 60L
+        private const val CITY_RECALC_PREFS = "city_dataset"; private const val KEY_CITY_DATASET_VERSION = "dataset_version"
+        private const val CITY_RECALC_BATCH = 200; private const val CITY_RECALC_BATCH_DELAY_MS = 20L
         private val hashDispatcher: CoroutineDispatcher = Executors.newSingleThreadExecutor { runnable ->
             Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); runnable.run() }, "dHashIndex").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        private val cityDispatcher: CoroutineDispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); runnable.run() }, "cityRecalc").apply { isDaemon = true }
         }.asCoroutineDispatcher()
         private val headerBuffer = object : ThreadLocal<ByteArray>() { override fun initialValue() = ByteArray(HEADER_BYTES) }
         private val P_HDRGM = "hdrgm".toByteArray(); private val P_ISO21496 = "urn:iso:std:iso:ts:21496".toByteArray()
         private val P_MICROVIDEO = "microvideo".toByteArray(); private val P_MOTIONPHOTO = "motionphoto".toByteArray(); private val P_GCAMERA = "gcamera:motion".toByteArray()
     }
 }
-// ---- 离线城市库（GeoNames cities15000，CC BY 4.0）：首次需要时在 IO 线程加载并常驻内存，不联网 ----
+// ---- 离线城市库（GeoNames 重建城市级数据集，CC BY 4.0；见 tools/build_cities.py）：首次需要时在 IO 线程加载并常驻内存，不联网 ----
 object CityDatabase {
     private const val ASSET_NAME = "cities15000.tsv"
     @Volatile private var index: CityIndex? = null
+    /** 无 GPS 坐标返回 null；60km 内无城市返回「未知地点」。 */
     fun cityAt(context: Context, lat: Double, lng: Double): String? {
         if (lat.isNaN() || lng.isNaN()) return null
         val current = index ?: synchronized(this) { index ?: load(context.applicationContext).also { index = it } }
-        return current.nearest(lat, lng)
+        return CityRules.cityOrUnknown(current, lat, lng)
     }
     private fun load(context: Context): CityIndex {
-        val points = ArrayList<CityPoint>(35000)
-        context.assets.open(ASSET_NAME).bufferedReader().useLines { lines -> lines.forEach { line -> val first = line.indexOf('\t'); val second = if (first > 0) line.indexOf('\t', first + 1) else -1
-                if (second <= 0) return@forEach
-                val lat = line.substring(0, first).toDoubleOrNull() ?: return@forEach
-                val lng = line.substring(first + 1, second).toDoubleOrNull() ?: return@forEach
-                val name = line.substring(second + 1).trim()
-                if (name.isNotEmpty()) points.add(CityPoint(lat, lng, name))
-            }
-        }
+        val points = ArrayList<CityPoint>(4096)
+        context.assets.open(ASSET_NAME).bufferedReader().useLines { lines -> lines.forEach { line ->
+            val parts = line.split('\t')
+            if (parts.size < 6) return@forEach
+            val lat = parts[0].toDoubleOrNull() ?: return@forEach
+            val lng = parts[1].toDoubleOrNull() ?: return@forEach
+            val name = parts[2].trim()
+            val pop = parts[5].toLongOrNull() ?: 0L
+            if (name.isNotEmpty()) points.add(CityPoint(lat, lng, name, pop))
+        } }
         return CityIndex(points)
     }
 }

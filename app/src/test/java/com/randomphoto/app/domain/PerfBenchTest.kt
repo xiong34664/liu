@@ -81,10 +81,10 @@ class PerfBenchTest {
             File("app/src/main/assets/cities15000.tsv"),
         )
         val file = candidates.firstOrNull { it.exists() } ?: error("cities15000.tsv missing")
-        val points = ArrayList<CityPoint>(35000)
+        val points = ArrayList<CityPoint>(4096)
         file.forEachLine { line ->
             val parts = line.split('\t')
-            if (parts.size == 3) points.add(CityPoint(parts[0].toDouble(), parts[1].toDouble(), parts[2]))
+            if (parts.size >= 6) points.add(CityPoint(parts[0].toDouble(), parts[1].toDouble(), parts[2], parts[5].toLongOrNull() ?: 0L))
         }
         return points
     }
