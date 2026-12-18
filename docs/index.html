@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>流 — 随机分组刷自己的相册</title>
+<meta name="description" content="流：一款 Android 本地相册应用，随机分组浏览照片、左右滑标记待删除、拾忆按城市×月份重看旧照片。不联网、无账号、不上传。">
+<meta property="og:title" content="流 — 随机分组刷自己的相册">
+<meta property="og:description" content="流：一款 Android 本地相册应用，随机分组浏览照片、左右滑标记待删除、拾忆按城市×月份重看旧照片。不联网、无账号、不上传。">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='PingFang SC,Noto Sans SC,sans-serif' font-size='32' fill='%23fff'%3E流%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#000; --surface:#111; --surface2:#17171a; --line:#242426;
+  --text:#fff; --muted:#b8b8bd; --dim:#75757c;
+  --accent:#ff625b; /* 只用于「待删除」语义 */
+  --max:1040px;
+  --radius:14px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased; line-height:1.65; font-size:16px;
+}
+a{color:inherit; text-decoration:none}
+a:hover{opacity:.82}
+.wrap{max-width:var(--max); margin:0 auto; padding:0 24px}
+header.site{
+  position:sticky; top:0; z-index:10;
+  background:rgba(0,0,0,.82); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid rgba(255,255,255,.06);
+}
+header.site .wrap{display:flex; align-items:center; justify-content:space-between; height:64px}
+.brand{font-size:22px; font-weight:700; letter-spacing:.06em}
+nav{display:flex; align-items:center; gap:22px; font-size:14px; color:var(--muted)}
+nav a:hover{color:var(--text)}
+.nav-cta{
+  display:inline-flex; align-items:center; height:36px; padding:0 16px;
+  border-radius:999px; background:#fff; color:#090909; font-weight:650; font-size:14px;
+}
+.hero{padding:92px 0 72px; text-align:center}
+.hero-mark{font-size:clamp(80px,16vw,132px); font-weight:700; line-height:1; letter-spacing:.04em; margin:0}
+.hero h1{font-size:clamp(22px,3.4vw,32px); font-weight:600; margin:22px 0 12px; letter-spacing:.02em}
+.hero p.lead{max-width:620px; margin:0 auto; color:var(--muted); font-size:16px}
+.hero-actions{display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:32px}
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  height:48px; padding:0 22px; border-radius:999px; font-weight:650; font-size:15px;
+  transition:transform .12s ease, background .14s ease;
+}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:#fff; color:#090909}
+.btn-primary:hover{background:#e9e9ec; opacity:1}
+.btn-ghost{border:1px solid #2c2c30; color:#fff; background:#111}
+.btn-ghost:hover{background:#1a1a1d; opacity:1}
+.hero-note{margin-top:18px; color:var(--dim); font-size:13px}
+.tag-row{display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:26px}
+.tag{padding:6px 12px; border:1px solid var(--line); border-radius:999px; color:var(--muted); font-size:13px}
+
+section{padding:72px 0; border-top:1px solid rgba(255,255,255,.06)}
+.eyebrow{color:var(--dim); font-size:13px; letter-spacing:.14em; text-transform:uppercase; margin:0 0 10px}
+h2{font-size:clamp(24px,4vw,34px); margin:0 0 14px; letter-spacing:.01em; line-height:1.25}
+.sec-lead{color:var(--muted); max-width:680px; margin:0 0 40px}
+
+.grid{display:grid; grid-template-columns:repeat(3,1fr); gap:16px}
+.card{
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+  padding:26px 24px 24px; min-height:210px; display:flex; flex-direction:column;
+}
+.card .k{font-size:13px; color:var(--dim); letter-spacing:.08em; margin-bottom:16px}
+.card h3{margin:0 0 10px; font-size:19px; font-weight:650}
+.card p{margin:0; color:var(--muted); font-size:14.5px}
+.card ul{margin:0; padding:0; list-style:none; color:var(--muted); font-size:14.5px}
+.card li{padding-left:16px; position:relative}
+.card li::before{content:""; position:absolute; left:0; top:.72em; width:5px; height:5px; border-radius:50%; background:#4a4a50}
+.card li + li{margin-top:7px}
+.card .stack{
+  width:86px; height:86px; position:relative; margin-bottom:20px;
+}
+.card .stack span{
+  position:absolute; inset:0; border-radius:10px; border:1px solid #2a2a2e; background:#161619;
+  transform-origin:50% 84%;
+}
+.card .stack span:nth-child(1){transform:rotate(-8deg) translateY(3px); opacity:.55}
+.card .stack span:nth-child(2){transform:rotate(8deg) translateY(3px); opacity:.75}
+.card .stack span:nth-child(3){background:#232327; border-color:#3a3a40; display:grid; place-items:center; font-size:22px; color:#d7d7dc}
+
+.gestures{display:grid; grid-template-columns:repeat(3,1fr); gap:12px}
+.gesture{
+  background:var(--surface); border:1px solid var(--line); border-radius:12px;
+  padding:18px 18px 16px;
+}
+.gesture strong{display:block; font-size:14.5px; font-weight:650; margin-bottom:4px}
+.gesture span{color:var(--muted); font-size:13.5px}
+.gesture .dot{display:inline-block; width:7px; height:7px; border-radius:50%; background:#fff; margin-right:8px; vertical-align:1px}
+.gesture.danger strong{color:var(--accent)}
+.gesture.danger .dot{background:var(--accent)}
+
+.strip{
+  display:grid; grid-template-columns:repeat(4,1fr); gap:12px;
+}
+.strip div{
+  border:1px solid var(--line); border-radius:12px; padding:18px 16px;
+  background:var(--surface); font-size:14px; color:var(--muted);
+}
+.strip strong{display:block; color:#fff; font-size:15px; margin-bottom:4px; font-weight:650}
+.note{color:var(--dim); font-size:13px; margin-top:18px}
+
+.callout{
+  margin-top:34px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+  padding:26px 24px; display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap;
+}
+.callout p{margin:0; color:var(--muted); font-size:14.5px}
+.callout strong{color:#fff; font-weight:650}
+
+footer.site{border-top:1px solid rgba(255,255,255,.06); padding:36px 0 48px; color:var(--dim); font-size:13px}
+footer.site .wrap{display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap}
+footer.site a{color:var(--muted)}
+
+@media (max-width:860px){
+  .grid{grid-template-columns:1fr}
+  .gestures{grid-template-columns:repeat(2,1fr)}
+  .strip{grid-template-columns:repeat(2,1fr)}
+  .hero{padding:64px 0 52px}
+  nav{display:none}
+}
+@media (max-width:480px){
+  .gestures{grid-template-columns:1fr}
+  .strip{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *{transition:none !important; animation:none !important}
+}
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="#top">流</a>
+    <nav aria-label="页面导航">
+      <a href="#how">怎么玩</a>
+      <a href="#gestures">手势</a>
+      <a href="#privacy">隐私</a>
+      <a href="https://github.com/xiong34664/liu">GitHub</a>
+      <a class="nav-cta" href="https://github.com/xiong34664/liu/releases/latest">下载</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" style="border-top:0">
+    <div class="wrap">
+      <p class="hero-mark" aria-label="流">流</p>
+      <h1>一张接一张地刷自己的相册</h1>
+      <p class="lead">打开，随机进入一组照片。上下滑着看，遇到废片左右滑进待删除。看完一组，只告诉你清理了多少张，然后自然进入下一组。也可以「拾忆」，按城市和月份重看旧时光。</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://github.com/xiong34664/liu/releases/latest">下载 Android 安装包</a>
+        <a class="btn btn-ghost" href="./UI-v1.3-final.html">在线体验交互原型</a>
+      </div>
+      <p class="hero-note">Android 11+ · 当前版本 1.15 · 约 3.5 MB</p>
+      <div class="tag-row">
+        <span class="tag">纯本地 · 不申请网络权限</span>
+        <span class="tag">无账号 · 无广告</span>
+        <span class="tag">随机分组</span>
+        <span class="tag">拾忆</span>
+        <span class="tag">相似 / 连拍清理</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <p class="eyebrow">How it flows</p>
+      <h2>三种方式，重新遇见你的相册</h2>
+      <p class="sec-lead">不只是一个清理工具。先随手刷，顺手清；想回忆时，去拾忆里找一段具体的时光。</p>
+      <div class="grid">
+        <article class="card">
+          <span class="k">01 · 漫游</span>
+          <h3>每次打开，随机一组</h3>
+          <ul>
+            <li>每组 10 / 30 / 50 / 100 张可选（默认 10）</li>
+            <li>组内顺序固定，上下滑来回都是同一张</li>
+            <li>看完只显示「清理了 Y 张」，下一组已备好、秒进</li>
+            <li>点顶栏「流」立刻换一组</li>
+          </ul>
+        </article>
+        <article class="card">
+          <span class="k">02 · 拾忆</span>
+          <h3>按城市 × 月份看旧照片</h3>
+          <ul>
+            <li>自动成组：「2023年8月 · 杭州」</li>
+            <li>按年份分段，可搜索城市 / 年月</li>
+            <li>「那年今日」：几年前的今天</li>
+            <li>点顶栏「流」随机打开一组回忆</li>
+          </ul>
+        </article>
+        <article class="card">
+          <span class="k">03 · 相似</span>
+          <h3>连拍与相似，扇形堆叠</h3>
+          <div class="stack" aria-hidden="true"><span></span><span></span><span>3</span></div>
+          <p>本地 dHash + 拍摄时间聚类，把同一场景的多张聚成一摞。左右滑顶部照片切换这一摞，点开进入该组逐张处理。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="gestures">
+    <div class="wrap">
+      <p class="eyebrow">Gestures</p>
+      <h2>像看照片一样自然</h2>
+      <p class="sec-lead">常见看图手势，加上「刷」与「删」。不操作，就是保留。</p>
+      <div class="gestures">
+        <div class="gesture"><strong><span class="dot"></span>上下滑</strong><span>上一张 / 下一张，双卡跟手</span></div>
+        <div class="gesture danger"><strong><span class="dot"></span>左右滑</strong><span>标记待删除，3 秒内可撤销</span></div>
+        <div class="gesture"><strong><span class="dot"></span>双击 / 双指</strong><span>2× 放大 / 1–4× 缩放</span></div>
+        <div class="gesture"><strong><span class="dot"></span>放大后拖动</strong><span>平移看细节，不误触切换或删除</span></div>
+        <div class="gesture"><strong><span class="dot"></span>单击</strong><span>隐藏 / 显示界面与信息</span></div>
+        <div class="gesture"><strong><span class="dot"></span>长按 LIVE</strong><span>原地播放动态照片，松手停止</span></div>
+      </div>
+      <p class="note">支持 HDR 照片直接显示；图片等比完整显示不裁剪；减少动态效果与系统触感设置自动适配。</p>
+    </div>
+  </section>
+
+  <section id="privacy">
+    <div class="wrap">
+      <p class="eyebrow">Local &amp; private</p>
+      <h2>你的照片，只留在你的手机里</h2>
+      <p class="sec-lead">流不申请网络权限。没有账号、没有云同步、没有统计上报，也没有广告 SDK。</p>
+      <div class="strip">
+        <div><strong>不联网</strong>无 INTERNET 权限，从系统层保证不上传</div>
+        <div><strong>可恢复</strong>删除只移入系统「最近删除」，30 天内可恢复</div>
+        <div><strong>待删除区</strong>先标记再统一确认，长按多选可批量恢复</div>
+        <div><strong>离线城市</strong> GeoNames 城市库内置，地点显示不需联网</div>
+      </div>
+      <div class="callout">
+        <p><strong>图片信息</strong>：左下只显示时间与地点，右下信息按钮查看全部五项；点击文件路径直接跳到系统相册里的当前照片。</p>
+        <a class="btn btn-ghost" href="./ux-polish/liu-motion-v1.html">体验动效原型</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <span>流 · 随机分组刷自己的相册</span>
+    <span>
+      <a href="https://github.com/xiong34664/liu">GitHub</a> ·
+      <a href="https://github.com/xiong34664/liu/releases">Releases</a> ·
+      <a href="https://github.com/xiong34664/liu/blob/main/docs/CHANGELOG.md">更新日志</a>
+    </span>
+    <span>城市数据：GeoNames（CC BY 4.0）</span>
+  </div>
+</footer>
+
+</body>
+</html>
