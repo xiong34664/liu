@@ -258,11 +258,15 @@ fun openWithGallery(context: Context, photo: PhotoEntity): Boolean {
     var released by remember(photo.id) { mutableStateOf(false) }
     val viewRef = remember(photo.id) { arrayOfNulls<VideoView>(1) }
     val liveAlpha = animateFloatAsState(if (ready && playing) 1f else 0f, tween(if (reduced) 80 else if (ready && playing) Motion.LIVE_IN else Motion.LIVE_OUT, easing = Motion.EaseInOut), label = "live")
+    DisposableEffect(photo.id) {
+        val app = context.applicationContext
+        LiveCache.markPlaying(photo.id)
+        onDispose { released = true; viewRef[0]?.stopPlayback(); viewRef[0] = null; LiveCache.onPlaybackStopped(app, photo.id) }
+    }
     LaunchedEffect(photo.id) {
         val file = MotionPhotoExtractor.extractVideo(context.applicationContext, photo)
         if (file == null) onUnavailable() else videoFile = file
     }
-    DisposableEffect(photo.id) { onDispose { released = true; viewRef[0]?.stopPlayback(); viewRef[0] = null } }
     videoFile?.let { file -> AndroidView(modifier = modifier.graphicsLayer { alpha = liveAlpha.value }, factory = { ctx -> VideoView(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 setVideoPath(file.absolutePath)
