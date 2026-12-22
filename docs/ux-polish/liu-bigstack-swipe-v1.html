@@ -1,0 +1,1786 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>流 · 大堆叠入口 + 滑动方式自定义 Demo v1</title>
+<meta name="theme-color" content="#000000">
+<style>
+:root { --review-bg:#fff; --fg:#171717; --muted:#6b6b70; --soft:#f1f1f1; --border:#e5e5e5; }
+* { box-sizing:border-box; }
+html, body { margin:0; background:var(--review-bg); color:var(--fg); }
+body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; }
+[hidden] { display:none !important; }
+
+/* review shell */
+.review-head { display:flex; align-items:center; gap:16px; padding:20px 24px 16px; border-bottom:1px solid var(--border); max-width:1360px; margin:0 auto; }
+.review-mark { width:38px; height:38px; border-radius:10px; display:grid; place-items:center; background:#000; color:#fff; flex:none; font-size:20px; font-weight:700; }
+.review-title { flex:1; min-width:0; }
+.review-title h1 { margin:0; font-size:23px; line-height:29px; font-weight:650; }
+.review-title p { margin:3px 0 0; color:var(--muted); font-size:13.5px; line-height:20px; }
+.review-version { flex:none; padding:7px 11px; border-radius:999px; background:#171717; color:#fff; font-size:12px; line-height:16px; font-weight:600; }
+.review-layout { display:grid; grid-template-columns:minmax(440px,.92fr) minmax(380px,1.08fr); gap:30px; padding:18px 24px 28px; align-items:start; max-width:1360px; margin:0 auto; }
+.stage-column { min-width:0; }
+.stage { min-height:900px; padding:20px; display:grid; place-items:center; background:var(--soft); border-radius:14px; overflow:hidden; }
+.device-wrap { width:410px; height:860px; position:relative; flex:none; }
+.device { position:absolute; inset:0; width:410px; height:860px; padding:8px; border-radius:49px; background:#18181a; box-shadow:inset 0 0 0 1px #343438; }
+.device::before { content:""; position:absolute; z-index:20; top:15px; left:50%; width:74px; height:20px; transform:translateX(-50%); border-radius:999px; background:#050505; pointer-events:none; }
+.phone { width:394px; height:844px; border-radius:41px; overflow:hidden; background:#000; position:relative; color:#fff; isolation:isolate; font-family:"Noto Sans SC","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif; user-select:none; -webkit-user-select:none; }
+.interaction-foot { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:10px; color:var(--muted); font-size:12px; line-height:18px; }
+.interaction-foot kbd { font:inherit; color:var(--fg); background:var(--soft); padding:1px 5px; border-radius:4px; }
+
+/* app base */
+.app { position:absolute; inset:0; background:#000; overflow:hidden; }
+.status-bar { position:absolute; z-index:60; top:0; left:0; right:0; height:40px; padding:10px 22px 0; display:flex; align-items:center; justify-content:space-between; pointer-events:none; font-size:12px; font-weight:650; color:#fff; }
+.status-icons { display:flex; align-items:center; gap:6px; }
+.status-icons svg { height:12px; width:auto; }
+.icon-btn { width:48px; height:48px; min-width:48px; border:0; border-radius:999px; background:#111; color:#fff; display:grid; place-items:center; padding:0; cursor:pointer; flex:none; transition:transform 140ms cubic-bezier(.2,.72,.25,1), background-color 140ms; -webkit-tap-highlight-color:transparent; }
+.icon-btn:active { transform:scale(.94); transition-duration:90ms; background:#1c1c1f; }
+.icon-btn svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.icon-btn.soft { background:#18181A; }
+
+.topbar { position:absolute; z-index:22; top:44px; left:16px; right:16px; height:48px; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px; }
+.brand { justify-self:start; width:48px; height:48px; border:0; padding:0; border-radius:999px; background:transparent; color:#fff; font-size:22px; line-height:1; font-weight:700; display:grid; place-items:center; cursor:pointer; transition:transform 140ms cubic-bezier(.2,.72,.25,1); -webkit-tap-highlight-color:transparent; }
+.brand:active { transform:scale(.94); transition-duration:90ms; }
+.mode-switch { justify-self:center; height:48px; padding:0; display:flex; border-radius:999px; background:#111; box-shadow:0 2px 14px rgba(0,0,0,.23); }
+.mode-btn { border:0; min-width:56px; height:48px; padding:0 12px; border-radius:999px; background:transparent; color:#b8b8bd; font-size:14px; font-weight:600; cursor:pointer; transition:background-color 140ms cubic-bezier(.2,.72,.25,1), color 140ms cubic-bezier(.2,.72,.25,1), transform 140ms cubic-bezier(.2,.72,.25,1); -webkit-tap-highlight-color:transparent; }
+.mode-btn[aria-pressed="true"] { background:#fff; color:#090909; }
+.mode-btn:active { transform:scale(.94); transition-duration:90ms; }
+.top-actions { justify-self:end; display:flex; align-items:center; gap:4px; }
+.queue-pill { position:relative; width:48px; height:48px; padding:0; border:0; border-radius:999px; background:#111; color:#fff; display:grid; place-items:center; cursor:pointer; transition:transform 140ms cubic-bezier(.2,.72,.25,1), background-color 140ms; }
+.queue-pill:active { transform:scale(.94); transition-duration:90ms; background:#1c1c1f; }
+.queue-pill svg { width:20px; height:20px; fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.queue-count { position:absolute; right:-4px; top:-4px; min-width:20px; height:20px; padding:0 4px; border-radius:999px; background:#ff625b; color:#170302; border:2px solid #000; display:grid; place-items:center; font-size:12px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; pointer-events:none; }
+
+/* stack entry */
+#stackScreen { position:absolute; inset:0; z-index:10; background:#000; display:flex; flex-direction:column; }
+.stack-head { position:relative; z-index:5; display:flex; align-items:center; gap:8px; padding:0 16px; height:56px; flex:none; }
+#stackScreen.with-topbar .stack-head { margin-top:92px; height:56px; }
+#stackScreen.no-topbar .stack-head { margin-top:44px; height:64px; padding-left:8px; }
+.stack-head .sh-title { flex:1; min-width:0; font-size:15px; line-height:20px; font-weight:650; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.stack-head .sh-title small { display:block; font-size:12px; line-height:16px; font-weight:500; color:#94949b; margin-top:2px; }
+.count-pill { flex:none; height:30px; padding:0 12px; border-radius:999px; background:#111; color:#fff; font-size:12px; line-height:30px; font-weight:650; font-variant-numeric:tabular-nums; }
+.stack-stage { position:relative; flex:1; min-height:0; overflow:visible; touch-action:manipulation; }
+.stack-state { position:absolute; inset:0; display:grid; place-items:center; padding:32px; text-align:center; background:#000; }
+.state-text { margin:0; font-size:14px; line-height:22px; color:#b8b8bd; }
+.empty-inner { width:100%; max-width:310px; display:flex; flex-direction:column; align-items:center; text-align:center; }
+.empty-icon { width:74px; height:74px; border-radius:22px; background:#151517; display:grid; place-items:center; }
+.empty-icon svg { width:31px; height:31px; fill:none; stroke:#fff; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; }
+.empty-inner h2 { margin:20px 0 0; font-size:25px; line-height:32px; font-weight:680; color:#fff; }
+.empty-inner p { margin:10px 0 0; color:#b8b8bd; font-size:14px; line-height:22px; }
+.primary-btn { width:100%; height:54px; border:0; border-radius:999px; background:#fff; color:#080808; font-size:15px; font-weight:650; cursor:pointer; margin-top:24px; transition:transform 140ms cubic-bezier(.2,.72,.25,1), background-color 140ms; -webkit-tap-highlight-color:transparent; }
+.primary-btn:active { transform:scale(.97); transition-duration:90ms; background:#e8e8ea; }
+.stack-card { position:absolute; padding:0; border:0; border-radius:8px; overflow:hidden; background:#141416; cursor:pointer; -webkit-tap-highlight-color:transparent; box-shadow:0 2px 12px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.12); transform-origin:50% 50%; transition:filter 140ms ease; }
+.stack-card img { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+.stack-card:active { filter:brightness(.9); }
+.stack-card::after { content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1px rgba(255,255,255,.12); pointer-events:none; }
+.stack-card.fan-card-c { pointer-events:none; }
+.single-card { box-shadow:0 10px 36px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.14); }
+/* B masonry */
+.masonry-wrap { position:absolute; top:6px; left:50%; transform-origin:50% 0; will-change:transform; }
+.masonry { display:flex; gap:6px; align-items:flex-start; }
+.mcol { display:flex; flex-direction:column; gap:6px; flex:1; min-width:0; }
+.mcol .stack-card { position:relative; width:100%; transition:transform 140ms cubic-bezier(.2,.72,.25,1), filter 140ms ease; }
+.mcol .stack-card:active { transform:scale(.985); transition-duration:90ms; filter:none; }
+
+/* memory list */
+#memoryScreen { position:absolute; inset:0; z-index:10; background:#000; padding:104px 0 0; overflow-y:auto; scrollbar-width:none; }
+#memoryScreen::-webkit-scrollbar { display:none; }
+.mem-list { padding:8px 16px 26px; display:grid; gap:10px; }
+.mem-card { position:relative; width:100%; height:166px; border:0; padding:0; border-radius:8px; overflow:hidden; background:#111; color:#fff; text-align:left; cursor:pointer; display:block; transition:transform 140ms cubic-bezier(.2,.72,.25,1); }
+.mem-card:active { transform:scale(.985); transition-duration:90ms; }
+.mem-card img { width:100%; height:100%; object-fit:cover; display:block; }
+.mem-card::after { content:""; position:absolute; inset:0; background:linear-gradient(to top, rgba(0,0,0,.76), rgba(0,0,0,0) 66%); }
+.mem-copy { position:absolute; z-index:1; left:15px; right:15px; bottom:13px; display:flex; align-items:flex-end; justify-content:space-between; gap:12px; }
+.mem-copy h2 { margin:0; font-size:19px; line-height:25px; font-weight:680; }
+.mem-count { flex:none; padding:5px 8px; border-radius:999px; background:rgba(0,0,0,.7); color:#fff; font-size:12px; line-height:17px; font-weight:650; }
+
+/* viewer */
+#viewerScreen { position:absolute; inset:0; z-index:15; background:#000; overflow:hidden; touch-action:none; }
+.stage-view { position:absolute; inset:0; z-index:1; overflow:hidden; }
+.stage-card { position:absolute; inset:0; will-change:transform,opacity; transform-origin:50% 50%; backface-visibility:hidden; background:#000; }
+.stage-card > img:first-child { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; display:block; pointer-events:none; }
+.stage-adj { z-index:0; }
+#cardCur { z-index:1; }
+.stage-card .scrim { position:absolute; inset:0; pointer-events:none; background:linear-gradient(to bottom, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 23%, rgba(0,0,0,0) 64%, rgba(0,0,0,.78) 100%); }
+.stage-live { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; opacity:0; pointer-events:none; transition:opacity 100ms cubic-bezier(.4,0,.2,1); }
+.stage-card.playing .stage-live { opacity:1; transition:opacity 120ms cubic-bezier(.2,.72,.25,1); animation:liveDrift 3s ease-in-out infinite alternate; }
+@keyframes liveDrift { from { transform:scale(1) translate(0,0); } to { transform:scale(1.035) translate(-5px,3px); } }
+.delete-badge { position:absolute; z-index:14; left:50%; top:112px; width:46px; height:46px; border-radius:50%; background:#111; color:#ff625b; display:grid; place-items:center; opacity:0; transform:translateX(-50%) scale(.86); transition:opacity 100ms cubic-bezier(.4,0,.2,1), transform 100ms cubic-bezier(.2,.72,.25,1); pointer-events:none; }
+.delete-badge.show { transform:translateX(-50%) scale(1); }
+.delete-badge svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.live-tag { position:absolute; z-index:9; right:20px; top:104px; display:flex; align-items:center; gap:6px; color:#fff; font-size:12px; line-height:16px; font-weight:700; pointer-events:none; opacity:0; transition:opacity 160ms; }
+.live-tag.on { opacity:1; }
+.live-tag i { width:6px; height:6px; border-radius:50%; background:#fff; display:block; }
+.stage-meta { position:absolute; z-index:7; left:20px; right:84px; bottom:28px; pointer-events:none; transition:opacity 160ms cubic-bezier(.2,.72,.25,1), transform 160ms cubic-bezier(.2,.72,.25,1); }
+.viewer-date { margin:0; font-size:20px; line-height:26px; font-weight:650; font-variant-numeric:tabular-nums; color:#fff; }
+.viewer-place { margin:3px 0 0; color:#dedee1; font-size:13px; line-height:19px; }
+.viewer-top { position:absolute; z-index:9; top:52px; left:16px; right:16px; height:48px; display:grid; grid-template-columns:48px minmax(0,1fr) 48px; align-items:center; gap:8px; transition:opacity 160ms cubic-bezier(.2,.72,.25,1), transform 160ms cubic-bezier(.2,.72,.25,1); }
+.viewer-title { display:flex; flex-direction:column; align-items:center; min-width:0; padding:0 4px; }
+.viewer-title span:first-child { font-size:14px; line-height:18px; font-weight:650; color:#fff; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.viewer-title span:last-child { font-size:12px; line-height:15px; color:#c5c5c8; font-variant-numeric:tabular-nums; margin-top:2px; }
+#viewerScreen.pre-chrome .viewer-top, #viewerScreen.pre-chrome .stage-meta, #viewerScreen.pre-chrome .live-tag { opacity:0; }
+#viewerScreen.pre-chrome .viewer-top { transform:translateY(-8px); }
+#viewerScreen.pre-chrome .stage-meta { transform:translateY(8px); }
+.viewer-empty { position:absolute; inset:0; z-index:18; background:#000; display:grid; place-items:center; padding:32px; text-align:center; }
+
+/* hero */
+.hero-layer { position:absolute; inset:0; z-index:45; pointer-events:none; }
+.hero-layer img { position:absolute; display:block; object-fit:fill; will-change:transform; border-radius:8px; background:#141416; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+
+/* result */
+.result-screen { position:absolute; inset:0; z-index:30; background:#000; color:#fff; }
+.result-content { position:absolute; left:28px; right:28px; top:40%; transform:translateY(-50%); text-align:center; }
+.result-num { font-size:60px; line-height:64px; font-weight:600; font-variant-numeric:tabular-nums; }
+.result-label { margin-top:9px; font-size:15px; line-height:20px; color:#b8b8bd; }
+.result-btn { position:absolute; left:16px; right:16px; bottom:24px; width:auto; }
+
+/* toast */
+.toast { position:absolute; z-index:55; left:16px; right:16px; bottom:22px; min-height:52px; padding:0 8px 0 18px; border-radius:8px; background:#242426; display:flex; align-items:center; justify-content:space-between; gap:12px; opacity:0; transform:translateY(8px); transition:opacity 180ms cubic-bezier(.2,.72,.25,1), transform 180ms cubic-bezier(.2,.72,.25,1); pointer-events:none; }
+.toast.show { opacity:1; transform:translateY(0); pointer-events:auto; }
+.toast.out { opacity:0; transform:translateY(6px); transition:opacity 140ms cubic-bezier(.4,0,1,1), transform 140ms cubic-bezier(.4,0,1,1); pointer-events:none; }
+.toast.on-summary { bottom:92px; }
+.toast-copy { font-size:14px; line-height:20px; font-weight:550; color:#fff; min-width:0; }
+.toast-copy #toastCount { color:#b8b8bd; margin-left:6px; font-variant-numeric:tabular-nums; }
+.toast-action { min-width:72px; height:48px; padding:0 14px; border:0; border-radius:12px; background:transparent; color:#fff; font-size:14px; font-weight:650; cursor:pointer; }
+.phone-toast { position:absolute; z-index:56; left:16px; right:16px; bottom:22px; min-height:44px; padding:12px 16px; border-radius:8px; background:rgba(36,36,38,.96); color:#fff; font-size:13px; line-height:20px; font-weight:550; opacity:0; transform:translateY(8px); transition:opacity 160ms cubic-bezier(.2,.72,.25,1), transform 160ms cubic-bezier(.2,.72,.25,1); pointer-events:none; }
+.phone-toast.show { opacity:1; transform:translateY(0); }
+#viewerScreen.chrome-hidden .viewer-top, #viewerScreen.chrome-hidden .stage-meta, #viewerScreen.chrome-hidden .live-tag { opacity:0; pointer-events:none; }
+#viewerScreen.chrome-hidden .viewer-top { transform:translateY(-8px); }
+#viewerScreen.chrome-hidden .stage-meta { transform:translateY(8px); }
+.app.reduced .toast, .app.reduced .phone-toast { transform:none !important; transition-duration:100ms !important; }
+.app.reduced .viewer-top, .app.reduced .stage-meta, .app.reduced .live-tag { transition-duration:120ms !important; }
+.app.reduced .stage-live { transition-duration:80ms !important; animation:none !important; }
+.app.reduced .stack-card:active, .app.reduced .mem-card:active { transform:none; }
+
+/* panel */
+.panel { position:sticky; top:14px; min-width:0; }
+.panel h2 { margin:0; font-size:21px; line-height:28px; font-weight:650; }
+.panel > p { margin:6px 0 14px; color:var(--muted); font-size:13.5px; line-height:20px; }
+.control-block { margin-bottom:10px; }
+.control-label { display:block; margin:0 0 5px; color:var(--muted); font-size:12px; line-height:17px; }
+.seg { display:inline-flex; flex-wrap:wrap; padding:3px; gap:2px; background:var(--soft); border-radius:12px; border:1px solid var(--border); }
+.seg-btn { height:34px; padding:0 12px; border:0; border-radius:9px; background:transparent; color:var(--muted); font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; transition:background-color 120ms, color 120ms; }
+.seg-btn[aria-pressed="true"] { background:#171717; color:#fff; }
+.control-row { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; align-items:center; }
+.toggle-chip, .ghost-chip { height:36px; padding:0 14px; border-radius:999px; border:1px solid var(--border); background:#fff; color:#444; font-size:13px; font-weight:600; cursor:pointer; transition:background-color 120ms, color 120ms, border-color 120ms; }
+.toggle-chip[aria-pressed="true"] { background:#171717; border-color:#171717; color:#fff; }
+.ghost-chip { background:var(--soft); border-color:transparent; }
+.ghost-chip:hover { background:#e8e8ea; }
+.readout { display:grid; gap:5px; padding:12px 14px; border-radius:10px; background:#f6f6f7; margin-bottom:12px; font-size:12.5px; line-height:19px; }
+.readout-row { display:grid; grid-template-columns:78px 1fr; gap:10px; }
+.readout-row span { color:var(--muted); }
+.readout-row b { font-weight:600; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.copy-card { padding:12px 14px; border-radius:10px; background:var(--soft); margin-bottom:12px; font-size:12.5px; line-height:19px; color:#333; }
+.copy-card strong { display:block; color:var(--fg); font-size:13px; font-weight:650; margin-bottom:4px; }
+.copy-card .row { display:grid; grid-template-columns:72px 1fr; gap:8px; padding:3px 0; }
+.copy-card .row span { color:var(--muted); }
+.spec-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+.spec-card { padding:11px 12px; border-radius:9px; background:var(--soft); }
+.spec-card strong { display:block; font-size:13px; line-height:18px; font-weight:650; margin-bottom:3px; }
+.spec-card span { display:block; color:var(--muted); font-size:12px; line-height:17px; }
+.log-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:6px; }
+.log-head h3 { margin:0; font-size:13.5px; font-weight:650; }
+.log-head span { color:var(--muted); font-size:12px; }
+.log { margin:0; padding:0; list-style:none; border-top:1px solid var(--border); max-height:160px; overflow-y:auto; }
+.log li { display:grid; grid-template-columns:50px 1fr; gap:8px; padding:6px 0; border-bottom:1px solid var(--border); font-size:12px; line-height:17px; color:#333; }
+.log li time { color:var(--muted); font-variant-numeric:tabular-nums; }
+@media (max-width:1080px) { .review-layout { grid-template-columns:1fr; } .panel { position:static; } .stage { min-height:0; } }
+@media (max-width:560px) { .review-head { padding:16px; } .review-layout { padding:14px 12px 24px; } .stage { padding:12px 0; } .spec-grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header class="review-head">
+  <div class="review-mark" aria-hidden="true">流</div>
+  <div class="review-title">
+    <h1>流 · 大堆叠组入口 + 滑动方式自定义 Demo v1</h1>
+    <p>三版大堆叠入口（点任意一张 hero 进全屏流，续刷完整组）+ 两套滑动映射可切换 · 配套规格见 notes</p>
+  </div>
+  <span class="review-version">大堆叠 + 滑动 v1</span>
+</header>
+<main class="review-layout">
+  <section class="stage-column">
+    <div class="stage">
+      <div class="device-wrap"><div class="device"><div class="phone" id="phone">
+        <div class="app" id="app">
+          <div class="status-bar">
+            <span>9:41</span>
+            <span class="status-icons" aria-hidden="true">
+              <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+              <svg viewBox="0 0 18 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 4.2a10.5 10.5 0 0 1 15 0M4 6.8a7 7 0 0 1 10 0M6.6 9.4a3.4 3.4 0 0 1 4.8 0"/><circle cx="9" cy="11" r=".8" fill="currentColor"/></svg>
+              <svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1.5" width="19" height="9" rx="2.4"/><rect x="3" y="3.5" width="13" height="5" rx="1" fill="currentColor" stroke="none"/><path d="M22 5v2"/></svg>
+            </span>
+          </div>
+
+          <header class="topbar" id="topbar">
+            <button class="brand" id="brandBtn" aria-label="流">流</button>
+            <div class="mode-switch" role="group" aria-label="浏览模式">
+              <button class="mode-btn" id="tabRoving" aria-pressed="true">漫游</button>
+              <button class="mode-btn" id="tabShiji" aria-pressed="false">拾忆</button>
+            </div>
+            <div class="top-actions">
+              <button class="queue-pill" id="queueBtn" aria-label="待删除区"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1.2"/><path d="M5 8v10.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V8M10 12h4"/></svg><span class="queue-count" id="queueCount" hidden>0</span></button>
+            </div>
+          </header>
+
+          <section id="stackScreen" class="with-topbar">
+            <div class="stack-head" id="stackHead">
+              <button class="icon-btn soft" id="stackBack" hidden aria-label="返回拾忆"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+              <span class="sh-title" id="stackTitle">漫游 · 第 1 组</span>
+              <span class="count-pill" id="stackCount">共 30 张</span>
+            </div>
+            <div class="stack-stage" id="stackStage"></div>
+            <div class="stack-state" id="stackState" hidden></div>
+          </section>
+
+          <section id="memoryScreen" hidden>
+            <div class="mem-list" id="memList"></div>
+          </section>
+
+          <section id="viewerScreen" hidden>
+            <div class="stage-view" id="stageView">
+              <div class="stage-card stage-adj" id="cardAdj" hidden><img id="imgAdj" alt="" draggable="false"><div class="scrim"></div></div>
+              <div class="stage-card" id="cardCur"><img id="imgCur" alt="" draggable="false"><img class="stage-live" id="imgLive" alt="" draggable="false"><div class="scrim"></div></div>
+              <div class="delete-badge" id="delBadge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+              <div class="live-tag" id="liveTag"><i></i>LIVE</div>
+              <div class="stage-meta" id="stageMeta"><p class="viewer-date" id="vDate"></p><p class="viewer-place" id="vPlace"></p></div>
+            </div>
+            <header class="viewer-top" id="viewerTop">
+              <button class="icon-btn" id="backBtn" aria-label="返回大堆叠"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+              <div class="viewer-title"><span id="viewerTitle"></span><span id="viewerProgress"></span></div>
+              <span></span>
+            </header>
+          </section>
+
+          <section class="result-screen" id="resultScreen" hidden>
+            <div class="result-content" id="resultContent">
+              <div class="result-num" id="resultY">0</div>
+              <div class="result-label">张照片已清理</div>
+            </div>
+            <button class="primary-btn result-btn" id="nextGroupBtn">下一组</button>
+          </section>
+
+          <div class="hero-layer" id="heroLayer" hidden><img id="heroImg" alt="" draggable="false"></div>
+          <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+            <div class="toast-copy"><span id="toastText"></span><span id="toastCount"></span></div>
+            <button class="toast-action" id="toastUndo" hidden>撤销</button>
+          </div>
+          <div class="phone-toast" id="phoneToast" role="status" aria-live="polite"></div>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="interaction-foot">
+      <span><kbd>大堆叠</kbd> 点任意一张 → hero 进全屏流（从该张继续刷完整个组）</span>
+      <span><kbd>返回</kbd> 回到大堆叠（已标待删的移出）</span>
+      <span><kbd>上下滑/左右滑</kbd> 随「滑动方式」映射切换或待删</span>
+      <span><kbd>结果页</kbd> 下一组 → 新组大堆叠</span>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <h2>方案与参数</h2>
+    <p>对应 Brief 第七节：大堆叠组入口（A/B/C 三版可选 + hero 转场）与「滑动方式」两套预设。左侧手机可直接点、拖、切换全部选项。</p>
+
+    <div class="control-block">
+      <span class="control-label">大堆叠视觉</span>
+      <div class="seg" role="group" aria-label="大堆叠视觉">
+        <button class="seg-btn" data-layout="A" aria-pressed="true">A 散落式大堆叠 · 推荐</button>
+        <button class="seg-btn" data-layout="B" aria-pressed="false">B 拼贴墙 · 瀑布</button>
+        <button class="seg-btn" data-layout="C" aria-pressed="false">C 大扇形单摞</button>
+      </div>
+    </div>
+    <div class="control-block">
+      <span class="control-label">滑动方式（设置项预设）</span>
+      <div class="seg" role="group" aria-label="滑动方式">
+        <button class="seg-btn" data-profile="lr" aria-pressed="true">左右切换 · 上下删除（新默认）</button>
+        <button class="seg-btn" data-profile="ud" aria-pressed="false">上下切换 · 左右删除（原方案）</button>
+      </div>
+    </div>
+    <div class="control-block">
+      <span class="control-label">边界状态预览</span>
+      <div class="seg" role="group" aria-label="边界状态">
+        <button class="seg-btn" data-preview="normal" aria-pressed="true">正常组</button>
+        <button class="seg-btn" data-preview="single" aria-pressed="false">1 张组</button>
+        <button class="seg-btn" data-preview="indexing" aria-pressed="false">整理中</button>
+        <button class="seg-btn" data-preview="empty" aria-pressed="false">空态</button>
+      </div>
+    </div>
+    <div class="control-row">
+      <button class="toggle-chip" id="toggleReduced" aria-pressed="false">减少动态效果</button>
+      <button class="ghost-chip" id="btnResult">跳到结果页</button>
+      <button class="ghost-chip" id="btnReset">重置演示</button>
+    </div>
+
+    <div class="readout">
+      <div class="readout-row"><span>当前页面</span><b id="roPage">大堆叠 · 漫游第 1 组</b></div>
+      <div class="readout-row"><span>当前张</span><b id="roCurrent">—</b></div>
+      <div class="readout-row"><span>手势读数</span><b id="roGesture">等待操作</b></div>
+      <div class="readout-row"><span>最近动效</span><b id="roMotion">—</b></div>
+      <div class="readout-row"><span>阈值</span><b id="roThreshold">—</b></div>
+    </div>
+
+    <div class="copy-card" id="copyCard"></div>
+
+    <div class="spec-grid">
+      <div class="spec-card"><strong>大堆叠 · 渲染上限与数据</strong><span>每摞最多 10 张缩略图，仅渲染可见项；总张数用「共 N 张」；&gt;10 张的组堆叠只是封面入口，点任意一张进入下标 k，继续刷完整组。缩略图按卡片尺寸采样（非 HDR），进入后再解码当前大图。</span></div>
+      <div class="spec-card"><strong>A 散落式大堆叠（推荐）</strong><span>安全区左右 12dp，10 个固定槽位分布全屏；每张保持原始比例，宽度约 28–48% 屏宽，旋转 −9°~+9°，按顺序层叠；每张露出区域 ≥ 48×48dp 可点；轻微阴影 + 1px 描边。</span></div>
+      <div class="spec-card"><strong>B 拼贴墙 · 瀑布</strong><span>2 列瀑布流，按自然比例计算高度，列间距 6dp；整体等比缩放到一屏内（不滚动）；几乎无遮挡、无旋转；卡片圆角 8dp + 1px 描边。</span></div>
+      <div class="spec-card"><strong>C 大扇形单摞</strong><span>共同底部轴心（屏宽中点、约 86% 高）；最多 10 张按自然比例缩放至 ≤58%W；总扇角 2×min(36°, (N−1)×8°)，均匀分布；按角度命中最近卡片（每张都可点）；右张压左张。</span></div>
+      <div class="spec-card"><strong>Hero 进入 / 返回</strong><span>进入：克隆图从缩略图位置/旋转/缩放 → 全屏 contain 矩形，280ms EaseOut；堆叠 160ms 淡出 + 缩放 .985；末帧同帧切全屏，顶栏/信息 160ms 淡入；首帧不黑屏。返回：全屏 contain → 当前张缩略图（240ms EaseOut）；当前张不在前 10 或已待删 → 160ms 淡回；减少动态效果 120ms 交叉淡化。</span></div>
+      <div class="spec-card"><strong>滑动方式 · 阈值</strong><span>轴锁 8dp；左右/上下边缘 24dp 返回区不启动手势。切换轴阈值 = 沿切换轴 15%（横=15%W≈59dp，纵=15%H≈127dp）；删除轴阈值 = 沿删除轴 22%（纵=22%H≈186dp，横=22%W≈87dp）；两轴速度阈值 0.55px/ms；两套映射都按「切换 15% / 删除 22%」保持语义一致。</span></div>
+      <div class="spec-card"><strong>方向语义 & 双卡跟手</strong><span>切换轴：左=下一张、右=上一张；上=下一张、下=上一张。当前张 1:1 跟手，相邻张从反侧同步进入；过阈值 240ms EaseOut 补完并切换；未过 260ms 回位；组首反向边界 ≤24dp 橡皮筋 + 200ms 回位；组尾正向 → 结果页。</span></div>
+      <div class="spec-card"><strong>删除轴 & 撤销</strong><span>删除轴两方向（上/下或左/右）均可标记待删；跟手 1:1（横向保留 6°/W ≤8° 倾斜，纵向不倾斜）；仅删除轴拖动显示红 X 圆徽标（透明度 0.55–1）；过阈值 220ms EaseFly 沿删除轴飞出（1.15×轴尺寸、alpha 0.15）+ 触觉 CONFIRM；未过 260ms 回位；toast 3s 撤销；撤销 restore-in 200ms 回原位回原序。</span></div>
+      <div class="spec-card"><strong>不变项与联动</strong><span>单击显隐（140/160ms ±8dp）、双击 2×（220ms）、双指 1–4×（归位 200ms）、放大拖动、长按 LIVE 460ms 原位播放不变；相似扇形堆叠顶部左右滑切换固定不受设置影响；首次引导 / 手势说明 / TalkBack 文案由同一份 gesture-copy 按当前预设生成（见下方预览）。</span></div>
+    </div>
+
+    <div class="log-head"><h3>事件日志</h3><span>原型日志（动效/触觉标注）</span></div>
+    <ol class="log" id="log"></ol>
+  </aside>
+</main>
+<script>
+(() => {
+  'use strict';
+  const W = 394, H = 844;
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  /* ---------- easing ---------- */
+  function cubicBezier(x1, y1, x2, y2) {
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    const sx = t => ((ax * t + bx) * t + cx) * t;
+    const sy = t => ((ay * t + by) * t + cy) * t;
+    const dx = t => (3 * ax * t + 2 * bx) * t + cx;
+    return x => {
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      let t = x;
+      for (let i = 0; i < 6; i++) {
+        const err = sx(t) - x;
+        if (Math.abs(err) < 1e-4) break;
+        const d = dx(t);
+        if (Math.abs(d) < 1e-6) break;
+        t -= err / d;
+      }
+      return sy(clamp(t, 0, 1));
+    };
+  }
+  const EASE = { out: cubicBezier(0.2, 0.72, 0.25, 1), inOut: cubicBezier(0.4, 0, 0.2, 1), fly: cubicBezier(0.22, 0.56, 0.35, 1), inn: cubicBezier(0.4, 0, 1, 1) };
+  const CSS_EASE = { out: 'cubic-bezier(0.2,0.72,0.25,1)', inOut: 'cubic-bezier(0.4,0,0.2,1)', fly: 'cubic-bezier(0.22,0.56,0.35,1)', inn: 'cubic-bezier(0.4,0,1,1)' };
+  function makeAnim() {
+    let token = null;
+    return {
+      run(ms, ease, frame) {
+        this.cancel();
+        const t = { dead: false, raf: 0, done: false };
+        token = t;
+        return new Promise(resolve => {
+          const finish = val => { if (t.done) return; t.done = true; if (token === t) token = null; resolve(val); };
+          t.finish = finish;
+          if (ms <= 0) { frame(1, 1); finish(true); return; }
+          frame(ease ? ease(0) : 0, 0);
+          const start = performance.now();
+          const tick = now => {
+            if (t.dead) return;
+            const raw = Math.min(1, (now - start) / ms);
+            frame(ease ? ease(raw) : raw, raw);
+            if (raw < 1) t.raf = requestAnimationFrame(tick); else finish(true);
+          };
+          t.raf = requestAnimationFrame(tick);
+        });
+      },
+      cancel() { if (!token) return; const t = token; token = null; t.dead = true; cancelAnimationFrame(t.raf); t.finish(false); },
+      get active() { return !!token; }
+    };
+  }
+
+      /* ---------- generated burst photos (self-contained) ---------- */
+    const PALETTES = [
+      ['#ff8a5c', '#ffd29d', '#7a3f6d', '#fff1c9', '#2a1730'],
+      ['#2f6f8f', '#9fd6e0', '#1c4b63', '#ffe9b0', '#0a2230'],
+      ['#3b3f7a', '#8a6fb5', '#1d2148', '#ffd27a', '#101226'],
+      ['#4f7a6a', '#b7d7c5', '#2f5a4e', '#f6f0cf', '#1a332c'],
+      ['#e09b5b', '#f3d4a2', '#b56a3a', '#fff4dc', '#4a2a17'],
+      ['#6b5b95', '#c8a8d8', '#3d3269', '#ffe7b0', '#191330']
+    ];
+    const KINDS = ['mountain', 'sea', 'forest', 'city', 'desert'];
+    const PLACES = ['浙江 · 杭州', '上海 · 徐汇', '浙江 · 湖州', '江苏 · 苏州', '北京 · 朝阳', '四川 · 成都', '云南 · 大理', '广东 · 深圳'];
+    const TOTAL_GROUPS = 60;
+    const COUNT_PATTERN = [3, 5, 2, 4, 6, 3, 2, 4, 5, 3, 2, 6, 4, 3, 5, 2];
+    const srcCache = new Map();
+
+    function fmtDate(d) {
+      const p = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+    function buildGroups() {
+      const base = new Date(2025, 4, 3, 17, 12, 0);
+      const arr = [];
+      for (let i = 0; i < TOTAL_GROUPS; i++) {
+        const dt = new Date(base.getTime() - Math.floor(i * 1.6) * 86400000 - (i % 5) * 3600000);
+        const count = COUNT_PATTERN[i % COUNT_PATTERN.length];
+        const landscape = i % 2 === 0;
+        arr.push({
+          id: i, date: fmtDate(dt), timeMs: dt.getTime(), count,
+          arW: landscape ? 4 : 3, arH: landscape ? 3 : 4,
+          kind: KINDS[(i * 2 + Math.floor(i / 5)) % KINDS.length],
+          paletteIdx: (i * 2 + 1) % PALETTES.length,
+          place: PLACES[(i * 3) % PLACES.length],
+          pending: new Set()
+        });
+      }
+      return arr;
+    }
+    function sceneInner(g, w, h) {
+      const c = PALETTES[g.paletteIdx], kind = g.kind;
+      const base = `<rect x="-120" y="-120" width="${w + 240}" height="${h + 240}" fill="url(#sky${g.id})"/>`;
+      if (kind === 'mountain') {
+        return base + `
+          <circle cx="${w * .68}" cy="${h * .3}" r="${Math.min(w, h) * .11}" fill="${c[3]}" opacity=".92"/>
+          <path d="M-80 ${h * .64} L${w * .22} ${h * .42} L${w * .42} ${h * .58} L${w * .66} ${h * .36} L${w + 80} ${h * .58} V${h + 100} H-80Z" fill="${c[1]}" opacity=".72"/>
+          <path d="M-80 ${h * .74} L${w * .3} ${h * .55} L${w * .52} ${h * .68} L${w * .78} ${h * .5} L${w + 80} ${h * .66} V${h + 100} H-80Z" fill="${c[2]}" opacity=".9"/>
+          <path d="M-80 ${h * .86} Q${w * .3} ${h * .8} ${w * .58} ${h * .86} T${w + 80} ${h * .84} V${h + 100} H-80Z" fill="${c[4]}"/>`;
+      }
+      if (kind === 'sea') {
+        const hy = h * .52;
+        return base + `
+          <circle cx="${w * .5}" cy="${hy - h * .09}" r="${Math.min(w, h) * .1}" fill="${c[3]}" opacity=".95"/>
+          <rect x="-100" y="${hy}" width="${w + 200}" height="${h - hy + 120}" fill="${c[4]}"/>
+          <g stroke="${c[3]}" stroke-linecap="round" opacity=".7">
+            <line x1="${w * .3}" y1="${hy + h * .06}" x2="${w * .7}" y2="${hy + h * .06}" stroke-width="${h * .012}"/>
+            <line x1="${w * .38}" y1="${hy + h * .12}" x2="${w * .62}" y2="${hy + h * .12}" stroke-width="${h * .01}"/>
+            <line x1="${w * .26}" y1="${hy + h * .19}" x2="${w * .46}" y2="${hy + h * .19}" stroke-width="${h * .009}"/>
+            <line x1="${w * .56}" y1="${hy + h * .22}" x2="${w * .78}" y2="${hy + h * .22}" stroke-width="${h * .008}"/>
+          </g>
+          <path d="M-100 ${h * .78} Q${w * .25} ${h * .73} ${w * .5} ${h * .78} T${w + 100} ${h * .76} V${h + 100} H-100Z" fill="${c[2]}"/>`;
+      }
+      if (kind === 'city') {
+        let blocks = '';
+        for (let i = 0; i < 7; i++) {
+          const bw = w / 7 * (0.72 + ((i * 37) % 5) / 12);
+          const x = i * (w / 7) + w * .012;
+          const bh = h * (0.22 + ((i * 53) % 7) / 20);
+          const y = h - bh;
+          blocks += `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" fill="${c[2]}"/>`;
+          for (let r = 0; r < Math.floor(bh / (h * .055)); r++) {
+            for (let k = 0; k < 3; k++) {
+              if ((i * 5 + r * 3 + k * 7) % 4 === 0) {
+                blocks += `<rect x="${x + bw * (0.18 + k * 0.26)}" y="${y + h * .03 + r * h * .055}" width="${bw * .14}" height="${h * .02}" fill="${c[3]}" opacity=".78"/>`;
+              }
+            }
+          }
+        }
+        return base + `<circle cx="${w * .76}" cy="${h * .2}" r="${Math.min(w, h) * .07}" fill="${c[3]}" opacity=".85"/>${blocks}`;
+      }
+      if (kind === 'forest') {
+        let trees = '';
+        for (let layer = 0; layer < 3; layer++) {
+          const baseY = h * (0.62 + layer * 0.12);
+          const color = c[2 + Math.min(layer, 2)];
+          const count = 9 + layer * 3;
+          for (let i = 0; i < count; i++) {
+            const cx = (i + 0.5) * w / count + ((i * 17 + layer * 9) % 13 - 6);
+            const th = h * (0.24 + layer * 0.08) * (0.7 + ((i * 7 + layer) % 5) / 10);
+            const tw = th * 0.42;
+            trees += `<path d="M${cx} ${baseY - th} L${cx + tw} ${baseY} L${cx - tw} ${baseY}Z" fill="${color}" opacity="${0.6 + layer * 0.16}"/>`;
+          }
+        }
+        return base + `<circle cx="${w * .3}" cy="${h * .26}" r="${Math.min(w, h) * .09}" fill="${c[3]}" opacity=".65"/><rect x="-100" y="${h * .5}" width="${w + 200}" height="${h * .5 + 100}" fill="${c[1]}" opacity=".28"/>${trees}`;
+      }
+      return base + `
+        <circle cx="${w * .72}" cy="${h * .28}" r="${Math.min(w, h) * .12}" fill="${c[3]}" opacity=".9"/>
+        <path d="M-100 ${h * .62} Q${w * .28} ${h * .46} ${w * .52} ${h * .62} T${w + 100} ${h * .58} V${h + 100} H-100Z" fill="${c[1]}" opacity=".82"/>
+        <path d="M-100 ${h * .78} Q${w * .3} ${h * .64} ${w * .58} ${h * .78} T${w + 100} ${h * .72} V${h + 100} H-100Z" fill="${c[2]}"/>
+        <path d="M-100 ${h * .9} Q${w * .35} ${h * .82} ${w * .7} ${h * .9} T${w + 100} ${h * .88} V${h + 100} H-100Z" fill="${c[4]}"/>`;
+    }
+    function photoSrc(g, variant) {
+      const key = g.id + ':' + variant;
+      if (srcCache.has(key)) return srcCache.get(key);
+      const w = g.arW >= g.arH ? 960 : Math.round(960 * g.arW / g.arH);
+      const h = g.arW >= g.arH ? Math.round(960 * g.arH / g.arW) : 960;
+      const shift = variant - (g.count - 1) / 2;
+      const sc = 1.08 + shift * 0.012;
+      const dx = shift * 8, dy = shift * 6;
+      const dark = clamp(0.04 - shift * 0.02, 0, 0.14);
+      const light = clamp(0.03 + shift * 0.015, 0, 0.12);
+      const c = PALETTES[g.paletteIdx];
+      const inner = sceneInner(g, w, h);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="sky${g.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset=".62" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[4]}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="${c[4]}"/><g transform="translate(${w / 2 + dx} ${h / 2 + dy}) scale(${sc}) translate(${-w / 2} ${-h / 2})">${inner}</g><rect width="${w}" height="${h}" fill="#000" opacity="${dark.toFixed(3)}"/><rect width="${w}" height="${h}" fill="#fff" opacity="${light.toFixed(3)}"/></svg>`;
+      const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      srcCache.set(key, src);
+      return src;
+    }
+
+  /* ---------- data ---------- */
+  let genId = 60000;
+  const RATIOS = [[4, 3], [3, 4], [1, 1], [3, 2], [3, 4], [16, 9]];
+  function fmtDateObj(d) { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
+  function makeGroup(id, title, kind, count, baseDate, places, startIdx) {
+    const photos = [];
+    const base = new Date(baseDate + 'T12:00:00');
+    for (let i = 0; i < count; i++) {
+      const dt = new Date(base.getTime()); dt.setDate(dt.getDate() - i * 2 - (i % 3));
+      const [arW, arH] = RATIOS[i % RATIOS.length];
+      const ki = startIdx + i;
+      const desc = { id: genId++, arW, arH, kind: KINDS[ki % KINDS.length], paletteIdx: (ki * 2 + 1) % PALETTES.length, count: 1 };
+      photos.push({
+        id: `${id}_${i}`, src: photoSrc(desc, 0), date: fmtDateObj(dt), place: places[i % places.length],
+        ar: arW / arH, live: i % 11 === 2
+      });
+    }
+    return { id, title, kind, photos, pending: new Set() };
+  }
+  const ROVING_GROUPS = [
+    makeGroup('G0', '漫游 · 第 1 组', 'group', 30, '2025-05-03', ['浙江 · 杭州', '浙江 · 湖州', '上海 · 徐汇', '江苏 · 苏州', '四川 · 成都'], 0),
+    makeGroup('G1', '漫游 · 第 2 组', 'group', 12, '2024-10-02', ['江苏 · 苏州', '浙江 · 杭州', '安徽 · 黄山'], 7),
+    makeGroup('G2', '漫游 · 第 3 组', 'group', 10, '2023-08-18', ['四川 · 成都', '云南 · 大理'], 14)
+  ];
+  const MEMORY_GROUPS = [
+    makeGroup('M0', '2025年5月 · 杭州', 'memory', 4, '2025-05-03', ['浙江 · 杭州'], 20),
+    makeGroup('M1', '2023年8月 · 成都', 'memory', 3, '2023-08-18', ['四川 · 成都'], 26),
+    makeGroup('M2', '2022年12月 · 大理', 'memory', 5, '2022-12-31', ['云南 · 大理'], 31)
+  ];
+  const SINGLE_GROUP = makeGroup('S0', '单张组', 'group', 1, '2025-05-03', ['浙江 · 杭州'], 37);
+
+  const PROFILES = {
+    lr: {
+      key: 'lr', label: '左右切换 · 上下删除',
+      switchAxis: 'x', deleteAxis: 'y',
+      guide: { title: '左右切换，上下待删除', axes: [['left', '下一张'], ['right', '上一张'], ['up', '待删除'], ['down', '待删除']] },
+      setting: [['左右滑', '切换：左滑下一张 / 右滑上一张'], ['上下滑', '标记待删除：上滑或下滑均可，3 秒内可撤销'], ['缩放/单击/长按 LIVE', '保持不变']],
+      talkback: '自定义操作：「下一张」「上一张」「标记待删除」（仅 LIVE 照片额外「播放 LIVE」）；方向手势与文案随预设同步。'
+    },
+    ud: {
+      key: 'ud', label: '上下切换 · 左右删除',
+      switchAxis: 'y', deleteAxis: 'x',
+      guide: { title: '上下切换，左右待删除', axes: [['up', '下一张'], ['down', '上一张'], ['left', '待删除'], ['right', '待删除']] },
+      setting: [['上下滑', '切换：上滑下一张 / 下滑上一张'], ['左右滑', '标记待删除：左滑或右滑均可，3 秒内可撤销'], ['缩放/单击/长按 LIVE', '保持不变']],
+      talkback: '自定义操作：「下一张」「上一张」「标记待删除」（仅 LIVE 照片额外「播放 LIVE」）；方向手势与文案随预设同步。'
+    }
+  };
+
+  /* ---------- state ---------- */
+  const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const state = {
+    layout: 'A',
+    profile: 'lr',
+    preview: 'normal',
+    reduced: prefersReduced,
+    mainMode: 'roving',
+    page: 'stack', // stack | viewer | result | memoryList
+    rovingIndex: 0,
+    group: ROVING_GROUPS[0],
+    memoryGroup: null,
+    viewer: null,
+    busy: false,
+    zoom: 1, panX: 0, panY: 0,
+    livePlaying: false,
+    lastResult: '—'
+  };
+
+  /* ---------- DOM ---------- */
+  const app = $('#app'), phone = $('#phone');
+  const topbar = $('#topbar'), tabRoving = $('#tabRoving'), tabShiji = $('#tabShiji'), brandBtn = $('#brandBtn'), queueBtn = $('#queueBtn'), queueCount = $('#queueCount');
+  const stackScreen = $('#stackScreen'), stackHead = $('#stackHead'), stackBack = $('#stackBack'), stackTitle = $('#stackTitle'), stackCount = $('#stackCount'), stackStage = $('#stackStage'), stackState = $('#stackState');
+  const memoryScreen = $('#memoryScreen'), memList = $('#memList');
+  const viewerScreen = $('#viewerScreen'), stageView = $('#stageView'), cardCur = $('#cardCur'), cardAdj = $('#cardAdj'), imgCur = $('#imgCur'), imgAdj = $('#imgAdj'), imgLive = $('#imgLive');
+  const delBadge = $('#delBadge'), liveTag = $('#liveTag'), vDate = $('#vDate'), vPlace = $('#vPlace'), viewerTop = $('#viewerTop'), viewerTitle = $('#viewerTitle'), viewerProgress = $('#viewerProgress'), backBtn = $('#backBtn');
+  const resultScreen = $('#resultScreen'), resultContent = $('#resultContent'), resultY = $('#resultY'), nextGroupBtn = $('#nextGroupBtn');
+  const heroLayer = $('#heroLayer'), heroImg = $('#heroImg');
+  const toastEl = $('#toast'), toastText = $('#toastText'), toastCount = $('#toastCount'), toastUndo = $('#toastUndo'), phoneToast = $('#phoneToast');
+  const roPage = $('#roPage'), roCurrent = $('#roCurrent'), roGesture = $('#roGesture'), roMotion = $('#roMotion'), roThreshold = $('#roThreshold'), copyCard = $('#copyCard'), logEl = $('#log');
+  const toggleReduced = $('#toggleReduced'), btnReset = $('#btnReset'), btnResult = $('#btnResult');
+  const settleAnim = makeAnim(), enterAnim = makeAnim(), zoomAnim = makeAnim();
+  let logLines = [];
+  const sessionStart = performance.now();
+  let toastTimer = null, toastHideTimer = null, phoneToastTimer = null, undoTimeout = null;
+  let heroRaf = 0, heroToken = null;
+
+  function log(text) {
+    const t = ((performance.now() - sessionStart) / 1000).toFixed(1) + 's';
+    logLines.push({ t, text });
+    if (logLines.length > 100) logLines.shift();
+    const li = document.createElement('li');
+    const time = document.createElement('time'); time.textContent = t;
+    const span = document.createElement('span'); span.textContent = text;
+    li.append(time, span);
+    logEl.prepend(li);
+    while (logEl.children.length > 16) logEl.lastElementChild.remove();
+    roMotion.textContent = text;
+  }
+  function showPhoneToast(text, ms = 1500) {
+    phoneToast.textContent = text; phoneToast.classList.add('show');
+    clearTimeout(phoneToastTimer); phoneToastTimer = setTimeout(() => phoneToast.classList.remove('show'), ms);
+  }
+  function profile() { return PROFILES[state.profile]; }
+  function remainingOf(group) { return group.photos.filter(p => !group.pending.has(p.id)); }
+  function currentViewerPhoto() { return state.viewer ? state.group.photos.find(p => p.id === state.viewer.currentId) || null : null; }
+  function updateQueueUI() {
+    const n = state.group ? state.group.pending.size : 0;
+    queueCount.textContent = String(n); queueCount.hidden = n <= 0;
+  }
+  function updateReadout() {
+    const top = state.page;
+    let pageText = '';
+    if (top === 'stack') pageText = (state.mainMode === 'shiji' && state.memoryGroup ? '大堆叠 · ' + state.memoryGroup.title : '大堆叠 · ' + state.group.title) + (state.preview !== 'normal' && state.preview !== 'single' ? '（' + (state.preview === 'indexing' ? '整理中' : '空态') + '）' : '');
+    else if (top === 'memoryList') pageText = '拾忆 · 选组';
+    else if (top === 'viewer') pageText = '全屏流 · ' + state.group.title;
+    else if (top === 'result') pageText = '结果页 · ' + state.group.title;
+    roPage.textContent = pageText;
+    if (state.page === 'viewer' && state.viewer) {
+      const rem = remainingOf(state.group); const idx = rem.findIndex(p => p.id === state.viewer.currentId);
+      roCurrent.textContent = `第 ${idx + 1} / ${rem.length} 张 · 本组共 ${state.group.photos.length} 张 · 已待删 ${state.group.pending.size}`;
+    } else if (state.page === 'result') {
+      roCurrent.textContent = `结果页 Y=${state.group.pending.size} · 本组共 ${state.group.photos.length} 张`;
+    } else if (state.page === 'memoryList') {
+      roCurrent.textContent = `拾忆组 ${MEMORY_GROUPS.length} 个`;
+    } else {
+      const rem = remainingOf(state.group);
+      roCurrent.textContent = `共 ${rem.length} 张 · 堆叠渲染 ${Math.min(rem.length, 10)} 张${rem.length > 10 ? '（仅前 10 张作为封面入口）' : ''} · 待删 ${state.group.pending.size}`;
+    }
+    const p = profile();
+    const sDim = p.switchAxis === 'x' ? W : H;
+    const dDim = p.deleteAxis === 'x' ? W : H;
+    roThreshold.textContent = `切换 ${p.switchAxis === 'x' ? '左右' : '上下'} 15%${p.switchAxis.toUpperCase()} ≈ ${Math.round(sDim * 0.15)}px · 删除 ${p.deleteAxis === 'x' ? '左右' : '上下'} 22%${p.deleteAxis.toUpperCase()} ≈ ${Math.round(dDim * 0.22)}px · 速度 0.55px/ms · 轴锁 8dp · 边缘 24dp`;
+    if (!drag) roGesture.textContent = '等待操作';
+  }
+  function updateTabs() {
+    tabRoving.setAttribute('aria-pressed', state.mainMode === 'roving' ? 'true' : 'false');
+    tabShiji.setAttribute('aria-pressed', state.mainMode === 'shiji' ? 'true' : 'false');
+  }
+  function updateCopyPreview() {
+    const p = profile();
+    const arrows = { left: '←', right: '→', up: '↑', down: '↓' };
+    copyCard.innerHTML = `<strong>文案联动（跟随「滑动方式」：${p.label}）</strong>
+      <div class="row"><span>首次引导</span><span>「${p.guide.title}」 · ${p.guide.axes.map(a => arrows[a[0]] + ' ' + a[1]).join(' / ')}</span></div>
+      <div class="row"><span>手势说明</span><span>${p.setting.map(s => `<b>${s[0]}</b>：${s[1]}`).join('；')}</span></div>
+      <div class="row"><span>TalkBack</span><span>${p.talkback}</span></div>
+      <div class="row"><span>不影响</span><span>相似·扇形堆叠顶部左右滑切换固定为左右切换；单击/双击/双指/放大拖动/长按 LIVE 不变。</span></div>`;
+  }
+  function syncReduced() { toggleReduced.setAttribute('aria-pressed', state.reduced ? 'true' : 'false'); app.classList.toggle('reduced', state.reduced); }
+
+  /* ---------- toast ---------- */
+  function showToast(msg, { count = null, action = null, duration = 3000, onSummary = false } = {}) {
+    const visible = !toastEl.hidden && toastEl.classList.contains('show');
+    toastText.textContent = msg; toastCount.textContent = count != null ? String(count) : '';
+    toastUndo.hidden = action !== 'undo';
+    toastEl.classList.toggle('on-summary', !!onSummary);
+    clearTimeout(toastTimer); clearTimeout(toastHideTimer);
+    if (!visible) {
+      toastEl.hidden = false; toastEl.classList.remove('out', 'show'); void toastEl.offsetWidth; toastEl.classList.add('show');
+    } else { toastEl.classList.remove('out'); toastEl.classList.add('show'); }
+    toastTimer = setTimeout(() => hideToast(), duration);
+  }
+  function hideToast() {
+    clearTimeout(toastTimer); clearTimeout(toastHideTimer);
+    if (state.viewer && state.viewer.undo) { clearTimeout(undoTimeout); state.viewer.undo = null; }
+    if (toastEl.hidden) return;
+    toastEl.classList.remove('show'); toastEl.classList.add('out');
+    toastHideTimer = setTimeout(() => { if (toastEl.classList.contains('out')) { toastEl.hidden = true; toastEl.classList.remove('out'); } }, state.reduced ? 120 : 160);
+  }
+
+  /* ---------- screen helpers ---------- */
+  function hideAllScreens() {
+    stackScreen.hidden = true; memoryScreen.hidden = true; viewerScreen.hidden = true; resultScreen.hidden = true;
+  }
+  function topbarForStack() {
+    const isShijiGroup = state.page === 'stack' && state.mainMode === 'shiji' && state.memoryGroup;
+    return !isShijiGroup;
+  }
+  function showStackScreen({ enterKind = null } = {}) {
+    hideAllScreens();
+    stackScreen.hidden = false;
+    viewerScreen.classList.remove('pre-chrome');
+    const showTop = topbarForStack() && !(state.preview === 'indexing' || state.preview === 'empty' ? false : false);
+    topbar.hidden = !showTop;
+    stackScreen.classList.toggle('with-topbar', showTop);
+    stackScreen.classList.toggle('no-topbar', !showTop);
+    stackBack.hidden = !(state.mainMode === 'shiji' && state.memoryGroup);
+    renderStack();
+    if (enterKind) {
+      const red = state.reduced;
+      const frames = red ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }];
+      stackScreen.getAnimations().forEach(a => a.cancel());
+      stackScreen.animate(frames, { duration: red ? 120 : 220, easing: red ? CSS_EASE.inOut : CSS_EASE.out, fill: 'backwards' });
+    }
+    updateReadout();
+  }
+  function showMemoryList({ enterKind = null } = {}) {
+    hideAllScreens();
+    memoryScreen.hidden = false; topbar.hidden = false;
+    renderMemoryList();
+    if (enterKind) {
+      const red = state.reduced;
+      const frames = red ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0 }, { opacity: 1 }];
+      memoryScreen.getAnimations().forEach(a => a.cancel());
+      memoryScreen.animate(frames, { duration: red ? 120 : 150, easing: CSS_EASE.inOut, fill: 'backwards' });
+    }
+    updateReadout();
+  }
+  function renderMemoryList() {
+    memList.innerHTML = MEMORY_GROUPS.map(g => `<button class="mem-card" data-mem-id="${g.id}" aria-label="${g.title}，${remainingOf(g).length} 张"><img src="${g.photos[0].src}" alt="" draggable="false"><div class="mem-copy"><h2>${g.title}</h2><span class="mem-count">${g.photos.length} 张</span></div></button>`).join('');
+  }
+  function forceStackView() {
+    // silent exit from viewer/result/hero to stack (for layout/profile/preview switches)
+    settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+    cancelHero();
+    stopLive(); hideBadge(); stopDrag();
+    clearTimeout(undoTimeout); if (state.viewer) state.viewer.undo = null; hideToast();
+    heroLayer.hidden = true;
+    viewerScreen.hidden = true; resultScreen.hidden = true;
+    state.page = 'stack'; state.viewer = null;
+    updateTabs();
+  }
+
+  /* ---------- stack rendering ---------- */
+  const A_SLOTS = [
+    { x: 0.50, y: 0.44, w: 0.38, rot: -2, z: 10 },
+    { x: 0.21, y: 0.15, w: 0.30, rot: 5, z: 6 },
+    { x: 0.79, y: 0.15, w: 0.30, rot: -5, z: 5 },
+    { x: 0.50, y: 0.12, w: 0.34, rot: 3, z: 4 },
+    { x: 0.16, y: 0.43, w: 0.28, rot: -7, z: 3 },
+    { x: 0.84, y: 0.43, w: 0.28, rot: 7, z: 2 },
+    { x: 0.22, y: 0.75, w: 0.30, rot: 4, z: 7 },
+    { x: 0.78, y: 0.75, w: 0.30, rot: -4, z: 8 },
+    { x: 0.36, y: 0.78, w: 0.26, rot: -5, z: 9 },
+    { x: 0.64, y: 0.79, w: 0.26, rot: 6, z: 11 }
+  ];
+  let fanPick = null;
+
+  function renderStack() {
+    // clear
+    stackStage.innerHTML = '';
+    stackState.hidden = true;
+    stackState.innerHTML = '';
+    fanPick = null;
+    const rem = remainingOf(state.group);
+    const preview = state.preview;
+    // header
+    const showTitle = preview !== 'indexing' && preview !== 'empty';
+    stackTitle.innerHTML = '';
+    if (showTitle) {
+      const title = state.mainMode === 'shiji' && state.memoryGroup ? state.memoryGroup.title : state.group.title;
+      stackTitle.textContent = title;
+      stackCount.hidden = rem.length === 0;
+      stackCount.textContent = `共 ${rem.length} 张`;
+    } else {
+      stackCount.hidden = true;
+      stackHead.style.visibility = 'hidden';
+    }
+    if (preview === 'indexing') {
+      stackHead.style.visibility = 'hidden';
+      stackState.hidden = false;
+      stackState.innerHTML = `<p class="state-text">整理中</p>`;
+      return;
+    }
+    if (preview === 'empty') {
+      stackHead.style.visibility = 'hidden';
+      stackState.hidden = false;
+      stackState.innerHTML = `<div class="empty-inner"><div class="empty-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 3-3 5 4"/></svg></div><h2>相册里还没有照片</h2><p>拍下照片后再回来。</p></div>`;
+      return;
+    }
+    stackHead.style.visibility = '';
+    if (rem.length === 0) {
+      stackCount.hidden = true;
+      stackState.hidden = false;
+      const isGroup = state.group.kind === 'group';
+      stackState.innerHTML = `<div class="empty-inner"><div class="empty-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 3-3 5 4"/></svg></div><h2>这一组看完了</h2><button class="primary-btn" data-stack-act="${isGroup ? 'nextGroup' : 'backMem'}">${isGroup ? '下一组' : '返回拾忆'}</button></div>`;
+      return;
+    }
+    const photos = rem.slice(0, 10);
+    // measure
+    const sr = stackStage.getBoundingClientRect();
+    const pr = phone.getBoundingClientRect();
+    const ox = sr.left - pr.left, oy = sr.top - pr.top, sw = sr.width, sh = sr.height;
+    if (photos.length === 1) { renderSingle(photos[0], sw, sh, ox, oy); return; }
+    if (state.layout === 'A') renderScatter(photos, sw, sh, ox, oy);
+    else if (state.layout === 'B') renderMasonry(photos, sw, sh, ox, oy);
+    else renderFan(photos, sw, sh, ox, oy);
+  }
+  function makeCardEl(p, idx) {
+    const el = document.createElement('button');
+    el.className = 'stack-card';
+    el.dataset.photoId = p.id;
+    el.dataset.idx = String(idx);
+    el.setAttribute('aria-label', `${p.date}${p.place ? '，' + p.place : ''}，本组第 ${idx + 1} 张`);
+    const img = document.createElement('img'); img.src = p.src; img.alt = ''; img.draggable = false;
+    el.appendChild(img);
+    return el;
+  }
+  function renderSingle(p, sw, sh, ox, oy) {
+    const ar = p.ar;
+    let w = Math.min(sw * 0.72, sh * 0.62 * ar);
+    let h = w / ar;
+    const cx = sw / 2, cy = sh * 0.46, rot = -2;
+    const el = makeCardEl(p, 0);
+    el.classList.add('single-card');
+    el.style.left = (cx - w / 2) + 'px'; el.style.top = (cy - h / 2) + 'px';
+    el.style.width = w + 'px'; el.style.height = h + 'px';
+    el.style.transform = `rotate(${rot}deg)`;
+    el.style.zIndex = '10';
+    el._geo = { cx: ox + cx, cy: oy + cy, w, h, rot };
+    stackStage.appendChild(el);
+  }
+  function renderScatter(photos, sw, sh, ox, oy) {
+    const N = photos.length;
+    const mapByN = { 2: [4, 5], 3: [1, 2, 0], 4: [1, 2, 6, 7], 5: [1, 2, 4, 5, 0], 6: [1, 2, 4, 5, 6, 7], 7: [1, 2, 3, 4, 5, 6, 7], 8: [1, 2, 3, 4, 5, 6, 7, 0], 9: [1, 2, 3, 4, 5, 6, 7, 8, 0] };
+    const useSlots = mapByN[N] ? mapByN[N].map(i => A_SLOTS[i]) : A_SLOTS.slice(0, N);
+    photos.forEach((p, i) => {
+      const s = useSlots[i];
+      let w = s.w * sw, h = w / p.ar;
+      const maxH = sh * 0.36, maxW = sw * 0.60;
+      if (h > maxH) { h = maxH; w = h * p.ar; }
+      if (w > maxW) { w = maxW; h = w / p.ar; }
+      let cx = s.x * sw, cy = s.y * sh;
+      cx = clamp(cx, w / 2 + 6, sw - w / 2 - 6);
+      cy = clamp(cy, h / 2 + 6, sh - h / 2 - 6);
+      const el = makeCardEl(p, i);
+      el.style.left = (cx - w / 2) + 'px'; el.style.top = (cy - h / 2) + 'px';
+      el.style.width = w + 'px'; el.style.height = h + 'px';
+      el.style.transform = `rotate(${s.rot}deg)`;
+      el.style.zIndex = String(s.z);
+      el._geo = { cx: ox + cx, cy: oy + cy, w, h, rot: s.rot };
+      stackStage.appendChild(el);
+    });
+  }
+  function renderMasonry(photos, sw, sh, ox, oy) {
+    const padX = 14, gap = 6;
+    const contentW = sw - padX * 2;
+    const colW = (contentW - gap) / 2;
+    const wrap = document.createElement('div');
+    wrap.className = 'masonry-wrap';
+    wrap.style.width = contentW + 'px';
+    const masonry = document.createElement('div'); masonry.className = 'masonry';
+    const colA = document.createElement('div'); colA.className = 'mcol';
+    const colB = document.createElement('div'); colB.className = 'mcol';
+    masonry.append(colA, colB);
+    wrap.appendChild(masonry);
+    const hA = { v: 0 }, hB = { v: 0 };
+    const els = [];
+    photos.forEach((p, i) => {
+      const h = colW / p.ar;
+      const el = makeCardEl(p, i);
+      el.style.height = h + 'px';
+      el.style.aspectRatio = '';
+      const target = hA.v <= hB.v ? colA : colB;
+      target.appendChild(el);
+      if (target === colA) hA.v += h + gap; else hB.v += h + gap;
+      els.push(el);
+    });
+    const maxH = Math.max(hA.v, hB.v) - gap;
+    const availH = sh - 16;
+    const scale = Math.min(1, availH / maxH);
+    wrap.style.transform = `translateX(-50%) scale(${scale})`;
+    stackStage.appendChild(wrap);
+    // measure geometry
+    // compute geometry relative to phone
+    const pr = phone.getBoundingClientRect();
+    els.forEach(el => {
+      const r = el.getBoundingClientRect();
+      el._geo = { cx: r.left - pr.left + r.width / 2, cy: r.top - pr.top + r.height / 2, w: r.width, h: r.height, rot: 0 };
+    });
+  }
+  function renderFan(photos, sw, sh, ox, oy) {
+    const N = photos.length;
+    const pivotX = sw / 2, pivotY = sh * 0.80;
+    const spread = N <= 1 ? 0 : Math.min(36, (N - 1) * 8);
+    const angles = N === 1 ? [0] : Array.from({ length: N }, (_, i) => -spread + i * (2 * spread / (N - 1)));
+    const maxW = sw * 0.60, maxH = sh * 0.50;
+    const slots = [];
+    photos.forEach((p, i) => {
+      let w = Math.min(maxW, maxH * p.ar), h = w / p.ar;
+      const left = pivotX - w / 2, top = pivotY - h;
+      const ang = angles[i];
+      const el = makeCardEl(p, i);
+      el.classList.add('fan-card-c');
+      el.style.left = left + 'px'; el.style.top = top + 'px';
+      el.style.width = w + 'px'; el.style.height = h + 'px';
+      el.style.transformOrigin = '50% 94%';
+      el.style.transform = `rotate(${ang}deg)`;
+      el.style.zIndex = String(i + 1);
+      el.style.boxShadow = '0 4px 18px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.12)';
+      const rad = ang * Math.PI / 180;
+      const cx = pivotX + 0.44 * h * Math.sin(rad);
+      const cy = pivotY - 0.06 * h - 0.44 * h * Math.cos(rad);
+      el._geo = { cx: ox + cx, cy: oy + cy, w, h, rot: ang };
+      stackStage.appendChild(el);
+      slots.push({ el, ang, geo: el._geo });
+    });
+    fanPick = { pivotX, pivotY, angles, slots };
+  }
+  function pickFanAt(clientX, clientY) {
+    if (!fanPick) return null;
+    const sr = stackStage.getBoundingClientRect();
+    const px = clientX - sr.left, py = clientY - sr.top;
+    const rad = Math.atan2(px - fanPick.pivotX, fanPick.pivotY - py);
+    const deg = rad * 180 / Math.PI;
+    let best = 0, bestD = Infinity;
+    for (let i = 0; i < fanPick.angles.length; i++) {
+      const d = Math.abs(deg - fanPick.angles[i]);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return fanPick.slots[best];
+  }
+
+  /* ---------- hero transition ---------- */
+  function fitRect(p) {
+    const ar = p.ar || 4 / 3;
+    const fitW = Math.min(W, H * ar), fitH = fitW / ar;
+    return { cx: W / 2, cy: H / 2, w: fitW, h: fitH };
+  }
+  function cancelHero() { if (heroRaf) { cancelAnimationFrame(heroRaf); heroRaf = 0; } heroToken = null; heroLayer.hidden = true; heroImg.style.transform = ''; }
+
+  function openFromStack(photo, sourceEl) {
+    if (state.busy || !sourceEl || !sourceEl._geo) return;
+    cancelHero(); stopLive(); hideBadge();
+    state.busy = true;
+    state.viewer = { currentId: photo.id, viewed: new Set([photo.id]), undo: null };
+    if (state.reduced) {
+      enterViewerDirect(photo, true);
+      state.busy = false;
+      log(`点堆叠照片 → 减少动态效果：120ms 交叉淡化进入全屏（从第 ${remainingOf(state.group).findIndex(p => p.id === photo.id) + 1} 张开始）`);
+      return;
+    }
+    topbar.hidden = true;
+    const geo = sourceEl._geo;
+    const fit = fitRect(photo);
+    // prepare viewer DOM hidden
+    renderViewerPhoto(null);
+    viewerScreen.classList.add('pre-chrome');
+    viewerScreen.hidden = true;
+    // hero setup
+    heroImg.src = photo.src;
+    heroImg.style.left = (fit.cx - fit.w / 2) + 'px';
+    heroImg.style.top = (fit.cy - fit.h / 2) + 'px';
+    heroImg.style.width = fit.w + 'px';
+    heroImg.style.height = fit.h + 'px';
+    const dx0 = geo.cx - fit.cx, dy0 = geo.cy - fit.cy, sc0 = geo.w / fit.w, rot0 = geo.rot || 0;
+    heroImg.style.transform = `translate(${dx0}px, ${dy0}px) rotate(${rot0}deg) scale(${sc0})`;
+    heroImg.style.borderRadius = '8px';
+    heroLayer.hidden = false;
+    // fade stack out
+    stackScreen.getAnimations().forEach(a => a.cancel());
+    stackScreen.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.985)' }], { duration: 160, easing: CSS_EASE.out, fill: 'forwards' });
+    const token = { dead: false };
+    heroToken = token;
+    const t0 = performance.now();
+    const tick = now => {
+      if (token.dead) return;
+      const raw = Math.min(1, (now - t0) / 280);
+      const e = EASE.out(raw);
+      const k = 1 - e;
+      heroImg.style.transform = `translate(${dx0 * k}px, ${dy0 * k}px) rotate(${rot0 * k}deg) scale(${sc0 + (1 - sc0) * e})`;
+      heroImg.style.borderRadius = (8 * k) + 'px';
+      if (raw < 1) heroRaf = requestAnimationFrame(tick);
+      else {
+        heroRaf = 0; heroToken = null; heroLayer.hidden = true;
+        stackScreen.getAnimations().forEach(a => a.cancel());
+        stackScreen.style.opacity = ''; stackScreen.style.transform = '';
+        enterViewerDirect(photo, false);
+        // fade chrome in
+        requestAnimationFrame(() => { viewerScreen.classList.remove('pre-chrome'); });
+        state.busy = false;
+      }
+    };
+    heroRaf = requestAnimationFrame(tick);
+    log(`点堆叠第 ${remainingOf(state.group).findIndex(p => p.id === photo.id) + 1} 张 → Hero 280ms EaseOut 进入全屏（从该张继续刷完整组）`);
+  }
+  function enterViewerDirect(photo, reducedFade) {
+    chrome.visible = true; syncChrome();
+    topbar.hidden = true;
+    state.page = 'viewer';
+    stackScreen.hidden = true; memoryScreen.hidden = true; resultScreen.hidden = true;
+    viewerScreen.hidden = false;
+    renderViewerPhoto(null);
+    updateTabs();
+    if (reducedFade) {
+      viewerScreen.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: CSS_EASE.inOut, fill: 'backwards' });
+    }
+    updateReadout();
+  }
+  function backToStack() {
+    if (state.busy || state.page !== 'viewer') return;
+    cancelHero(); stopLive(); hideBadge(); stopDrag(); settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+    clearTimeout(undoTimeout); if (state.viewer) state.viewer.undo = null; hideToast();
+    const cur = currentViewerPhoto();
+    const rem = remainingOf(state.group);
+    const inStack = rem.slice(0, 10).some(p => p.id === cur.id);
+    // prepare stack state & DOM for reverse hero
+    state.page = 'stack';
+    stopLive();
+    viewerScreen.classList.remove('pre-chrome');
+    // show stack screen (render updates pending removal)
+    stackScreen.hidden = false; memoryScreen.hidden = true;
+    const showTop = topbarForStack();
+    topbar.hidden = !showTop;
+    stackScreen.classList.toggle('with-topbar', showTop);
+    stackScreen.classList.toggle('no-topbar', !showTop);
+    stackBack.hidden = !(state.mainMode === 'shiji' && state.memoryGroup);
+    renderStack();
+    const targetEl = inStack ? stackStage.querySelector(`.stack-card[data-photo-id="${cur.id}"]`) : null;
+    updateQueueUI();
+    if (state.reduced) {
+      // crossfade viewer out
+      viewerScreen.hidden = true; state.viewer = null;
+      stackScreen.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: CSS_EASE.inOut, fill: 'backwards' });
+      log('返回大堆叠（减少动态效果：120ms 淡入淡出）');
+      updateReadout();
+      return;
+    }
+    if (!targetEl) {
+      // fallback crossfade
+      state.busy = true; state.viewer = null;
+      viewerScreen.hidden = true;
+      stackScreen.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: CSS_EASE.out, fill: 'backwards' });
+      state.busy = false;
+      log('返回大堆叠（当前张不在前 10 张或已待删 → 160ms 淡回）');
+      updateReadout();
+      return;
+    }
+    // reverse hero: clone from current full-screen contain → thumbnail geo
+    state.busy = true; state.viewer = null;
+    const fit = fitRect(cur);
+    const geo = targetEl._geo;
+    heroImg.src = cur.src;
+    heroImg.style.left = (fit.cx - fit.w / 2) + 'px';
+    heroImg.style.top = (fit.cy - fit.h / 2) + 'px';
+    heroImg.style.width = fit.w + 'px';
+    heroImg.style.height = fit.h + 'px';
+    const dx1 = geo.cx - fit.cx, dy1 = geo.cy - fit.cy, sc1 = geo.w / fit.w, rot1 = geo.rot || 0;
+    heroImg.style.transform = 'translate(0px, 0px) rotate(0deg) scale(1)';
+    heroImg.style.borderRadius = '0px';
+    heroLayer.hidden = false;
+    // fade viewer chrome/photo out while stack fades in under clone
+    viewerScreen.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: CSS_EASE.out, fill: 'forwards' });
+    stackScreen.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: CSS_EASE.out, fill: 'backwards' });
+    const token = { dead: false }; heroToken = token;
+    const t0 = performance.now();
+    const tick = now => {
+      if (token.dead) return;
+      const raw = Math.min(1, (now - t0) / 240);
+      const e = EASE.out(raw);
+      heroImg.style.transform = `translate(${dx1 * e}px, ${dy1 * e}px) rotate(${rot1 * e}deg) scale(${1 + (sc1 - 1) * e})`;
+      heroImg.style.borderRadius = (8 * e) + 'px';
+      if (raw < 1) heroRaf = requestAnimationFrame(tick);
+      else {
+        heroRaf = 0; heroToken = null; heroLayer.hidden = true;
+        viewerScreen.getAnimations().forEach(a => a.cancel());
+        viewerScreen.hidden = true;
+        stackScreen.getAnimations().forEach(a => a.cancel());
+        state.busy = false;
+        log(`返回大堆叠 → Hero 反向 240ms EaseOut 回到第 ${rem.findIndex(p => p.id === cur.id) + 1} 张缩略图`);
+        updateReadout();
+      }
+    };
+    heroRaf = requestAnimationFrame(tick);
+  }
+
+    /* ---------- viewer ---------- */
+  const PHOTO_MAP = new Map();
+  [...ROVING_GROUPS, ...MEMORY_GROUPS, SINGLE_GROUP].forEach(g => g.photos.forEach(p => PHOTO_MAP.set(p.id, p)));
+  const findPhoto = id => PHOTO_MAP.get(id) || null;
+
+  const sv = { dragX: 0, dragY: 0, dragRot: 0, dragAlpha: 1, enterX: 0, enterY: 0, enterScale: 1, enterAlpha: 1, adjVisible: false, adjX: 0, adjY: 0 };
+  const chrome = { visible: true };
+  let pointers = new Map(), drag = null, pinch = null, ignoreUntilAllUp = false, lastTap = null, singleTapTimer = null, holdTimer = null;
+
+  function applyStage() {
+    const tx = state.panX + sv.dragX + sv.enterX;
+    const ty = state.panY + sv.dragY + sv.enterY;
+    const sc = state.zoom * sv.enterScale;
+    cardCur.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${sc}) rotate(${sv.dragRot}deg)`;
+    cardCur.style.opacity = String(clamp(sv.dragAlpha * sv.enterAlpha, 0, 1));
+    if (sv.adjVisible) {
+      cardAdj.hidden = false;
+      cardAdj.style.transform = `translate3d(${sv.adjX}px, ${sv.adjY}px, 0)`;
+      cardAdj.style.opacity = '1';
+    } else cardAdj.hidden = true;
+  }
+  function showBadge(op) { delBadge.classList.add('show'); delBadge.style.opacity = String(op); }
+  function hideBadge() { delBadge.classList.remove('show'); delBadge.style.opacity = ''; }
+  function resetSvg() {
+    sv.dragX = 0; sv.dragY = 0; sv.dragRot = 0; sv.dragAlpha = 1;
+    sv.enterX = 0; sv.enterY = 0; sv.enterScale = 1; sv.enterAlpha = 1;
+    sv.adjVisible = false; sv.adjX = 0; sv.adjY = 0;
+    state.zoom = 1; state.panX = 0; state.panY = 0;
+    hideBadge(); cardAdj.hidden = true;
+  }
+  function syncChrome() {
+    viewerScreen.classList.toggle('chrome-hidden', !chrome.visible);
+  }
+  function updateViewerUI() {
+    const p = currentViewerPhoto();
+    const rem = state.group ? remainingOf(state.group) : [];
+    const idx = p ? rem.findIndex(x => x.id === p.id) : -1;
+    viewerTitle.textContent = state.group ? state.group.title : '';
+    viewerProgress.textContent = rem.length ? `${Math.max(1, idx + 1)} / ${rem.length}` : '0 / 0';
+    if (p) { vDate.textContent = p.date; vPlace.textContent = p.place || ''; liveTag.classList.toggle('on', !!p.live); }
+    else { vDate.textContent = ''; vPlace.textContent = ''; liveTag.classList.remove('on'); }
+    updateQueueUI();
+    updateReadout();
+  }
+  function runEnter(kind) {
+    enterAnim.cancel();
+    sv.enterX = 0; sv.enterY = 0; sv.enterScale = 1; sv.enterAlpha = 1;
+    if (state.reduced) {
+      enterAnim.run(120, EASE.inOut, e => { sv.enterAlpha = e; applyStage(); });
+      return;
+    }
+    const prof = profile();
+    const dim = prof.switchAxis === 'x' ? W : H;
+    let dur, x0, y0, sc0, a0;
+    if (kind === 'restore') { dur = 200; x0 = 0; y0 = 0; sc0 = 0.97; a0 = 0.5; }
+    else { dur = 260; x0 = prof.switchAxis === 'x' ? 0.14 * W : 0; y0 = prof.switchAxis === 'y' ? 0.14 * H : 0; sc0 = 1; a0 = 0.72; }
+    enterAnim.run(dur, EASE.out, e => {
+      const k = 1 - e;
+      sv.enterX = x0 * k; sv.enterY = y0 * k;
+      sv.enterScale = sc0 + (1 - sc0) * e;
+      sv.enterAlpha = a0 + (1 - a0) * e;
+      applyStage();
+    }).then(ok => {
+      if (!ok) return;
+      sv.enterX = 0; sv.enterY = 0; sv.enterScale = 1; sv.enterAlpha = 1; applyStage();
+    });
+  }
+  function renderViewerPhoto(enterKind) {
+    settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+    const p = currentViewerPhoto();
+    if (p) { imgCur.src = p.src; imgCur.alt = p.date; imgLive.src = p.src; }
+    else { imgCur.removeAttribute('src'); imgLive.removeAttribute('src'); }
+    cardCur.classList.remove('playing'); state.livePlaying = false; cancelHold();
+    resetSvg(); applyStage(); updateViewerUI();
+    if (enterKind && p) runEnter(enterKind);
+    updateReadout();
+  }
+  function viewerRemaining() { return state.group ? remainingOf(state.group) : []; }
+  function viewerNeighbor(dir) {
+    const rem = viewerRemaining();
+    const idx = rem.findIndex(p => p.id === state.viewer.currentId);
+    if (idx < 0) return null;
+    if (state.group.kind === 'memory') {
+      if (rem.length <= 1) return null;
+      return rem[(idx + dir + rem.length) % rem.length].id;
+    }
+    const ni = idx + dir;
+    return rem[ni] ? rem[ni].id : null;
+  }
+  function switchThreshold() { const p = profile(); return (p.switchAxis === 'x' ? W : H) * 0.15; }
+  function deleteThreshold() { const p = profile(); return (p.deleteAxis === 'x' ? W : H) * 0.22; }
+
+  /* ---------- live / zoom / tap ---------- */
+  function startLive() {
+    state.livePlaying = true; cardCur.classList.add('playing');
+    log('LIVE 长按 460ms → 原图位置与尺寸播放（120ms 淡入，松手停止）');
+  }
+  function stopLive() {
+    if (!state.livePlaying) return;
+    state.livePlaying = false; cardCur.classList.remove('playing');
+    log('LIVE 松手 → 100ms 淡出回静态');
+  }
+  function maxPan(z) {
+    const p = currentViewerPhoto(); const ar = p && p.ar ? p.ar : 4 / 3;
+    const fitW = Math.min(W, H * ar), fitH = fitW / ar;
+    return { x: Math.max(0, (fitW * z - W) / 2), y: Math.max(0, (fitH * z - H) / 2) };
+  }
+  function animateZoomTo(z1, x1, y1, ms) {
+    if (ms <= 0) { state.zoom = z1; state.panX = x1; state.panY = y1; applyStage(); return; }
+    const z0 = state.zoom, x0 = state.panX, y0 = state.panY;
+    zoomAnim.run(ms, EASE.out, e => {
+      state.zoom = z0 + (z1 - z0) * e; state.panX = x0 + (x1 - x0) * e; state.panY = y0 + (y1 - y0) * e; applyStage();
+    });
+  }
+  function toggleZoom(x, y) {
+    if (!currentViewerPhoto()) return;
+    zoomAnim.cancel();
+    if (state.zoom <= 1.011) {
+      chrome.visible = false; syncChrome();
+      const b = maxPan(2);
+      const tx = clamp(W / 2 - x, -b.x, b.x), ty = clamp(H / 2 - y, -b.y, b.y);
+      animateZoomTo(2, tx, ty, state.reduced ? 0 : 220);
+      log(`双击 → 2× 以点按位置为中心（${state.reduced ? '直接就位' : '220ms EaseOut'}；不随滑动方式改变）`);
+    } else {
+      animateZoomTo(1, 0, 0, state.reduced ? 0 : 220);
+      log(`双击 → 还原 1×${state.reduced ? '' : ' · 220ms EaseOut'}`);
+    }
+  }
+  function cancelTapTimer() { if (singleTapTimer) { clearTimeout(singleTapTimer); singleTapTimer = null; } }
+  function cancelHold() { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } }
+  function handleTap(x, y) {
+    const now = performance.now();
+    if (lastTap && now - lastTap.time <= 300 && Math.hypot(x - lastTap.x, y - lastTap.y) <= 28) {
+      cancelTapTimer(); lastTap = null; toggleZoom(x, y); return;
+    }
+    lastTap = { x, y, time: now }; cancelTapTimer();
+    singleTapTimer = setTimeout(() => {
+      if (lastTap && lastTap.time === now) {
+        lastTap = null;
+        chrome.visible = !chrome.visible; syncChrome();
+        log(`单击 → ${chrome.visible ? '显示' : '隐藏'}控件（140/160ms ±8dp）`);
+      }
+    }, 300);
+  }
+  function startPinch() {
+    const pts = [...pointers.values()].slice(-2); if (pts.length < 2) return;
+    cancelHold(); drag = null; hideBadge(); stopLive();
+    const a = pts[0], b = pts[1]; const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    pinch = { startDist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), startZoom: state.zoom, startPanX: state.panX, startPanY: state.panY, startMidX: mid.x, startMidY: mid.y };
+    chrome.visible = false; syncChrome();
+  }
+  function updatePinch() {
+    if (!pinch) return;
+    const pts = [...pointers.values()].slice(-2); if (pts.length < 2) return;
+    const a = pts[0], b = pts[1]; const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    const z = clamp(pinch.startZoom * dist / pinch.startDist, 1, 4);
+    const cx = W / 2, cy = H / 2;
+    const ox = (pinch.startMidX - cx - pinch.startPanX) / pinch.startZoom;
+    const oy = (pinch.startMidY - cy - pinch.startPanY) / pinch.startZoom;
+    const bnd = maxPan(z);
+    state.zoom = z;
+    state.panX = clamp(mid.x - cx - z * ox, -bnd.x, bnd.x);
+    state.panY = clamp(mid.y - cy - z * oy, -bnd.y, bnd.y);
+    applyStage();
+  }
+  function endPinch() {
+    pinch = null;
+    if (pointers.size > 0) ignoreUntilAllUp = true;
+    if (state.zoom <= 1.02) {
+      chrome.visible = true; syncChrome();
+      const z0 = state.zoom, x0 = state.panX, y0 = state.panY;
+      if (state.reduced) { state.zoom = 1; state.panX = 0; state.panY = 0; applyStage(); }
+      else {
+        zoomAnim.run(200, EASE.out, e => {
+          const k = 1 - e; state.zoom = 1 + (z0 - 1) * k; state.panX = x0 * k; state.panY = y0 * k; applyStage();
+        });
+      }
+      log(`捏合归位 → 1× / ${state.reduced ? '即时' : '200ms EaseOut'}`);
+    }
+  }
+
+  /* ---------- stage gestures (axis-aware) ---------- */
+  function viewerActive() { return state.page === 'viewer' && !viewerScreen.hidden && resultScreen.hidden; }
+  function localPoint(e) {
+    const r = stageView.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+  }
+  function stopDrag() {
+    cancelHold(); drag = null; pointers.clear(); pinch = null; ignoreUntilAllUp = false;
+    cardCur.classList.remove('playing'); state.livePlaying = false;
+  }
+  function onDown(e) {
+    if (!viewerActive() || state.busy) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    if (e.target && e.target.closest && e.target.closest('button')) return;
+    const pt = localPoint(e);
+    if (pt.x < 24 || pt.x > W - 24) return; // 左右 24dp 系统返回避让（所有手势）
+    if (pointers.size === 0) { ignoreUntilAllUp = false; if (zoomAnim.active) zoomAnim.cancel(); }
+    pointers.set(e.pointerId, pt);
+    if (pointers.size >= 2) { cancelHold(); drag = null; cancelTapTimer(); lastTap = null; hideBadge(); startPinch(); return; }
+    const zoomed = state.zoom > 1.011;
+    const d = { id: e.pointerId, startX: pt.x, startY: pt.y, startTime: performance.now(), axis: null, moved: false, held: false, mode: zoomed ? 'pan' : 'view', startPanX: state.panX, startPanY: state.panY, kind: null, dir: 0, neighborId: null, dim: 0, delta: 0, boundary: false, resultPull: false, adjSet: false, baseX: 0, baseY: 0, baseAlpha: 1 };
+    if (enterAnim.active) {
+      enterAnim.cancel();
+      d.baseX = sv.enterX; d.baseY = sv.enterY; d.baseAlpha = sv.enterAlpha;
+      sv.enterX = 0; sv.enterY = 0; sv.enterScale = 1; sv.enterAlpha = 1;
+      sv.dragX = d.baseX; sv.dragY = d.baseY; sv.dragAlpha = d.baseAlpha; applyStage();
+    }
+    drag = d;
+    if (!zoomed) {
+      const p = currentViewerPhoto();
+      if (p && p.live) {
+        cancelHold();
+        holdTimer = setTimeout(() => {
+          if (drag !== d || d.axis || d.moved || state.zoom > 1.011 || !viewerActive()) return;
+          holdTimer = null; d.held = true; startLive();
+        }, 460);
+      }
+    }
+  }
+  function onMove(e) {
+    if (!pointers.has(e.pointerId)) return;
+    const pt = localPoint(e); pointers.set(e.pointerId, pt);
+    if (pinch) { if (pointers.size >= 2) updatePinch(); return; }
+    const d = drag; if (!d || d.id !== e.pointerId) return;
+    const dx = pt.x - d.startX, dy = pt.y - d.startY, dist = Math.hypot(dx, dy);
+    if (holdTimer && dist > 8) cancelHold();
+    if (d.held) return;
+    if (d.mode === 'pan') {
+      if (dist > 3) d.moved = true;
+      if (!d.moved) return;
+      const b = maxPan(state.zoom);
+      state.panX = clamp(d.startPanX + dx, -b.x, b.x);
+      state.panY = clamp(d.startPanY + dy, -b.y, b.y);
+      applyStage();
+      roGesture.textContent = `放大后拖动 · 不触发切换/删除 · pan=(${state.panX.toFixed(0)}, ${state.panY.toFixed(0)})`;
+      return;
+    }
+    if (ignoreUntilAllUp) return;
+    const prof = profile();
+    if (!d.axis && dist > 8) {
+      d.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      cancelTapTimer(); lastTap = null;
+      if (d.axis === prof.switchAxis) {
+        d.kind = 'switch'; d.dim = d.axis === 'x' ? W : H;
+        d.delta = d.axis === 'x' ? dx : dy;
+        d.dir = d.delta < 0 ? 1 : -1;
+        d.neighborId = viewerNeighbor(d.dir);
+        if (!d.neighborId) {
+          if (state.group.kind === 'memory' || d.dir === -1) d.boundary = true;
+          else d.resultPull = true;
+        }
+      } else {
+        d.kind = 'delete'; d.dim = d.axis === 'x' ? W : H;
+      }
+    }
+    if (!d.axis) return;
+    const delta = d.axis === 'x' ? dx : dy;
+    d.delta = delta;
+    if (d.kind === 'switch') {
+      const ax = d.axis === 'x';
+      if (d.boundary) {
+        const pull = 24 * (1 - Math.exp(-Math.abs(delta) / 64));
+        if (ax) { sv.dragX = d.baseX + (delta < 0 ? -pull : pull); sv.dragY = d.baseY; }
+        else { sv.dragY = d.baseY + (delta < 0 ? -pull : pull); sv.dragX = d.baseX; }
+        sv.dragRot = 0; sv.dragAlpha = d.baseAlpha; sv.adjVisible = false; cardAdj.hidden = true; hideBadge(); applyStage();
+        roGesture.textContent = `切换轴(${ax ? '横向' : '纵向'})·边界 橡皮筋 ${pull.toFixed(1)}dp（渐近 24dp，松手 200ms 回位）`;
+      } else if (d.resultPull) {
+        if (ax) { sv.dragX = d.baseX + delta; sv.dragY = d.baseY; } else { sv.dragY = d.baseY + delta; sv.dragX = d.baseX; }
+        sv.dragRot = 0; sv.dragAlpha = clamp(1 - Math.abs(delta) / d.dim * 0.8, 0.55, 1) * d.baseAlpha;
+        sv.adjVisible = false; cardAdj.hidden = true; hideBadge(); applyStage();
+        const p = Math.min(1.5, Math.abs(delta) / switchThreshold());
+        roGesture.textContent = `切换轴(${ax ? '横向' : '纵向'})·组尾 ${Math.abs(delta).toFixed(0)}px · p=${p.toFixed(2)} · 松手进结果页`;
+      } else {
+        if (!d.adjSet) { const np = findPhoto(d.neighborId); if (!np) return; imgAdj.src = np.src; imgAdj.alt = ''; d.adjSet = true; }
+        if (ax) { sv.dragX = d.baseX + delta; sv.dragY = d.baseY; sv.adjX = d.dir * d.dim + delta; sv.adjY = 0; }
+        else { sv.dragY = d.baseY + delta; sv.dragX = d.baseX; sv.adjY = d.dir * d.dim + delta; sv.adjX = 0; }
+        sv.dragRot = 0; sv.dragAlpha = d.baseAlpha; sv.adjVisible = true; cardAdj.hidden = false; hideBadge(); applyStage();
+        const p = Math.min(1.5, Math.abs(delta) / switchThreshold());
+        roGesture.textContent = `切换轴(${ax ? '横向' : '纵向'}) ${delta < 0 ? (ax ? '左滑' : '上滑') : (ax ? '右滑' : '下滑')} ${Math.abs(delta).toFixed(0)}px · p=${p.toFixed(2)} · ${p >= 1 ? '过阈值' : '未过'} → ${d.dir === 1 ? '下一张' : '上一张'}`;
+      }
+    } else if (d.kind === 'delete') {
+      const ax = d.axis === 'x';
+      if (ax) { sv.dragX = d.baseX + delta; sv.dragY = d.baseY; sv.dragRot = state.reduced ? 0 : clamp(delta / W * 6, -8, 8); }
+      else { sv.dragY = d.baseY + delta; sv.dragX = d.baseX; sv.dragRot = 0; }
+      sv.dragAlpha = d.baseAlpha; sv.adjVisible = false; cardAdj.hidden = true;
+      const p = clamp(Math.abs(delta) / deleteThreshold(), 0, 1.6);
+      showBadge(clamp(0.55 + 0.45 * p, 0.55, 1));
+      applyStage();
+      roGesture.textContent = `删除轴(${ax ? '横向' : '纵向'}) ${delta < 0 ? (ax ? '左滑' : '上滑') : (ax ? '右滑' : '下滑')} ${Math.abs(delta).toFixed(0)}px · p=${p.toFixed(2)} · ${p >= 1 ? '松手标记待删' : '未过阈值'}`;
+    }
+  }
+  function onUp(e) {
+    if (!pointers.has(e.pointerId)) return;
+    const pt = localPoint(e); pointers.delete(e.pointerId);
+    if (pointers.size === 0) ignoreUntilAllUp = false;
+    if (pinch) { if (pointers.size < 2) endPinch(); return; }
+    const d = drag; if (!d || d.id !== e.pointerId) return;
+    drag = null; cancelHold();
+    if (d.held || state.livePlaying) { stopLive(); hideBadge(); return; }
+    if (ignoreUntilAllUp) { hideBadge(); return; }
+    const dx = pt.x - d.startX, dy = pt.y - d.startY, dist = Math.hypot(dx, dy);
+    const elapsed = Math.max(1, performance.now() - d.startTime);
+    if (d.mode === 'pan') { if (!d.moved && dist < 8) handleTap(pt.x, pt.y); return; }
+    if (d.axis === null) { if (dist < 8) handleTap(pt.x, pt.y); return; }
+    const delta = d.axis === 'x' ? dx : dy;
+    d.delta = delta;
+    const speed = Math.abs(delta) / elapsed;
+    if (d.kind === 'switch') {
+      if (d.boundary) { snapBackSwitch(d, 200); return; }
+      if (d.resultPull) {
+        const commit = Math.abs(delta) >= switchThreshold() || speed >= 0.55;
+        if (commit) startResultSwipe(d); else snapBackSwitch(d, 260);
+        return;
+      }
+      const commit = Math.abs(delta) >= switchThreshold() || speed >= 0.55;
+      if (commit) commitSwitch(d); else snapBackSwitch(d, 260);
+    } else if (d.kind === 'delete') {
+      hideBadge();
+      const commit = Math.abs(delta) >= deleteThreshold() || speed >= 0.55;
+      if (commit) startDeleteFly(d); else snapBackDelete(d);
+    }
+  }
+  function onCancel(e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) ignoreUntilAllUp = false;
+    if (pinch) { if (pointers.size < 2) endPinch(); return; }
+    const d = drag; if (!d || d.id !== e.pointerId) return;
+    drag = null; cancelHold(); hideBadge();
+    if (d.kind === 'switch') snapBackSwitch(d, 260);
+    else if (d.kind === 'delete') snapBackDelete(d);
+  }
+  function commitSwitch(d) {
+    const ax = d.axis === 'x';
+    if (state.reduced) {
+      state.busy = true; state.busy = false;
+      const label = d.dir === 1 ? '下一张' : '上一张';
+      log(`切换轴 → ${label}（${profile().label}；减少动态效果：120ms 纯淡入，无位移）`);
+      state.viewer.currentId = d.neighborId; state.viewer.viewed.add(d.neighborId);
+      renderViewerPhoto('next');
+      return;
+    }
+    state.busy = true;
+    const startX = sv.dragX, startY = sv.dragY, startAX = sv.adjX, startAY = sv.adjY;
+    const targetX = ax ? -d.dir * d.dim : 0, targetY = ax ? 0 : -d.dir * d.dim;
+    const label = d.dir === 1 ? '下一张' : '上一张';
+    log(`切换轴(${ax ? '横向' : '纵向'}) → ${label}：双卡跟手 240ms EaseOut`);
+    roMotion.textContent = `切换 → ${label}`;
+    settleAnim.run(240, EASE.out, e => {
+      sv.dragX = startX + (targetX - startX) * e;
+      sv.dragY = startY + (targetY - startY) * e;
+      sv.adjX = startAX * (1 - e);
+      sv.adjY = startAY * (1 - e);
+      applyStage();
+    }).then(ok => {
+      if (!ok) { state.busy = false; return; }
+      state.busy = false;
+      state.viewer.currentId = d.neighborId; state.viewer.viewed.add(d.neighborId);
+      renderViewerPhoto(null);
+      updateReadout();
+    });
+  }
+  function snapBackSwitch(d, ms) {
+    if (state.reduced) {
+      resetSvg(); applyStage();
+      log(`切换轴 · 回位（减少动态效果：即时）`);
+      return;
+    }
+    const ax = d.axis === 'x';
+    const x0 = sv.dragX, y0 = sv.dragY, ax0 = sv.adjX, ay0 = sv.adjY, adjv = sv.adjVisible;
+    const adjTX = ax ? d.dir * d.dim : 0, adjTY = ax ? 0 : d.dir * d.dim;
+    log(`${ms === 200 ? '切换轴·边界' : '切换轴·未过阈值'} → 回位 ${ms}ms EaseOut`);
+    settleAnim.run(ms, EASE.out, e => {
+      const k = 1 - e;
+      sv.dragX = x0 * k; sv.dragY = y0 * k; sv.dragRot = 0; sv.dragAlpha = 1;
+      if (adjv) { sv.adjX = ax0 + (adjTX - ax0) * e; sv.adjY = ay0 + (adjTY - ay0) * e; }
+      applyStage();
+    }).then(ok => {
+      if (!ok) return;
+      resetSvg(); applyStage();
+    });
+  }
+  function startResultSwipe(d) {
+    if (state.reduced) { resetSvg(); applyStage(); showResult('swipe'); return; }
+    state.busy = true;
+    const ax = d.axis === 'x';
+    const x0 = sv.dragX, y0 = sv.dragY, a0 = sv.dragAlpha;
+    const targetX = ax ? -d.dir * d.dim * 0.28 : 0, targetY = ax ? 0 : -d.dir * d.dim * 0.28;
+    settleAnim.run(160, EASE.out, e => {
+      sv.dragX = x0 + (targetX - x0) * e;
+      sv.dragY = y0 + (targetY - y0) * e;
+      sv.dragAlpha = a0 * (1 - e);
+      applyStage();
+    }).then(ok => {
+      if (!ok) { state.busy = false; return; }
+      resetSvg(); applyStage(); showResult('swipe');
+    });
+  }
+  function snapBackDelete(d) {
+    if (state.reduced) { resetSvg(); applyStage(); log('删除轴 · 未过阈值（减少动态效果：即时复位）'); return; }
+    const x0 = sv.dragX, y0 = sv.dragY, r0 = sv.dragRot;
+    log('删除轴 · 未过阈值 → 回位 260ms EaseOut');
+    settleAnim.run(260, EASE.out, e => {
+      const k = 1 - e;
+      sv.dragX = x0 * k; sv.dragY = y0 * k; sv.dragRot = r0 * k; sv.dragAlpha = 1; applyStage();
+    }).then(ok => { if (!ok) return; resetSvg(); applyStage(); });
+  }
+  function startDeleteFly(d) {
+    state.busy = true; hideBadge(); cancelHold();
+    const ax = d.axis === 'x';
+    const sign = d.delta < 0 ? -1 : 1;
+    const name = ax ? (sign < 0 ? '左滑' : '右滑') : (sign < 0 ? '上滑' : '下滑');
+    log(`删除轴(${ax ? '横向' : '纵向'} ${name}) 过阈值 → 飞出 220ms EaseFly（1.15×${ax ? 'W' : 'H'}，alpha .15；触觉 CONFIRM）`);
+    const x0 = sv.dragX, y0 = sv.dragY, r0 = sv.dragRot;
+    const finish = () => { state.busy = false; markPendingAfterDelete(); };
+    if (state.reduced) {
+      settleAnim.run(100, EASE.inOut, e => { sv.dragAlpha = 1 - e; applyStage(); }).then(ok => { if (ok) finish(); });
+      return;
+    }
+    settleAnim.run(220, EASE.fly, (e, raw) => {
+      if (ax) {
+        const tx = sign * d.dim * 1.15;
+        sv.dragX = x0 + (tx - x0) * e; sv.dragY = y0 * (1 - e); sv.dragRot = r0 + (sign * 8 - r0) * e;
+      } else {
+        const ty = sign * d.dim * 1.15;
+        sv.dragY = y0 + (ty - y0) * e; sv.dragX = x0 * (1 - e); sv.dragRot = 0;
+      }
+      sv.dragAlpha = 1 - 0.85 * EASE.inn(raw);
+      applyStage();
+    }).then(ok => { if (ok) finish(); });
+  }
+  function markPendingAfterDelete() {
+    const p = currentViewerPhoto(); if (!p || !state.group) return;
+    const g = state.group;
+    const before = remainingOf(g); const idxBefore = Math.max(0, before.findIndex(x => x.id === p.id));
+    g.pending.add(p.id); updateQueueUI();
+    state.viewer.undo = { photoId: p.id };
+    clearTimeout(undoTimeout);
+    undoTimeout = setTimeout(() => { if (state.viewer && state.viewer.undo && state.viewer.undo.photoId === p.id) state.viewer.undo = null; }, 3000);
+    const rem = remainingOf(g);
+    if (rem.length === 0) {
+      resetSvg(); applyStage(); stopLive();
+      if (g.kind === 'group') {
+        showResult('mark');
+        showToast('已移到待删除', { count: g.pending.size, action: 'undo', duration: 3000, onSummary: true });
+        log(`标记最后一张 → 结果页淡入 220ms + 6dp（触觉 CLOCK_TICK）· 清理 ${g.pending.size} 张`);
+      } else {
+        state.busy = false; backToStack();
+        log('组内全部标记待删 → 返回堆叠（空态「这一组看完了」）');
+      }
+      return;
+    }
+    const nextId = rem[Math.min(idxBefore, rem.length - 1)].id;
+    state.viewer.currentId = nextId; state.viewer.viewed.add(nextId);
+    state.busy = false;
+    showToast('已移到待删除', { count: g.pending.size, action: 'undo', duration: 3000 });
+    resetSvg(); renderViewerPhoto('next');
+    log('标记待删 → 下一张入场 260ms EaseOut（toast 3s 撤销）');
+  }
+  function undoLast() {
+    if (!state.viewer || !state.viewer.undo) return;
+    const u = state.viewer.undo; state.viewer.undo = null; clearTimeout(undoTimeout); hideToast();
+    const g = state.group; if (!g) return;
+    g.pending.delete(u.photoId); updateQueueUI();
+    if (state.page === 'result' && g.kind === 'group') {
+      resultScreen.hidden = true; resultContent.getAnimations().forEach(a => a.cancel()); nextGroupBtn.getAnimations().forEach(a => a.cancel());
+      state.page = 'viewer'; viewerScreen.hidden = false; state.busy = false;
+      state.viewer.currentId = u.photoId; state.viewer.viewed.add(u.photoId);
+      renderViewerPhoto('restore');
+      log('结果页撤销 → 回到该张（restore-in 200ms EaseOut；触觉 CLOCK_TICK）');
+    } else if (state.page === 'viewer') {
+      state.busy = false;
+      state.viewer.currentId = u.photoId; state.viewer.viewed.add(u.photoId);
+      renderViewerPhoto('restore');
+      log('撤销 → 回原位 restore-in 200ms EaseOut（触觉 CLOCK_TICK）');
+    }
+    updateQueueUI(); updateReadout();
+  }
+
+  /* ---------- result ---------- */
+  function showResult(source) {
+    if (!state.group || state.group.kind !== 'group') return;
+    state.page = 'result'; state.busy = false;
+    stopLive(); hideBadge(); stopDrag(); settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+    resetSvg(); applyStage();
+    resultScreen.hidden = false;
+    resultY.textContent = String(state.group.pending.size);
+    const red = state.reduced;
+    const frames = red ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }];
+    resultContent.getAnimations().forEach(a => a.cancel()); nextGroupBtn.getAnimations().forEach(a => a.cancel());
+    resultContent.animate(frames, { duration: red ? 120 : 220, easing: red ? CSS_EASE.inOut : CSS_EASE.out, fill: 'both' });
+    nextGroupBtn.animate(frames, { duration: red ? 120 : 220, easing: red ? CSS_EASE.inOut : CSS_EASE.out, fill: 'both' });
+    if (!toastEl.hidden) toastEl.classList.add('on-summary');
+    log(`结果页 →「${state.group.pending.size} 张照片已清理」+ 下一组（淡入 ${red ? 120 : 220}ms EaseOut + 6dp，数字静态；触觉 CLOCK_TICK）`);
+    updateReadout();
+  }
+  function nextGroupFromResult() {
+    if (state.page !== 'result') return;
+    clearTimeout(undoTimeout); if (state.viewer) state.viewer.undo = null; hideToast();
+    resultScreen.hidden = true;
+    resultContent.getAnimations().forEach(a => a.cancel()); nextGroupBtn.getAnimations().forEach(a => a.cancel());
+    state.mainMode = 'roving'; state.memoryGroup = null; state.preview = 'normal';
+    state.rovingIndex = (state.rovingIndex + 1) % ROVING_GROUPS.length;
+    state.group = ROVING_GROUPS[state.rovingIndex];
+    state.viewer = null; state.page = 'stack'; state.busy = false;
+    syncSegs(); updateTabs(); updateCopyPreview();
+    showStackScreen({ enterKind: 'nextGroup' });
+    log(`下一组 → 第 ${state.rovingIndex + 1} 组大堆叠（共 ${state.group.photos.length} 张）：220ms 淡入 + 8dp 上浮，无 loading`);
+  }
+
+  /* ---------- panel / navigation ---------- */
+  function syncSegs() {
+    $$('.seg-btn[data-layout]').forEach(b => b.setAttribute('aria-pressed', b.dataset.layout === state.layout ? 'true' : 'false'));
+    $$('.seg-btn[data-profile]').forEach(b => b.setAttribute('aria-pressed', b.dataset.profile === state.profile ? 'true' : 'false'));
+    $$('.seg-btn[data-preview]').forEach(b => b.setAttribute('aria-pressed', b.dataset.preview === state.preview ? 'true' : 'false'));
+  }
+  function setLayout(v) {
+    if (state.layout === v) return;
+    state.layout = v; syncSegs();
+    if (state.page !== 'stack' || !viewerScreen.hidden) forceStackView();
+    if (stackScreen.hidden || state.page !== 'stack') { state.page = 'stack'; }
+    updateTabs();
+    showStackScreen();
+    const names = { A: 'A 散落式大堆叠（推荐）', B: 'B 拼贴墙 · 瀑布', C: 'C 大扇形单摞' };
+    log(`切换大堆叠视觉 → ${names[v]}（仅渲染前 ${Math.min(remainingOf(state.group).length, 10)} 张，共 ${remainingOf(state.group).length} 张）`);
+  }
+  function setProfile(v) {
+    if (state.profile === v) return;
+    stopDrag(); hideBadge();
+    state.profile = v; syncSegs(); updateCopyPreview(); updateReadout();
+    log(`滑动方式 → ${profile().label}（切换轴 ${profile().switchAxis === 'x' ? '横向' : '纵向'} 15% / 删除轴 ${profile().deleteAxis === 'x' ? '横向' : '纵向'} 22%；引导、手势说明、TalkBack 文案同步；相似扇形堆叠不受影响）`);
+  }
+  function setPreview(v) {
+    forceStackView();
+    state.preview = v; state.mainMode = 'roving'; state.memoryGroup = null; state.previewGroupSet = true;
+    state.group = v === 'single' ? SINGLE_GROUP : ROVING_GROUPS[state.rovingIndex];
+    state.page = 'stack'; state.viewer = null;
+    syncSegs(); updateTabs();
+    showStackScreen();
+    const names = { normal: `正常组（共 ${remainingOf(state.group).length} 张，堆叠渲染前 ${Math.min(remainingOf(state.group).length, 10)} 张）`, single: '1 张组（单卡居中，点开即唯一一张）', indexing: '整理中（复用现有居中「整理中」）', empty: '空态（相册里还没有照片）' };
+    log(`边界状态预览 → ${names[v]}`);
+  }
+  function switchRovingGroup(enterKind) {
+    state.rovingIndex = (state.rovingIndex + 1) % ROVING_GROUPS.length;
+    state.group = ROVING_GROUPS[state.rovingIndex];
+    state.viewer = null; state.preview = 'normal'; state.memoryGroup = null; state.mainMode = 'roving'; state.page = 'stack';
+    syncSegs(); updateTabs();
+    showStackScreen({ enterKind: enterKind || null });
+  }
+
+  /* ---------- events ---------- */
+  viewerScreen.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onCancel);
+  viewerScreen.addEventListener('contextmenu', e => e.preventDefault());
+
+  stackStage.addEventListener('click', e => {
+    if (state.page !== 'stack' || state.busy || stackScreen.hidden) return;
+    const rem = remainingOf(state.group);
+    if (state.preview === 'indexing' || state.preview === 'empty' || rem.length === 0) return;
+    if (state.layout === 'C' && rem.length > 1) {
+      if (e.target.closest && e.target.closest('.stack-card')) {
+        const el = e.target.closest('.stack-card');
+      }
+      const slot = pickFanAt(e.clientX, e.clientY);
+      if (!slot) return;
+      const photo = findPhoto(slot.el.dataset.photoId);
+      if (photo) openFromStack(photo, slot.el);
+      return;
+    }
+    const card = e.target.closest('.stack-card');
+    if (!card) return;
+    const photo = findPhoto(card.dataset.photoId);
+    if (photo) openFromStack(photo, card);
+  });
+  stackScreen.addEventListener('click', e => {
+    const act = e.target.closest('[data-stack-act]');
+    if (!act) return;
+    if (act.dataset.stackAct === 'nextGroup') {
+      switchRovingGroup('nextGroup');
+      log(`下一组 → 新组大堆叠（共 ${state.group.photos.length} 张）`);
+    } else if (act.dataset.stackAct === 'backMem') {
+      state.mainMode = 'shiji'; state.memoryGroup = null; state.page = 'memoryList'; updateTabs(); showMemoryList();
+    }
+  });
+  stackBack.addEventListener('click', () => {
+    state.memoryGroup = null; state.page = 'memoryList'; updateTabs(); showMemoryList();
+    log('返回拾忆选组列表');
+  });
+  memList.addEventListener('click', e => {
+    const card = e.target.closest('.mem-card'); if (!card) return;
+    const g = MEMORY_GROUPS.find(x => x.id === card.dataset.memId); if (!g) return;
+    state.mainMode = 'shiji'; state.memoryGroup = g; state.group = g; state.preview = 'normal'; state.page = 'stack';
+    syncSegs(); updateTabs(); showStackScreen();
+    log(`拾忆选组「${g.title}」→ 先显示大堆叠（共 ${remainingOf(g).length} 张）`);
+  });
+  tabRoving.addEventListener('click', () => {
+    forceStackView();
+    state.mainMode = 'roving'; state.memoryGroup = null; state.preview = 'normal';
+    state.group = ROVING_GROUPS[state.rovingIndex]; state.page = 'stack';
+    syncSegs(); updateTabs(); showStackScreen();
+    log('tab 漫游 → 当前组大堆叠入口');
+  });
+  tabShiji.addEventListener('click', () => {
+    forceStackView();
+    state.mainMode = 'shiji'; state.memoryGroup = null; state.preview = 'normal'; state.page = 'memoryList';
+    updateTabs(); showMemoryList();
+    log('tab 拾忆 → 选组列表（选组后先进入大堆叠）');
+  });
+  brandBtn.addEventListener('click', () => {
+    if (state.page === 'memoryList') {
+      const g = MEMORY_GROUPS[Math.floor(Math.random() * MEMORY_GROUPS.length)];
+      state.memoryGroup = g; state.group = g; state.page = 'stack'; showStackScreen();
+      log(`拾忆点「流」→ 随机进入「${g.title}」大堆叠（共 ${g.photos.length} 张）`);
+      return;
+    }
+    if (state.page === 'stack' && (state.mainMode === 'roving' || state.memoryGroup)) {
+      if (state.mainMode === 'shiji' && state.memoryGroup) {
+        const g = MEMORY_GROUPS[Math.floor(Math.random() * MEMORY_GROUPS.length)];
+        state.memoryGroup = g; state.group = g; showStackScreen();
+        log(`拾忆点「流」→ 随机进入「${g.title}」大堆叠`);
+      } else {
+        state.preview = 'normal'; switchRovingGroup('nextGroup');
+        log('点「流」→ 换一组大堆叠（新组首屏，无 loading）');
+      }
+    }
+  });
+  queueBtn.addEventListener('click', () => { showPhoneToast('待删除区入口（Demo 未展开）'); log(`待删除区入口（本组待删 ${state.group ? state.group.pending.size : 0} 张）`); });
+  backBtn.addEventListener('click', backToStack);
+  toastUndo.addEventListener('click', undoLast);
+  nextGroupBtn.addEventListener('click', nextGroupFromResult);
+
+  $$('.seg-btn[data-layout]').forEach(b => b.addEventListener('click', () => setLayout(b.dataset.layout)));
+  $$('.seg-btn[data-profile]').forEach(b => b.addEventListener('click', () => setProfile(b.dataset.profile)));
+  $$('.seg-btn[data-preview]').forEach(b => b.addEventListener('click', () => setPreview(b.dataset.preview)));
+  toggleReduced.addEventListener('click', () => {
+    state.reduced = !state.reduced; syncReduced();
+    log(`减少动态效果：${state.reduced ? '开（Hero/切换/删除降级为淡入淡出或直接就位，逻辑与阈值不变）' : '关'}`);
+  });
+  btnResult.addEventListener('click', () => {
+    if (!state.group) return;
+    if (state.page === 'viewer' && state.viewer) {
+      clearTimeout(undoTimeout); if (state.viewer.undo) { state.viewer.undo = null; hideToast(); }
+    } else if (state.page !== 'result') {
+      // from stack: jump result for review
+      state.page = 'viewer'; viewerScreen.hidden = true;
+    }
+    showResult('manual');
+  });
+  btnReset.addEventListener('click', () => window.location.reload());
+
+  /* ---------- debug hook ---------- */
+  window.__liuDemo = {
+    state,
+    snapshot() {
+      const g = state.group;
+      return {
+        layout: state.layout, profile: state.profile, preview: state.preview, reduced: state.reduced,
+        mainMode: state.mainMode, page: state.page, busy: state.busy,
+        groupId: g ? g.id : null, groupTitle: g ? g.title : null, groupTotal: g ? g.photos.length : 0,
+        remaining: g ? remainingOf(g).map(p => p.id) : [], pending: g ? [...g.pending] : [],
+        rovingIndex: state.rovingIndex,
+        viewerCurrent: state.viewer ? state.viewer.currentId : null,
+        progress: viewerProgress.textContent, viewerTitle: viewerTitle.textContent,
+        viewerVisible: !viewerScreen.hidden, stackVisible: !stackScreen.hidden, memoryVisible: !memoryScreen.hidden,
+        resultVisible: !resultScreen.hidden, resultY: resultY.textContent,
+        heroVisible: !heroLayer.hidden, heroTransform: heroImg.style.transform, heroLayerRaw: heroLayer.hidden,
+        stackCards: stackStage.querySelectorAll('.stack-card').length,
+        stackCount: stackCount.textContent, stackCountHidden: stackCount.hidden,
+        stackTitle: stackTitle.textContent,
+        stackStateText: stackState.hidden ? '' : stackState.textContent.trim(),
+        memCards: memList.querySelectorAll('.mem-card').length,
+        topbarHidden: topbar.hidden,
+        cardTransform: cardCur.style.transform, cardOpacity: cardCur.style.opacity,
+        adjHidden: cardAdj.hidden, adjTransform: cardAdj.style.transform,
+        badgeShow: delBadge.classList.contains('show'), badgeOpacity: delBadge.style.opacity,
+        zoom: state.zoom, panX: state.panX, panY: state.panY,
+        livePlaying: state.livePlaying,
+        chromeHidden: viewerScreen.classList.contains('chrome-hidden'),
+        toastVisible: !toastEl.hidden && toastEl.classList.contains('show'),
+        toastText: toastText.textContent, toastCount: toastCount.textContent,
+        undo: state.viewer && state.viewer.undo ? { ...state.viewer.undo } : null,
+        copyText: copyCard.textContent.replace(/\s+/g, ' ').slice(0, 300),
+        gestureReadout: roGesture.textContent,
+        threshold: roThreshold.textContent,
+        log: logLines.slice(-16)
+      };
+    },
+    cardGeo(photoId) {
+      const el = stackStage.querySelector(`.stack-card[data-photo-id="${photoId}"]`);
+      return el ? el._geo : null;
+    }
+  };
+
+  /* ---------- boot ---------- */
+  syncReduced(); syncSegs(); updateCopyPreview(); updateTabs(); updateQueueUI();
+  state.viewer = null;
+  showStackScreen();
+  log('原型就绪：大堆叠入口（A 散落式 · 推荐）+ 滑动方式（左右切换·上下删除）');
+
+})();
+</script>
+</body>
+</html>
