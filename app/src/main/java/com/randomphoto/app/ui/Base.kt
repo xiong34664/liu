@@ -23,7 +23,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
@@ -34,32 +33,9 @@ import com.randomphoto.app.data.*
 import com.randomphoto.app.domain.*
 import kotlinx.coroutines.*
 import java.io.File
-object AppColors {
-    val Background = Color(0xFF000000); val Surface = Color(0xFF111111); val SurfaceElevated = Color(0xFF141416)
-    val SurfaceSheet = Color(0xFF242426); val TextPrimary = Color(0xFFFFFFFF); val TextSecondary = Color(0xFFB8B8BD)
-    val TextMeta = Color(0xFF94949B); val TextPlace = Color(0xFFDEDEE1); val DeleteSignal = Color(0xFFFF625B)
-    val Danger = Color(0xFFC93640); val IconTile = Color(0xFF202023); val IconTileDark = Color(0xFF171719)
-    val Divider = Color(0xFF1C1C1F); val DividerStrong = Color(0xFF252528)
-}
-object AppTextStyles {
-    val PageTitle = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight(680), color = AppColors.TextPrimary)
-    val PhotoDate = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight(650), color = AppColors.TextPrimary)
-    val SectionTitle = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight(650), color = AppColors.TextPrimary)
-    val Control = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight(650), color = AppColors.TextPrimary)
-    val RowTitle = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight(580), color = AppColors.TextPrimary)
-    val Secondary = TextStyle(fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight(400), color = AppColors.TextSecondary)
-    val SmallSecondary = TextStyle(fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight(400), color = AppColors.TextPlace)
-    val Meta = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight(500), color = AppColors.TextMeta)
-    val Body = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, color = AppColors.TextPrimary)
-}
-private val RandomPhotoColorScheme = darkColorScheme( primary = AppColors.TextPrimary, background = AppColors.Background, surface = AppColors.Surface,
-    onPrimary = Color(0xFF080808), onBackground = AppColors.TextPrimary, onSurface = AppColors.TextPrimary, )
-@Composable fun RandomPhotoTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = RandomPhotoColorScheme, typography = Typography(), content = content)
-}
 @Composable fun RoundIconButton(
     @DrawableRes iconRes: Int, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-    background: Color = AppColors.Surface, size: Dp = 48.dp, iconSize: Dp = 22.dp, tint: Color = Color.White, ) {
+    background: Color = NColors.Tile, size: Dp = 48.dp, iconSize: Dp = 20.dp, tint: Color = NColors.Ink, ) {
     val interaction = remember { MutableInteractionSource() }
     Box(modifier.size(size).pressScale(interaction).clip(CircleShape).background(background).clickable(interactionSource = interaction, indication = null, onClick = onClick), Alignment.Center) {
         Icon(painterResource(iconRes), contentDescription, Modifier.size(iconSize), tint = tint)
@@ -67,31 +43,29 @@ private val RandomPhotoColorScheme = darkColorScheme( primary = AppColors.TextPr
 }
 @Composable fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false, enabled: Boolean = true) {
     val interaction = remember { MutableInteractionSource() }
-    Box( modifier.fillMaxWidth().height(54.dp).alpha(if (enabled) 1f else 0.36f).pressScale(interaction, 0.97f).clip(CircleShape)
-            .background(if (danger) AppColors.Danger else AppColors.TextPrimary).clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick), Alignment.Center,
-    ) { Text(text, style = AppTextStyles.Control, color = if (danger) Color.White else Color(0xFF080808)) }
+    Box( modifier.fillMaxWidth().height(54.dp).alpha(if (enabled) 1f else 0.36f).pressScale(interaction, 0.98f).clip(CircleShape)
+            .background(if (danger) NColors.Red else NColors.Ink).clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick), Alignment.Center,
+    ) { Text(text, style = NType.Body, color = if (danger) NColors.Ink else NColors.Void) }
 }
 @Composable fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
-    Box( modifier.heightIn(min = 48.dp).widthIn(min = 132.dp).pressScale(interaction).clip(CircleShape).background(Color(0xFF1A1A1C))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(horizontal = 20.dp), Alignment.Center, ) { Text(text, style = AppTextStyles.Control.copy(fontSize = 14.sp)) }
+    Box( modifier.heightIn(min = 48.dp).widthIn(min = 132.dp).pressScale(interaction).clip(CircleShape).background(NColors.Tile)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(horizontal = 20.dp), Alignment.Center, ) { Text(text, style = NType.Body.copy(color = NColors.Ink2)) }
 }
 @Composable fun MutedTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
     Box( modifier.heightIn(min = 48.dp).widthIn(min = 112.dp).pressScale(interaction).clip(CircleShape).clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(horizontal = 18.dp),
-        Alignment.Center, ) { Text(text, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(650), color = Color.White)) }
+        Alignment.Center, ) { Text(text, style = NType.Body.copy(color = NColors.Ink2)) }
 }
 @Composable fun EmptyState(@DrawableRes iconRes: Int, title: String, description: String? = null, actions: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(AppColors.Background).systemBarsPadding().padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(NColors.Void).systemBarsPadding().padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 310.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(74.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF151517)), contentAlignment = Alignment.Center) {
-                Icon(painterResource(iconRes), null, Modifier.size(31.dp), tint = Color.White)
-            }
-            Spacer(Modifier.height(20.dp))
-            Text(title, style = TextStyle(fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight(680), color = AppColors.TextPrimary), textAlign = TextAlign.Center)
-            if (description != null) { Spacer(Modifier.height(10.dp)); Text(description, style = AppTextStyles.Secondary, textAlign = TextAlign.Center) }
+            DotDisc()
             Spacer(Modifier.height(24.dp))
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp), content = actions)
+            Text(title, style = NType.Title, color = NColors.Ink, textAlign = TextAlign.Center)
+            if (description != null) { Spacer(Modifier.height(8.dp)); Text(description, style = NType.Note, color = NColors.Ink2, textAlign = TextAlign.Center) }
+            Spacer(Modifier.height(24.dp))
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp), content = actions)
         }
     }
 }
@@ -105,23 +79,23 @@ private val RandomPhotoColorScheme = darkColorScheme( primary = AppColors.TextPr
     Box( Modifier.fillMaxSize().graphicsLayer { alpha = guideAlpha.value }.background(Color(0xC2000000)).clickable(interactionSource = interaction, indication = null) { onDismiss() }, contentAlignment = Alignment.Center, ) {
         Column(Modifier.padding(horizontal = 26.dp, vertical = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(width = 290.dp, height = 310.dp)) {
-                Box( Modifier.align(Alignment.Center).size(118.dp, 176.dp).clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF0C0C0D)).border(1.dp, Color(0xFF4A4A4F), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center,
-                ) { Icon(painterResource(R.drawable.ic_image), null, Modifier.size(34.dp), tint = Color(0xFF8B8B90)) }
-                GuideAxis(R.drawable.ic_arrow_up, "下一张", Color.White, Modifier.align(Alignment.TopCenter))
-                GuideAxis(R.drawable.ic_arrow_down, "上一张", Color.White, Modifier.align(Alignment.BottomCenter))
-                GuideAxis(R.drawable.ic_arrow_left, "待删除", AppColors.DeleteSignal, Modifier.align(Alignment.CenterStart))
-                GuideAxis(R.drawable.ic_arrow_right, "待删除", AppColors.DeleteSignal, Modifier.align(Alignment.CenterEnd))
+                Box( Modifier.align(Alignment.Center).size(118.dp, 176.dp).clip(RoundedCornerShape(26.dp))
+                        .background(NColors.Tile).border(0.5.dp, NColors.Rule, RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center,
+                ) { Icon(painterResource(R.drawable.ic_image), null, Modifier.size(34.dp), tint = NColors.Ink3) }
+                GuideAxis(R.drawable.ic_arrow_up, "下一张", NColors.Ink, Modifier.align(Alignment.TopCenter))
+                GuideAxis(R.drawable.ic_arrow_down, "上一张", NColors.Ink, Modifier.align(Alignment.BottomCenter))
+                GuideAxis(R.drawable.ic_arrow_left, "待删除", NColors.Ink2, Modifier.align(Alignment.CenterStart))
+                GuideAxis(R.drawable.ic_arrow_right, "待删除", NColors.Ink2, Modifier.align(Alignment.CenterEnd))
             }
-            Spacer(Modifier.height(16.dp))
-            Text("上下切换，左右待删除", style = TextStyle(fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight(600), color = AppColors.TextPrimary), textAlign = TextAlign.Center)
+            Spacer(Modifier.height(18.dp))
+            Text("上下切换，左右待删除", style = NType.Title, color = NColors.Ink, textAlign = TextAlign.Center)
         }
     }
 }
 @Composable private fun GuideAxis(@DrawableRes iconRes: Int, label: String, color: Color, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Icon(painterResource(iconRes), null, Modifier.size(22.dp), tint = color)
-        Text(label, style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight(650), color = color))
+        Text(label, style = NType.Note, color = color)
     }
 }
 @Composable fun ToastHost(toast: ToastState?, onAction: () -> Unit, modifier: Modifier = Modifier, bottom: Dp = 22.dp) {
@@ -135,12 +109,12 @@ private val RandomPhotoColorScheme = darkColorScheme( primary = AppColors.TextPr
 }
 @Composable fun ToastBar(toast: ToastState, onAction: () -> Unit, modifier: Modifier = Modifier) {
     Row( modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(8.dp)).background(AppColors.SurfaceSheet).padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, ) {
-        Text( toast.message, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(550), color = AppColors.TextPrimary), modifier = Modifier.weight(1f).padding(vertical = 14.dp), )
+            .clip(RoundedCornerShape(26.dp)).background(NColors.Tile).border(0.5.dp, NColors.Rule, RoundedCornerShape(26.dp)).padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, ) {
+        Text( toast.message, style = NType.Note.copy(color = NColors.Ink), modifier = Modifier.weight(1f).padding(vertical = 14.dp), )
         if (toast.actionLabel != null) {
             val interaction = remember { MutableInteractionSource() }
-            Box(Modifier.heightIn(min = 48.dp).pressScale(interaction).clip(RoundedCornerShape(12.dp)).clickable(interactionSource = interaction, indication = null, onClick = onAction).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                Text(toast.actionLabel, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(650), color = Color.White))
+            Box(Modifier.heightIn(min = 48.dp).pressScale(interaction).clip(CircleShape).clickable(interactionSource = interaction, indication = null, onClick = onAction).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                Text(toast.actionLabel, style = NType.Note.copy(color = NColors.Ink))
             }
         }
     }
@@ -192,21 +166,22 @@ fun openWithGallery(context: Context, photo: PhotoEntity): Boolean {
         BoxWithConstraints(Modifier.fillMaxSize()) {
         val maxSheetHeight = maxHeight * 0.78f
         Column( Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxSheetHeight)
-                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(AppColors.SurfaceElevated)
-                .verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp), ) {
+                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(NColors.Tile)
+                .verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 28.dp), ) {
             Row(Modifier.fillMaxWidth().heightIn(min = 58.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("信息", style = AppTextStyles.SectionTitle, modifier = Modifier.weight(1f))
-                RoundIconButton(R.drawable.ic_x, "关闭", onDismiss, background = Color.Transparent)
+                Text("信息", style = NType.Title, color = NColors.Ink, modifier = Modifier.weight(1f))
+                RoundIconButton(R.drawable.ic_x, "关闭", onDismiss, background = NColors.Tile2, iconSize = 18.dp)
             }
-            listOf("时间" to timeText, "地址" to address, "文件信息" to fileInfo, "拍摄参数" to camera).forEach { (label, value) -> HorizontalDivider(color = AppColors.DividerStrong, thickness = 1.dp)
+            listOf("时间" to timeText, "地址" to address, "文件信息" to fileInfo, "拍摄参数" to camera).forEach { (label, value) ->
+                HorizontalDivider(color = NColors.Rule, thickness = 0.5.dp)
                 Column(Modifier.padding(vertical = 14.dp)) {
-                    Text(label, style = AppTextStyles.Meta); Spacer(Modifier.height(4.dp)); Text(value, style = AppTextStyles.Body)
+                    Text(label, style = NType.Note, color = NColors.Ink3); Spacer(Modifier.height(4.dp)); Text(value, style = NType.Body, color = NColors.Ink)
                 }
             }
-            HorizontalDivider(color = AppColors.DividerStrong, thickness = 1.dp)
+            HorizontalDivider(color = NColors.Rule, thickness = 0.5.dp)
             Column(Modifier.padding(vertical = 6.dp)) {
-                Text("文件路径", style = AppTextStyles.Meta)
-                Text( fullPath, style = AppTextStyles.Body, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
+                Text("文件路径", style = NType.Note, color = NColors.Ink3)
+                Text( fullPath, style = NType.Note.copy(color = NColors.Ink), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(26.dp))
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = "在相册中打开") {
                             if (openWithGallery(context, photo)) onDismiss() else onMessage("无法打开")
                         }.padding(vertical = 13.dp).semantics { contentDescription = fullPath }, )

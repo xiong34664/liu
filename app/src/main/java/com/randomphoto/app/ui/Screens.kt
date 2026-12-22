@@ -33,7 +33,6 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.core.content.ContextCompat
@@ -73,7 +72,7 @@ private enum class HomeMode { ROVING, GROUPS }
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     when {
-        !settingsLoaded -> Box(Modifier.fillMaxSize().background(AppColors.Background))
+        !settingsLoaded -> Box(Modifier.fillMaxSize().background(NColors.Void))
         !settings.welcomeDone -> WelcomeScreen({ vm.markWelcomeDone(); requestPermissions() }, { vm.markWelcomeDone() })
         access == AccessLevel.NONE -> DeniedScreen( onOpenSettings = {
                 try { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) } catch (_: Exception) {}
@@ -154,17 +153,23 @@ private fun requiredPermissions(): Array<String> = buildList {
     val anniversary = remember(state.groups) { state.groups.firstOrNull { it.isAnniversary } }
     val regularItems = remember(state.groups) { state.groups.filterNot { it.isAnniversary } }
     val coverByTitle = remember(regularItems) { regularItems.associate { it.title to it.cover } }
+    val anniversaryCover = remember(state.groups) { state.groups.firstOrNull { it.isAnniversary }?.cover }
     val searching = query.trim().isNotEmpty()
     val sections = remember(regularItems, query) {
         MemoryBrowseRules.yearSections(MemoryBrowseRules.filter(regularItems.map { it.group }, query, zone), zone)
     }
-    Box(Modifier.fillMaxSize().background(AppColors.Background)) {
+    Box(Modifier.fillMaxSize().background(NColors.Void)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Spacer(Modifier.height(56.dp))
             when {
-                state.indexing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = AppTextStyles.Secondary) }
+                state.indexing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = NType.Note, color = NColors.Ink2) }
                 state.groups.isEmpty() -> EmptyState(R.drawable.ic_image, "还没有拾忆", "至少 3 张带有相同月份与地点的照片，才会组成一组回忆。") {}
                 else -> {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
+                        Text("拾忆", style = NType.Display, color = NColors.Ink)
+                        Spacer(Modifier.width(8.dp))
+                        BracketLabel(state.groups.size.toString().padStart(2, '0'), Modifier.padding(bottom = 7.dp))
+                    }
                     MemorySearchField(query, onQueryChange, listState)
                     if (searching && sections.isEmpty()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) { EmptyState(R.drawable.ic_image, "没有找到") {} }
@@ -172,7 +177,7 @@ private fun requiredPermissions(): Array<String> = buildList {
                         LazyColumn( state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 26.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp), ) {
                             if (!searching) anniversary?.let { ann ->
-                                item(key = "anniversary") { MemoryGroupCard(ann.title, ann.photoIds, ann.cover) { onOpenGroup(ann.title, ann.photoIds) } }
+                                item(key = "anniversary") { AnniversaryCard(ann.title, ann.photoIds, anniversaryCover) { onOpenGroup(ann.title, ann.photoIds) } }
                             }
                             sections.forEach { section ->
                                 stickyHeader { YearHeader(section.year) }
@@ -191,39 +196,68 @@ private fun requiredPermissions(): Array<String> = buildList {
 }
 @Composable private fun MemorySearchField(query: String, onQueryChange: (String) -> Unit, listState: LazyListState) {
     val scope = rememberCoroutineScope()
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).height(44.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Surface).padding(start = 14.dp, end = 4.dp),
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp).height(48.dp).clip(CircleShape).background(NColors.Tile).padding(start = 18.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         BasicTextField( value = query, onValueChange = { value -> onQueryChange(value); scope.launch { listState.scrollToItem(0) } },
-            modifier = Modifier.weight(1f), singleLine = true, textStyle = AppTextStyles.Body.copy(color = AppColors.TextPrimary), cursorBrush = SolidColor(Color.White),
+            modifier = Modifier.weight(1f), singleLine = true, textStyle = NType.Body.copy(color = NColors.Ink), cursorBrush = SolidColor(NColors.Ink),
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) Text("搜索城市或年月", style = AppTextStyles.Body.copy(color = AppColors.TextMeta), maxLines = 1)
+                    if (query.isEmpty()) Text("搜索城市或年月", style = NType.Body.copy(color = NColors.Ink3), maxLines = 1)
                     inner()
                 }
             }, )
         if (query.isNotEmpty()) {
             RoundIconButton(R.drawable.ic_x, "清除搜索", { onQueryChange(""); scope.launch { listState.scrollToItem(0) } },
-                background = Color.Transparent, size = 40.dp, iconSize = 15.dp, tint = AppColors.TextMeta)
+                background = NColors.Tile2, size = 40.dp, iconSize = 14.dp, tint = NColors.Ink2)
         }
     }
 }
 @Composable private fun YearHeader(year: Int) {
-    Text("${year}年", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight(600), color = AppColors.TextMeta, fontFeatureSettings = "tnum"),
-        modifier = Modifier.fillMaxWidth().background(AppColors.Background).padding(top = 6.dp, bottom = 2.dp))
+    Row(Modifier.fillMaxWidth().background(NColors.Void).padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(year.toString(), style = NType.MonoNote, color = NColors.Ink3)
+        Spacer(Modifier.width(4.dp))
+        Text("年", style = NType.Note, color = NColors.Ink3)
+    }
+}
+@Composable private fun AnniversaryCard(title: String, photoIds: List<Long>, cover: PhotoEntity?, onOpen: () -> Unit) {
+    val count = photoIds.size
+    val interaction = remember { MutableInteractionSource() }
+    Row(Modifier.fillMaxWidth().pressScale(interaction, 0.985f).clip(RoundedCornerShape(26.dp)).background(NColors.Paper)
+            .semantics { contentDescription = "${title}，$count 张" }.clickable(interactionSource = interaction, indication = null) { onOpen() }
+            .padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(64.dp).clip(CircleShape).background(NColors.Tile2), contentAlignment = Alignment.Center) {
+            if (cover != null) PhotoThumbnail(cover, Modifier.fillMaxSize())
+            else Icon(painterResource(R.drawable.ic_image), null, Modifier.size(22.dp), tint = NColors.Ink3)
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RedDot()
+                Spacer(Modifier.width(8.dp))
+                MonoLabel("ON THIS DAY", color = NColors.OnPaperMuted)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(title, style = NType.Body, color = NColors.Void, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 @Composable private fun MemoryGroupCard(title: String, photoIds: List<Long>, cover: PhotoEntity?, onOpen: () -> Unit) {
     val count = photoIds.size
     val interaction = remember { MutableInteractionSource() }
-    Box( Modifier.fillMaxWidth().height(166.dp).pressScale(interaction, 0.985f).clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)
+    Column( Modifier.fillMaxWidth().pressScale(interaction, 0.985f).clip(RoundedCornerShape(26.dp)).background(NColors.Tile)
             .semantics { contentDescription = "${title}，$count 张" }.clickable(interactionSource = interaction, indication = null) { onOpen() }, ) {
-        cover?.let { PhotoThumbnail(it, Modifier.fillMaxSize()) }
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.34f to Color.Transparent, 1f to Color(0xC2000000))))
-        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 15.dp, end = 15.dp, bottom = 13.dp), verticalAlignment = Alignment.Bottom) {
-            Text( title, style = TextStyle(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight(680), color = Color.White),
+        Box(Modifier.fillMaxWidth().height(142.dp).background(NColors.Tile2), contentAlignment = Alignment.Center) {
+            if (cover != null) PhotoThumbnail(cover, Modifier.fillMaxSize())
+            else Icon(painterResource(R.drawable.ic_image), null, Modifier.size(28.dp), tint = NColors.Ink3)
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text( title, style = NType.Body, color = NColors.Ink,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), )
             Spacer(Modifier.width(12.dp))
-            Box(Modifier.clip(CircleShape).background(Color(0xB3000000)).padding(horizontal = 8.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
-                Text("$count 张", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight(650), color = Color.White, fontFeatureSettings = "tnum"))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(count.toString(), style = NType.MonoNote, color = NColors.Ink2)
+                Spacer(Modifier.width(4.dp))
+                Text("张", style = NType.Note, color = NColors.Ink2)
             }
         }
     }
@@ -238,6 +272,8 @@ private fun requiredPermissions(): Array<String> = buildList {
     var confirmOpen by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(emptySet<Long>()) }
+    val pendingGridState = rememberLazyGridState()
+    val gridScrollable by remember { derivedStateOf { pendingGridState.canScrollForward || pendingGridState.canScrollBackward } }
     val orderedIds = items.map { it.id }
     val selectedCount = PendingSelectionRules.count(selected, orderedIds)
     val allSelected = PendingSelectionRules.isAllSelected(selected, orderedIds)
@@ -271,7 +307,7 @@ private fun requiredPermissions(): Array<String> = buildList {
         } catch (_: Exception) { currentBatchIds = emptyList(); remainingIds = emptyList(); vm.onTrashFailed(showFailure = true) }
     }
     BackHandler { when { viewerId != null -> viewerId = null; confirmOpen -> confirmOpen = false; selecting -> exitSelection(); else -> onBack() } }
-    Box(Modifier.fillMaxSize().background(AppColors.Background)) {
+    Box(Modifier.fillMaxSize().background(NColors.Void)) {
         if (viewing != null) {
             PendingPhotoViewer(
                 items = items, index = items.indexOfFirst { it.id == viewing.id }.coerceAtLeast(0),
@@ -287,27 +323,30 @@ private fun requiredPermissions(): Array<String> = buildList {
             )
         } else {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RoundIconButton(R.drawable.ic_back, if (selecting) "退出选择" else "返回", { if (selecting) exitSelection() else onBack() }, background = Color(0xFF18181A))
-                    Spacer(Modifier.width(8.dp))
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RoundIconButton(R.drawable.ic_back, if (selecting) "退出选择" else "返回", { if (selecting) exitSelection() else onBack() })
+                    Spacer(Modifier.width(14.dp))
                     if (selecting) {
-                        Text("已选 $selectedCount", style = AppTextStyles.PageTitle, modifier = Modifier.weight(1f))
+                        Text("已选 $selectedCount", style = NType.Title, color = NColors.Ink, modifier = Modifier.weight(1f))
                         HeaderTextAction(if (allSelected) "取消全选" else "全选") { selected = PendingSelectionRules.toggleAll(selected, orderedIds) }
                         HeaderTextAction("取消") { exitSelection() }
                     } else {
-                        Text("待删除", style = AppTextStyles.PageTitle); Spacer(Modifier.width(7.dp))
-                        Text(items.size.toString(), style = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight(500), color = AppColors.TextMeta, fontFeatureSettings = "tnum"))
+                        Text("待删除", style = NType.Display, color = NColors.Ink)
+                        if (items.isNotEmpty()) {
+                            Spacer(Modifier.width(8.dp))
+                            BracketLabel(items.size.toString().padStart(2, '0'), Modifier.padding(top = 8.dp))
+                        }
                     }
                 }
                 if (items.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) { EmptyState(R.drawable.ic_archive, "待删除区是空的") { PrimaryButton("继续浏览", onClick = onContinueBrowse) } }
                 } else {
-                    LazyVerticalGrid( columns = GridCells.Fixed(3), modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 2.dp, end = 2.dp, bottom = 100.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp), ) {
+                    LazyVerticalGrid( columns = GridCells.Fixed(3), state = pendingGridState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 128.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), ) {
                         items(items, key = { it.id }) { photo -> val dateLabel = TimeRules.formatDate(photo.effectiveTimeMs)
                             val interaction = remember { MutableInteractionSource() }
                             val checked = photo.id in selected
-                            val base = Modifier.aspectRatio(1f).pressScale(interaction, 0.985f).clip(RoundedCornerShape(3.dp)).background(AppColors.SurfaceElevated)
+                            val base = Modifier.aspectRatio(1f).pressScale(interaction, 0.985f).clip(RoundedCornerShape(26.dp)).background(NColors.Tile2)
                             val tileModifier = if (selecting) base
                                 .toggleable(value = checked, interactionSource = interaction, indication = null, role = Role.Checkbox) { selected = PendingSelectionRules.toggle(selected, photo.id) }
                                 .semantics { contentDescription = "选择 $dateLabel 的照片" }
@@ -318,10 +357,10 @@ private fun requiredPermissions(): Array<String> = buildList {
                             Box(tileModifier) {
                                 PhotoThumbnail(photo, Modifier.fillMaxSize())
                                 if (selecting) {
-                                    Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).clip(RoundedCornerShape(6.dp))
-                                            .background(if (checked) Color.White else Color(0x66000000))
-                                            .border(1.5.dp, if (checked) Color.White else Color.White.copy(alpha = 0.78f), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
-                                        if (checked) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(15.dp), tint = Color(0xFF080808))
+                                    Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(22.dp).clip(CircleShape)
+                                            .background(if (checked) NColors.Ink else Color(0x99000000))
+                                            .border(1.dp, if (checked) NColors.Ink else NColors.Ink2, CircleShape), contentAlignment = Alignment.Center) {
+                                        if (checked) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(14.dp), tint = NColors.Void)
                                     }
                                 }
                             }
@@ -330,29 +369,32 @@ private fun requiredPermissions(): Array<String> = buildList {
                 }
             }
             if (items.isNotEmpty()) {
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(AppColors.Background).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)) {
-                    if (selecting) {
-                        PrimaryButton("移出待删除 $selectedCount", enabled = selectedCount > 0, onClick = {
-                            val targets = PendingSelectionRules.targets(selected, orderedIds)
-                            if (targets.isNotEmpty()) { view.confirmTick(); vm.restorePendingBatch(targets) }
-                            exitSelection()
-                        })
-                    } else {
-                        PrimaryButton("确认删除 ${items.size} 张", onClick = { confirmOpen = true }, danger = true)
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                    if (gridScrollable) Box(Modifier.fillMaxWidth().height(28.dp).background(Brush.verticalGradient(0f to Color.Transparent, 1f to NColors.Void)))
+                    Box(Modifier.fillMaxWidth().background(NColors.Void).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp)) {
+                        if (selecting) {
+                            PrimaryButton("移出待删除 $selectedCount", enabled = selectedCount > 0, onClick = {
+                                val targets = PendingSelectionRules.targets(selected, orderedIds)
+                                if (targets.isNotEmpty()) { view.confirmTick(); vm.restorePendingBatch(targets) }
+                                exitSelection()
+                            })
+                        } else {
+                            PrimaryButton("确认删除 ${items.size} 张", onClick = { confirmOpen = true }, danger = true)
+                        }
                     }
                 }
             }
         }
         SheetContainer(confirmOpen && items.isNotEmpty() && !selecting, { confirmOpen = false }, Color(0xB8000000)) {
-            Column( Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                    .background(AppColors.Surface).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 26.dp), ) {
-                Text("删除 ${items.size} 张照片？", style = TextStyle(fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight(680), color = AppColors.TextPrimary))
-                Spacer(Modifier.height(10.dp)); Text("会移到系统「最近删除」，30 天内可恢复。", style = AppTextStyles.Secondary); Spacer(Modifier.height(22.dp))
+            Column( Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                    .background(NColors.Tile).navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 26.dp), ) {
+                Text("删除 ${items.size} 张照片？", style = NType.Title, color = NColors.Ink)
+                Spacer(Modifier.height(10.dp)); Text("会移到系统「最近删除」，30 天内可恢复。", style = NType.Note, color = NColors.Ink2); Spacer(Modifier.height(22.dp))
                 PrimaryButton("确认删除", danger = true, onClick = { view.confirmTick(); confirmOpen = false; pendingRequest = items.map { it.id } })
-                Spacer(Modifier.height(5.dp)); MutedTextButton("取消", onClick = { confirmOpen = false }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp)); MutedTextButton("取消", onClick = { confirmOpen = false }, modifier = Modifier.fillMaxWidth())
             }
         }
-        ToastHost(toast, { vm.undoLastMark(view.lightTickLater()) }, Modifier.align(Alignment.BottomCenter), if (viewing != null) 88.dp else if (items.isNotEmpty() && viewerId == null) 92.dp else 22.dp)
+        ToastHost(toast, { vm.undoLastMark(view.lightTickLater()) }, Modifier.align(Alignment.BottomCenter), if (viewing != null) 88.dp else if (items.isNotEmpty() && viewerId == null) 112.dp else 22.dp)
     }
 }
 @Composable private fun PendingPhotoViewer(
@@ -384,7 +426,7 @@ private fun requiredPermissions(): Array<String> = buildList {
         if (time.isNotEmpty()) append("，").append(time)
         if (address != null) append("，").append(address)
     }
-    Box(Modifier.fillMaxSize().background(AppColors.Background)) {
+    Box(Modifier.fillMaxSize().background(NColors.Void)) {
         PhotoStage(
             photo = photo, nav = nav, prevPhoto = prevPhoto, nextPhoto = nextPhoto, ui = ui, reduced = reduced,
             screenWidthPx = screenWidthPx, screenHeightPx = screenHeightPx, photoDescription = photoDescription, handoff = handoff,
@@ -393,16 +435,14 @@ private fun requiredPermissions(): Array<String> = buildList {
             enableLive = false, singleTapTogglesChrome = false, modifier = Modifier.fillMaxSize(),
         )
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton(R.drawable.ic_back, "返回待删除区", onBack, background = Color(0xFF18181A))
+            RoundIconButton(R.drawable.ic_back, "返回待删除区", onBack)
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Text("${index + 1} / $size", style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight(650), color = Color.White, fontFeatureSettings = "tnum"))
+                Text("${index + 1} / $size", style = NType.MonoNote, color = NColors.Ink,
+                    modifier = Modifier.clip(CircleShape).background(NColors.Tile).padding(horizontal = 12.dp, vertical = 6.dp))
             }
-            RoundIconButton(R.drawable.ic_info, "照片信息", { ui.showInfoSheet = true }, background = Color(0xFF18181A))
+            RoundIconButton(R.drawable.ic_info, "照片信息", { ui.showInfoSheet = true })
         }
-        Column(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 110.dp)) {
-            Text(TimeRules.formatDate(photo.effectiveTimeMs), style = AppTextStyles.PhotoDate.copy(fontFeatureSettings = "tnum"))
-            if (address != null) { Spacer(Modifier.height(3.dp)); Text(address, style = AppTextStyles.SmallSecondary, maxLines = 1) }
-        }
+        PhotoCaption(photo, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 108.dp))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 22.dp)) {
             PrimaryButton("移出待删除", onClick = { nav = PhotoNav.RESTORE; onRestore(photo.id) })
         }
@@ -411,20 +451,20 @@ private fun requiredPermissions(): Array<String> = buildList {
 }
 private const val MAX_TRASH_BATCH = 500
 @Composable private fun PageHeader(title: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
-    Row( Modifier.fillMaxWidth().statusBarsPadding().padding(start = if (onBack != null) 8.dp else 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).height(48.dp),
+    Row( Modifier.fillMaxWidth().statusBarsPadding().padding(start = if (onBack != null) 16.dp else 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically, ) {
-        if (onBack != null) { RoundIconButton(R.drawable.ic_back, "返回", onBack, background = Color(0xFF18181A)); Spacer(Modifier.width(8.dp)) }
-        Text(title, style = AppTextStyles.PageTitle, modifier = Modifier.weight(1f)); actions()
+        if (onBack != null) { RoundIconButton(R.drawable.ic_back, "返回", onBack); Spacer(Modifier.width(14.dp)) }
+        Text(title, style = NType.Display, color = NColors.Ink, modifier = Modifier.weight(1f)); actions()
     }
 }
 @Composable private fun HeaderTextAction(label: String, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).pressScale(interaction).clip(CircleShape).clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-        Text(label, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(650), color = Color.White))
+        Text(label, style = NType.Note, color = NColors.Ink)
     }
 }
 @Composable private fun SectionLabel(text: String) {
-    Text(text, style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight(600), color = AppColors.TextMeta), modifier = Modifier.padding(bottom = 9.dp))
+    Text(text, style = NType.Note, color = NColors.Ink3, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
 }
 @Composable fun SettingsScreen( vm: AppViewModel, onBack: () -> Unit, onOpenGroupSize: () -> Unit, onOpenFolders: () -> Unit, onOpenGuide: () -> Unit, onOpenPrivacy: () -> Unit, onOpenAbout: () -> Unit, onOpenSimilar: () -> Unit, ) {
     val context = LocalContext.current
@@ -433,23 +473,23 @@ private const val MAX_TRASH_BATCH = 500
     val versionName = remember(context) { appVersionName(context) }
     val selectedCount = if (!settings.scopeConfigured) folders.size else folders.count { it.bucketId in settings.selectedFolders }
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+    Column(Modifier.fillMaxSize().background(NColors.Void)) {
         PageHeader("设置", onBack)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 32.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)) {
             SectionLabel("浏览")
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NColors.Tile)) {
                 SettingsRow(R.drawable.ic_image, "每组张数", "${settings.groupSize} 张", onOpenGroupSize)
-                HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                Hairline()
                 SettingsRow(R.drawable.ic_folder, "文件夹", "$selectedCount / ${folders.size}", onOpenFolders)
-                HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                Hairline()
                 SettingsRow(R.drawable.ic_hand, "手势说明", onClick = onOpenGuide)
-                HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                Hairline()
                 SettingsRow(R.drawable.ic_image, "相似照片", onClick = onOpenSimilar)
             }
-            Spacer(Modifier.height(26.dp)); SectionLabel("其他")
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
+            Spacer(Modifier.height(24.dp)); SectionLabel("其他")
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NColors.Tile)) {
                 SettingsRow(R.drawable.ic_shield, "隐私", onClick = onOpenPrivacy)
-                HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                Hairline()
                 SettingsRow(R.drawable.ic_info, "关于", if (versionName.isBlank()) "流" else "流 $versionName", onOpenAbout)
             }
         }
@@ -458,22 +498,22 @@ private const val MAX_TRASH_BATCH = 500
 @Composable fun SimilarPhotosScreen(vm: AppViewModel, onBack: () -> Unit, onOpenCategory: (title: String, photoIds: List<Long>) -> Unit, onOpenSimilar: () -> Unit) {
     val state by vm.cleanupState.collectAsState()
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+    Column(Modifier.fillMaxSize().background(NColors.Void)) {
         PageHeader("相似照片", onBack)
         val hasSimilarRow = state.similarIndexing || state.similarGroups.isNotEmpty()
         when {
-            !state.ready -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = AppTextStyles.Secondary) }
+            !state.ready -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = NType.Note, color = NColors.Ink2) }
             state.categories.isEmpty() && !hasSimilarRow -> EmptyState(R.drawable.ic_image, "还没有可清理的照片") {}
-            else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 26.dp)) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
+            else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 26.dp)) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NColors.Tile)) {
                     var hasRow = false
                     state.categories.forEach { category ->
-                        if (hasRow) HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                        if (hasRow) Hairline()
                         hasRow = true
                         CleanupRow(category.title, "${category.count} 张") { onOpenCategory(category.title, category.ids) }
                     }
                     if (hasSimilarRow) {
-                        if (hasRow) HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
+                        if (hasRow) Hairline()
                         if (state.similarIndexing) CleanupRow("连拍·相似", "整理中", enabled = false) {}
                         else CleanupRow("连拍·相似", "${state.similarGroups.size} 组", onClick = onOpenSimilar)
                     }
@@ -484,26 +524,26 @@ private const val MAX_TRASH_BATCH = 500
 }
 @Composable private fun CleanupRow(title: String, trailing: String, enabled: Boolean = true, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).background(if (enabled) pressColor(interaction, Color.Transparent) else Color.Transparent)
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).background(if (enabled) pressColor(interaction, NColors.Tile, NColors.Tile2) else NColors.Tile)
             .then(if (enabled) Modifier.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = AppTextStyles.RowTitle, modifier = Modifier.weight(1f))
-        Text(trailing, style = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
-        if (enabled) { Spacer(Modifier.width(6.dp)); Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(18.dp), tint = AppColors.TextMeta) }
+            .padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = NType.Body, color = if (enabled) NColors.Ink else NColors.Ink2, modifier = Modifier.weight(1f))
+        Text(trailing, style = NType.Note, color = NColors.Ink2)
+        if (enabled) { Spacer(Modifier.width(6.dp)); Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(16.dp), tint = NColors.Ink3) }
     }
 }
 @Composable fun SimilarGroupsScreen(vm: AppViewModel, gridState: LazyGridState, onBack: () -> Unit, onOpenGroup: (title: String, photoIds: List<Long>, startPhotoId: Long?) -> Unit) {
     val state by vm.cleanupState.collectAsState()
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+    Column(Modifier.fillMaxSize().background(NColors.Void)) {
         PageHeader("连拍·相似", onBack)
         when {
-            state.similarIndexing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = AppTextStyles.Secondary) }
+            state.similarIndexing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = NType.Note, color = NColors.Ink2) }
             state.similarGroups.isEmpty() -> EmptyState(R.drawable.ic_image, "没有相似照片") {}
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2), state = gridState, modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 26.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(state.similarGroups, key = { it.photoIds.first() }) { group ->
                     SimilarStackCard(group) { startPhotoId -> onOpenGroup(TimeRules.formatDate(group.timeMs), group.photoIds, startPhotoId) }
@@ -628,11 +668,7 @@ private class StackListState(val photos: List<PhotoEntity>) {
     }
     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(175f / 180f)) {
         val topOffset = maxHeight * 0.08f
-        val fanShape = RoundedCornerShape(8.dp)
-        val frontGradient = Brush.verticalGradient(
-            0f to Color.Transparent, 0.42f to Color.Transparent,
-            0.68f to Color.Black.copy(alpha = 0.26f), 1f to Color.Black.copy(alpha = 0.80f),
-        )
+        val fanShape = RoundedCornerShape(26.dp)
         Box(
             Modifier.fillMaxSize().pressScale(interaction, 0.985f)
                 .pointerInput(state) {
@@ -721,27 +757,25 @@ private class StackListState(val photos: List<PhotoEntity>) {
                             scaleX = p.scale; scaleY = p.scale
                             alpha = p.alpha
                         }
-                        .clip(fanShape).background(AppColors.SurfaceElevated)
+                        .clip(fanShape).background(NColors.Tile2)
                 ) {
                     PhotoThumbnail(photo, Modifier.fillMaxSize(), sizePx = 240)
-                    Box(Modifier.matchParentSize().background(frontGradient))
-                    Box(Modifier.matchParentSize().graphicsLayer { alpha = el.pose.dim.coerceIn(0f, 1f) }.background(Color.Black))
-                    Box(Modifier.matchParentSize().border(1.dp, Color.White.copy(alpha = 0.10f), fanShape))
+                    Box(Modifier.matchParentSize().graphicsLayer { alpha = el.pose.dim.coerceIn(0f, 1f) }.background(NColors.Void))
+                    Box(Modifier.matchParentSize().border(0.5.dp, NColors.Rule, fanShape))
                 }
             }
             // 日期/张数固定在堆叠底部叠层，不参与卡片跟手/补位动画。
-            Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp).fillMaxWidth(0.82f).height(46.dp).zIndex(34f)
-                    .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.52f)), RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp))
-            )
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp).fillMaxWidth(0.82f).padding(horizontal = 10.dp).zIndex(40f),
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).fillMaxWidth(0.82f).heightIn(min = 32.dp).zIndex(40f)
+                    .clip(CircleShape).background(NColors.Tile).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(title, style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight(650), color = Color.White, fontFeatureSettings = "tnum"), maxLines = 1)
+                Text(title, style = NType.Note, color = NColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(6.dp))
-                Box(Modifier.heightIn(min = 22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
-                    Text("$count 张", style = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight(650), color = Color.White, fontFeatureSettings = "tnum"), maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(count.toString(), style = NType.MonoNote, color = NColors.Ink2)
+                    Spacer(Modifier.width(4.dp))
+                    Text("张", style = NType.Note, color = NColors.Ink2, maxLines = 1)
                 }
             }
         }
@@ -750,19 +784,19 @@ private class StackListState(val photos: List<PhotoEntity>) {
 @Composable fun GroupSizeScreen(vm: AppViewModel, onBack: () -> Unit) {
     val settings by vm.settings.collectAsState()
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+    Column(Modifier.fillMaxSize().background(NColors.Void)) {
         PageHeader("每组张数", onBack)
-        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 4.dp)) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
-                DeckRules.GROUP_SIZES.forEachIndexed { index, size -> if (index > 0) HorizontalDivider(color = Color(0xFF1C1C1F), thickness = 1.dp)
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NColors.Tile)) {
+                DeckRules.GROUP_SIZES.forEachIndexed { index, size -> if (index > 0) Hairline()
                     val selected = settings.groupSize == size
                     val interaction = remember(size) { MutableInteractionSource() }
-                    Row( Modifier.fillMaxWidth().heightIn(min = 58.dp).background(pressColor(interaction, Color.Transparent)).selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = { vm.setGroupSize(size) }).padding(horizontal = 16.dp),
+                    Row( Modifier.fillMaxWidth().heightIn(min = 64.dp).background(pressColor(interaction, NColors.Tile, NColors.Tile2)).selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = { vm.setGroupSize(size) }).padding(horizontal = 18.dp),
                         verticalAlignment = Alignment.CenterVertically, ) {
-                        Box(Modifier.size(22.dp).clip(CircleShape).border(1.5.dp, if (selected) Color.White else Color(0xFF55555B), CircleShape), Alignment.Center) {
-                            if (selected) Box(Modifier.size(12.dp).clip(CircleShape).background(Color.White))
+                        Box(Modifier.size(22.dp).clip(CircleShape).border(1.5.dp, if (selected) NColors.Ink else NColors.Ink3, CircleShape), Alignment.Center) {
+                            if (selected) Box(Modifier.size(10.dp).clip(CircleShape).background(NColors.Ink))
                         }
-                        Spacer(Modifier.width(14.dp)); Text("$size 张", style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Color.White))
+                        Spacer(Modifier.width(14.dp)); Text("$size 张", style = NType.Body, color = NColors.Ink)
                     }
                 }
             }
@@ -771,13 +805,13 @@ private class StackListState(val photos: List<PhotoEntity>) {
 }
 @Composable private fun SettingsRow(@DrawableRes iconRes: Int, title: String, value: String? = null, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).background(pressColor(interaction, Color.Transparent)).clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(7.dp)).background(AppColors.IconTile), contentAlignment = Alignment.Center) {
-            Icon(painterResource(iconRes), null, Modifier.size(18.dp), tint = Color.White)
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).background(pressColor(interaction, NColors.Tile, NColors.Tile2)).clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(NColors.Tile2), contentAlignment = Alignment.Center) {
+            Icon(painterResource(iconRes), null, Modifier.size(18.dp), tint = NColors.Ink)
         }
-        Spacer(Modifier.width(12.dp)); Text(title, style = AppTextStyles.RowTitle, modifier = Modifier.weight(1f))
-        if (value != null) Text(value, style = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
-        Spacer(Modifier.width(6.dp)); Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(18.dp), tint = AppColors.TextMeta)
+        Spacer(Modifier.width(14.dp)); Text(title, style = NType.Body, color = NColors.Ink, modifier = Modifier.weight(1f))
+        if (value != null) Text(value, style = NType.Note, color = NColors.Ink2)
+        Spacer(Modifier.width(6.dp)); Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(16.dp), tint = NColors.Ink3)
     }
 }
 @Composable fun FoldersScreen(vm: AppViewModel, onBack: () -> Unit) {
@@ -786,35 +820,36 @@ private class StackListState(val photos: List<PhotoEntity>) {
     val allIds = remember(folders) { folders.map { it.bucketId }.toSet() }
     val selected = if (!settings.scopeConfigured) allIds else settings.selectedFolders
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+    Column(Modifier.fillMaxSize().background(NColors.Void)) {
         PageHeader("文件夹", onBack, actions = {
             if (selected.size < folders.size) HeaderTextAction("全选") { vm.setFolders(allIds) }
             if (selected.isNotEmpty() && folders.isNotEmpty()) HeaderTextAction("清空") { vm.setFolders(emptySet()) }
         })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 26.dp)) {
-            if (folders.isEmpty()) Text("相册里还没有照片", style = AppTextStyles.Secondary, modifier = Modifier.padding(20.dp))
+            if (folders.isEmpty()) Text("相册里还没有照片", style = NType.Note, color = NColors.Ink2, modifier = Modifier.padding(20.dp))
             if (folders.isNotEmpty() && selected.isEmpty()) {
-                Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Surface).padding(16.dp)) {
-                    Text("当前未选择任何文件夹，无法浏览照片。", style = AppTextStyles.Secondary); Spacer(Modifier.height(12.dp))
+                Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(26.dp)).background(NColors.Tile).padding(18.dp)) {
+                    Text("当前未选择任何文件夹，无法浏览照片。", style = NType.Note, color = NColors.Ink2); Spacer(Modifier.height(14.dp))
                     PrimaryButton("全选文件夹", onClick = { vm.setFolders(allIds) })
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                folders.forEach { folder -> val checked = folder.bucketId in selected
+            if (folders.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NColors.Tile)) {
+                folders.forEachIndexed { index, folder -> val checked = folder.bucketId in selected
+                    if (index > 0) Hairline()
                     val interaction = remember(folder.bucketId) { MutableInteractionSource() }
-                    Row( Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(8.dp)).background(pressColor(interaction, AppColors.Surface))
+                    Row( Modifier.fillMaxWidth().heightIn(min = 72.dp).background(pressColor(interaction, NColors.Tile, NColors.Tile2))
                             .toggleable(value = checked, interactionSource = interaction, indication = null, role = Role.Checkbox, onValueChange = { newValue ->
                                 val next = selected.toMutableSet(); if (newValue) next.add(folder.bucketId) else next.remove(folder.bucketId); vm.setFolders(next)
-                            }).padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, ) {
-                        Box(Modifier.size(50.dp).clip(RoundedCornerShape(5.dp)).background(AppColors.SurfaceElevated)) { PhotoThumbnail(folder.cover, Modifier.fillMaxSize()) }
-                        Spacer(Modifier.width(12.dp))
+                            }).padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, ) {
+                        Box(Modifier.size(46.dp).clip(CircleShape).background(NColors.Tile2)) { PhotoThumbnail(folder.cover, Modifier.fillMaxSize()) }
+                        Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(folder.name, style = AppTextStyles.RowTitle); Spacer(Modifier.height(2.dp))
-                            Text("${folder.count} 张照片", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, color = AppColors.TextMeta, fontFeatureSettings = "tnum"))
+                            Text(folder.name, style = NType.Body, color = NColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis); Spacer(Modifier.height(2.dp))
+                            Text("${folder.count} 张照片", style = NType.Note, color = NColors.Ink2)
                         }
-                        Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (checked) Color.White else Color.Transparent)
-                            .border(1.5.dp, if (checked) Color.White else Color(0xFF505056), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
-                            if (checked) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(15.dp), tint = Color(0xFF080808))
+                        Box(Modifier.size(22.dp).clip(CircleShape).background(if (checked) NColors.Ink else Color.Transparent)
+                            .border(1.5.dp, if (checked) NColors.Ink else NColors.Ink3, CircleShape), contentAlignment = Alignment.Center) {
+                            if (checked) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(14.dp), tint = NColors.Void)
                         }
                     }
                 }
@@ -824,38 +859,42 @@ private class StackListState(val photos: List<PhotoEntity>) {
 }
 @Composable fun PrivacyScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+    Column(Modifier.fillMaxSize().background(NColors.Void)) {
         PageHeader("隐私", onBack)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp)) {
-            Box(Modifier.size(62.dp).clip(RoundedCornerShape(16.dp)).background(AppColors.IconTileDark), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(29.dp), tint = Color.White)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NColors.Tile).padding(18.dp)) {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(NColors.Tile2), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(22.dp), tint = NColors.Ink)
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("照片只在本机处理", style = NType.Title, color = NColors.Ink)
+                Spacer(Modifier.height(8.dp)); Text("照片只在本机读取，不会上传。", style = NType.Body, color = NColors.Ink2)
             }
-            Spacer(Modifier.height(20.dp))
-            Text("照片只在本机处理", style = TextStyle(fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight(680), color = AppColors.TextPrimary))
-            Spacer(Modifier.height(10.dp)); Text("照片只在本机读取，不会上传。", style = AppTextStyles.Secondary); Spacer(Modifier.height(22.dp))
-            PrivacyHeading("会读取")
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
-                PrivacyRow(R.drawable.ic_image, "照片与文件夹", Color.White)
-                HorizontalDivider(color = Color(0xFF1D1D20), thickness = 1.dp)
-                PrivacyRow(R.drawable.ic_info, "拍摄时间、位置", Color.White)
+            Spacer(Modifier.height(24.dp))
+            SectionLabel("会读取")
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NColors.Tile)) {
+                PrivacyRow(R.drawable.ic_image, "照片与文件夹", NColors.Ink)
+                Hairline()
+                PrivacyRow(R.drawable.ic_info, "拍摄时间、位置", NColors.Ink)
             }
-            Spacer(Modifier.height(24.dp)); PrivacyHeading("不会申请")
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) { PrivacyRow(R.drawable.ic_x, "网络访问权限", AppColors.TextSecondary) }
+            Spacer(Modifier.height(24.dp))
+            SectionLabel("不会申请")
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NColors.Tile)) { PrivacyRow(R.drawable.ic_x, "网络访问权限", NColors.Ink2) }
         }
     }
 }
-@Composable private fun PrivacyHeading(text: String) {
-    Text(text, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(500), color = AppColors.TextSecondary), modifier = Modifier.padding(bottom = 7.dp))
-}
 @Composable private fun PrivacyRow(@DrawableRes iconRes: Int, label: String, tint: Color) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(iconRes), null, Modifier.size(18.dp), tint = tint); Spacer(Modifier.width(11.dp))
-        Text(label, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = AppColors.TextPrimary))
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(32.dp).clip(CircleShape).background(NColors.Tile2), contentAlignment = Alignment.Center) {
+            Icon(painterResource(iconRes), null, Modifier.size(16.dp), tint = tint)
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(label, style = NType.Body, color = NColors.Ink)
     }
 }
-@Composable private fun AppLogo(size: Int = 60, iconSize: Int = 29) {
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape(15.dp)).background(AppColors.IconTileDark), contentAlignment = Alignment.Center) {
-        Icon(painterResource(R.drawable.ic_image), null, Modifier.size(iconSize.dp), tint = Color.White)
+@Composable private fun AppLogo(size: Int = 64, iconSize: Int = 28) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(NColors.Tile2), contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_image), null, Modifier.size(iconSize.dp), tint = NColors.Ink)
     }
 }
 @Composable fun AboutScreen(vm: AppViewModel, onBack: () -> Unit) {
@@ -869,33 +908,40 @@ private class StackListState(val photos: List<PhotoEntity>) {
     val month = remember(mapped, monthKey) { CleanupStatsRules.forMonth(mapped, monthKey) }
     val year = remember(mapped, monthKey) { CleanupStatsRules.forYear(mapped, CleanupStatsRules.yearKey(monthKey)) }
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+    Column(Modifier.fillMaxSize().background(NColors.Void)) {
         PageHeader("关于", onBack)
-        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            AppLogo(); Spacer(Modifier.height(20.dp))
-            Text("流", style = TextStyle(fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight(680), color = AppColors.TextPrimary))
-            Spacer(Modifier.height(8.dp))
-            Text(if (versionName.isBlank()) "版本" else "版本 $versionName", style = TextStyle(fontSize = 14.sp, lineHeight = 22.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
-            Spacer(Modifier.height(28.dp))
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface).padding(horizontal = 16.dp, vertical = 14.dp)) {
-                Text(CleanupStatsRules.summaryLine(total), style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(550), color = AppColors.TextPrimary, fontFeatureSettings = "tnum"))
-                Spacer(Modifier.height(4.dp))
-                Text(CleanupStatsRules.CALIBER_NOTE, style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, color = AppColors.TextMeta))
-                Spacer(Modifier.height(8.dp))
-                Text("今年 ${year.count} 张 · 本月 ${month.count} 张", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, color = AppColors.TextSecondary, fontFeatureSettings = "tnum"))
+        Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            AppLogo(); Spacer(Modifier.height(14.dp))
+            Text("流", style = NType.Display, color = NColors.Ink)
+            Spacer(Modifier.height(6.dp))
+            Text(if (versionName.isBlank()) "版本" else "版本 $versionName", style = NType.Note, color = NColors.Ink2)
+            Spacer(Modifier.height(24.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NColors.Paper).padding(18.dp)) {
+                MonoLabel("CLEANED", color = NColors.OnPaperMuted)
+                Spacer(Modifier.height(12.dp))
+                val digits = total.count.toString()
+                val pitch = when { digits.length <= 4 -> 12.dp; digits.length <= 6 -> 8.dp; else -> 6.dp }
+                DotNumber(text = digits, pitch = pitch, lit = NColors.Void, off = NColors.PaperDotOff, contentDescription = "已清理 ${total.count} 张")
+                Spacer(Modifier.height(14.dp))
+                Text(CleanupStatsRules.summaryLine(total), style = NType.Body, color = NColors.Void)
+                Spacer(Modifier.height(6.dp))
+                Text(CleanupStatsRules.CALIBER_NOTE, style = NType.Note, color = NColors.OnPaperMuted)
+                Spacer(Modifier.height(6.dp))
+                Text("今年 ${year.count} 张 · 本月 ${month.count} 张", style = NType.Note, color = NColors.OnPaperMuted)
             }
             Spacer(Modifier.weight(1f))
-            Text("离线城市数据：GeoNames · CC BY 4.0", style = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, color = AppColors.TextMeta), modifier = Modifier.navigationBarsPadding().padding(bottom = 28.dp))
+            Text("离线城市数据：GeoNames · CC BY 4.0", style = NType.Micro, color = NColors.Ink3, modifier = Modifier.padding(bottom = 12.dp))
         }
     }
 }
 @Composable fun WelcomeScreen(onContinue: () -> Unit, onSkip: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(AppColors.Background).systemBarsPadding().padding(start = 26.dp, end = 26.dp, top = 34.dp, bottom = 20.dp)) {
-        AppLogo(); Spacer(Modifier.height(34.dp))
-        Text("访问相册", style = TextStyle(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight(700), color = AppColors.TextPrimary))
+    Column(Modifier.fillMaxSize().background(NColors.Void).systemBarsPadding().padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 20.dp)) {
+        DotDisc(Modifier.size(64.dp)); Spacer(Modifier.height(28.dp))
+        MonoLabel("LOCAL ONLY", color = NColors.Ink3, modifier = Modifier.padding(bottom = 10.dp))
+        Text("访问相册", style = NType.Display, color = NColors.Ink)
         Spacer(Modifier.height(14.dp))
-        Text("照片只在本机读取，不会上传。", style = TextStyle(fontSize = 16.sp, lineHeight = 25.sp, color = AppColors.TextSecondary))
-        Spacer(Modifier.weight(1f)); PrimaryButton("继续", onClick = onContinue); Spacer(Modifier.height(5.dp))
+        Text("照片只在本机读取，不会上传。", style = NType.Body, color = NColors.Ink2)
+        Spacer(Modifier.weight(1f)); PrimaryButton("继续", onClick = onContinue); Spacer(Modifier.height(6.dp))
         MutedTextButton("暂不", onClick = onSkip, modifier = Modifier.fillMaxWidth())
     }
 }
@@ -915,18 +961,18 @@ private val guideItems: List<Pair<Int, String>> = listOf(
 )
 @Composable fun GuideScreen(onDismiss: () -> Unit) {
     BackHandler(onBack = onDismiss)
-    Column(Modifier.fillMaxSize().background(AppColors.Background)) {
+    Column(Modifier.fillMaxSize().background(NColors.Void)) {
         PageHeader("手势说明", onDismiss)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp)) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NColors.Tile)) {
                 guideItems.forEachIndexed { index, (iconRes, text) ->
-                    if (index > 0) HorizontalDivider(color = AppColors.Divider, thickness = 1.dp)
-                    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(34.dp).clip(RoundedCornerShape(7.dp)).background(AppColors.IconTile), contentAlignment = Alignment.Center) {
-                            Icon(painterResource(iconRes), null, Modifier.size(18.dp), tint = Color.White)
+                    if (index > 0) Hairline()
+                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(36.dp).clip(CircleShape).background(NColors.Tile2), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(iconRes), null, Modifier.size(18.dp), tint = NColors.Ink)
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Text(text, style = AppTextStyles.RowTitle)
+                        Spacer(Modifier.width(14.dp))
+                        Text(text, style = NType.Body, color = NColors.Ink)
                     }
                 }
             }

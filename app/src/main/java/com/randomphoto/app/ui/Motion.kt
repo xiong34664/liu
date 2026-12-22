@@ -48,7 +48,7 @@ fun Modifier.pressScale(source: InteractionSource, pressedScale: Float = 0.94f):
     val pressed by source.collectIsPressedAsState(); val scale = animateFloatAsState(if (pressed) pressedScale else 1f, tween(if (pressed) Motion.PRESS_IN else Motion.PRESS_OUT, easing = Motion.EaseOut), label = "press")
     graphicsLayer { scaleX = scale.value; scaleY = scale.value }
 }
-@Composable fun pressColor(source: InteractionSource, normal: Color, pressed: Color = Color(0xFF19191B)): Color {
+@Composable fun pressColor(source: InteractionSource, normal: Color, pressed: Color = NColors.Tile2): Color {
     val isPressed by source.collectIsPressedAsState()
     return animateColorAsState(if (isPressed) pressed else normal, tween(if (isPressed) Motion.PRESS_IN else Motion.PRESS_OUT, easing = Motion.EaseOut), label = "pressColor").value
 }

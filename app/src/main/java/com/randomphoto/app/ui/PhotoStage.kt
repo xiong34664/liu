@@ -172,7 +172,7 @@ internal fun maxPan(imageSize: IntSize, viewW: Float, viewH: Float, zoom: Float)
     val axisLockPx = with(density) { 8.dp.toPx() }
     val rubberLimit = with(density) { 24.dp.toPx() }
     val rubberDamp = with(density) { 64.dp.toPx() }
-    Box(modifier.fillMaxSize().background(AppColors.Background).onSizeChanged { ui.viewport = it }) {
+    Box(modifier.fillMaxSize().background(NColors.Void).onSizeChanged { ui.viewport = it }) {
         Box( modifier = Modifier.fillMaxSize()
                 .semantics {
                     contentDescription = photoDescription
@@ -365,7 +365,6 @@ internal fun maxPan(imageSize: IntSize, viewW: Float, viewH: Float, zoom: Float)
                 }) {
                     PhotoImageView( photo = adjacentPhoto, widthPx = screenWidthPx, heightPx = screenHeightPx, modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Fit, allowHdr = false, )
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient( 0f to Color(0xA6000000), 0.24f to Color.Transparent, 0.62f to Color.Transparent, 1f to Color(0xD1000000), )))
                 }
             }
             Box(modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -388,7 +387,6 @@ internal fun maxPan(imageSize: IntSize, viewW: Float, viewH: Float, zoom: Float)
                             onUnavailable = { ui.livePlaying = false; liveVisible = false; liveReady = false }, )
                     }
                 }
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient( 0f to Color(0xA6000000), 0.24f to Color.Transparent, 0.62f to Color.Transparent, 1f to Color(0xD1000000), )))
             }
         }
     }
