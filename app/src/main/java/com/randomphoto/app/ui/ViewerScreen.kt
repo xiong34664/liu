@@ -36,9 +36,11 @@ import kotlin.math.*
     val inT = tween<Float>(dIn, easing = Motion.EaseOut); val outT = tween<Float>(dOut, easing = Motion.EaseInOut); val inS = tween<IntOffset>(dIn, easing = Motion.EaseOut); val outS = tween<IntOffset>(dOut, easing = Motion.EaseInOut)
     AnimatedVisibility(visible, modifier, enter = fadeIn(inT) + slideInVertically(inS) { if (reduced) 0 else sign * off }, exit = fadeOut(outT) + slideOutVertically(outS) { if (reduced) 0 else sign * off }) { content() }
 }
+/** 标记下一次进入首页时的模式切换，让跨页重建的 tab 白底仍从原选中项滑入（非切换场景不播放）。 */
+class TabEntryState { var animateNext = false }
 @Composable fun ViewerScreen( vm: AppViewModel, partialAccess: Boolean, onExpandPermission: () -> Unit, onOpenGroups: () -> Unit,
     onOpenPending: () -> Unit, onOpenFolders: () -> Unit, onOpenSettings: () -> Unit, onRecheck: () -> Unit,
-    showGuide: Boolean, onGuideDismissed: () -> Unit, inGroup: Boolean = false, onBackGroups: (() -> Unit)? = null, groupBackLabel: String = "返回拾忆", ) {
+    showGuide: Boolean, onGuideDismissed: () -> Unit, inGroup: Boolean = false, onBackGroups: (() -> Unit)? = null, groupBackLabel: String = "返回拾忆", tabEntry: TabEntryState, ) {
     BackHandler(enabled = inGroup) { onBackGroups?.invoke() }
     val context = LocalContext.current
     val view = LocalView.current
@@ -82,7 +84,7 @@ import kotlin.math.*
             !streamReady -> Unit
             summary != null -> SummaryScreen(summary!!, toast, { vm.nextGroupFromSummary() }, { vm.undoLastMark(view.lightTickLater()) })
             current != null -> ViewerContent( vm, current!!, pendingCount, toast, partialAccess, onExpandPermission, onOpenGroups, onOpenPending, onOpenSettings,
-                screenWidthPx, screenHeightPx, inGroup, activeGroup?.title, activeGroup?.let { "${it.position} / ${it.total}" }, onBackGroups, groupBackLabel, )
+                screenWidthPx, screenHeightPx, inGroup, activeGroup?.title, activeGroup?.let { "${it.position} / ${it.total}" }, onBackGroups, groupBackLabel, tabEntry, )
             inGroup -> EmptyState(R.drawable.ic_image, "这一组看完了") { if (onBackGroups != null) PrimaryButton(groupBackLabel, onClick = onBackGroups) }
             !hasPhotos -> EmptyState(R.drawable.ic_image, "相册里还没有照片", "拍下照片后再回来。") { SecondaryButton("重新检查", onClick = onRecheck) }
             !hasScopedPhotos -> EmptyState(R.drawable.ic_folder, "没有可浏览的照片", "请选择至少一个文件夹。") { PrimaryButton("选择文件夹", onClick = onOpenFolders) }
@@ -104,7 +106,7 @@ import kotlin.math.*
 }
 @Composable private fun ViewerContent( vm: AppViewModel, photo: PhotoEntity, pendingCount: Int, toast: ToastState?, partialAccess: Boolean,
     onExpandPermission: () -> Unit, onOpenGroups: () -> Unit, onOpenPending: () -> Unit, onOpenSettings: () -> Unit,
-    screenWidthPx: Int, screenHeightPx: Int, groupMode: Boolean, groupTitle: String?, groupProgress: String?, onBackGroups: (() -> Unit)?, groupBackLabel: String = "返回拾忆", ) {
+    screenWidthPx: Int, screenHeightPx: Int, groupMode: Boolean, groupTitle: String?, groupProgress: String?, onBackGroups: (() -> Unit)?, groupBackLabel: String = "返回拾忆", tabEntry: TabEntryState, ) {
     val reduced = rememberReducedMotion()
     val view = LocalView.current
     val nav by vm.nav.collectAsState()
@@ -145,7 +147,7 @@ import kotlin.math.*
                     QueuePill(count = pendingCount, onClick = onOpenPending)
                 }
             } else {
-                ModeTopBar(false, pendingCount, {}, onOpenGroups, onOpenSettings, onOpenPending, onBrandClick = { vm.skipToNextGroup() })
+                ModeTopBar(false, pendingCount, {}, onOpenGroups, onOpenSettings, onOpenPending, tabEntry, onBrandClick = { vm.skipToNextGroup() })
             }
         }
         // LIVE 标识（右上小号）：这颗红点是漫游页唯一的红。
@@ -196,7 +198,7 @@ import kotlin.math.*
 }
 /** 漫游页与拾忆列表页共用的顶栏：流 brand + 居中模式切换 + 右侧设置齿轮与待删除区入口（各 48dp）。 */
 @Composable internal fun ModeTopBar( groupsSelected: Boolean, pendingCount: Int, onSelectRoving: () -> Unit, onSelectGroups: () -> Unit,
-    onOpenSettings: () -> Unit, onOpenPending: () -> Unit, modifier: Modifier = Modifier, onBrandClick: (() -> Unit)? = null, ) {
+    onOpenSettings: () -> Unit, onOpenPending: () -> Unit, tabEntry: TabEntryState, modifier: Modifier = Modifier, onBrandClick: (() -> Unit)? = null, ) {
     val streamInteraction = remember { MutableInteractionSource() }
     Box(modifier = modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp)) {
         Box(Modifier.size(48.dp).align(Alignment.CenterStart)
@@ -204,33 +206,42 @@ import kotlin.math.*
             contentAlignment = Alignment.Center) {
             Text("流", style = NType.Title, color = NColors.Ink)
         }
-        ModeSwitch(groupsSelected, onSelectRoving, onSelectGroups, Modifier.align(Alignment.Center))
+        ModeSwitch(groupsSelected, onSelectRoving, onSelectGroups, tabEntry, Modifier.align(Alignment.Center))
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             RoundIconButton(R.drawable.ic_settings, "设置", onOpenSettings, size = 48.dp, iconSize = 20.dp)
             QueuePill(count = pendingCount, onClick = onOpenPending)
         }
     }
 }
-@Composable private fun ModeSwitch(groupsSelected: Boolean, onSelectRoving: () -> Unit, onSelectGroups: () -> Unit, modifier: Modifier = Modifier) {
+@Composable private fun ModeSwitch(groupsSelected: Boolean, onSelectRoving: () -> Unit, onSelectGroups: () -> Unit, tabEntry: TabEntryState, modifier: Modifier = Modifier) {
     val reduced = rememberReducedMotion()
     val density = LocalDensity.current
     var rovingWidthPx by remember { mutableIntStateOf(0) }
     var groupsWidthPx by remember { mutableIntStateOf(0) }
     val offsetPx = remember { Animatable(0f) }
     val widthPx = remember { Animatable(0f) }
+    val animateOnMount = remember { tabEntry.animateNext }
     var measured by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (animateOnMount) tabEntry.animateNext = false }
     LaunchedEffect(groupsSelected, rovingWidthPx, groupsWidthPx) {
         if (rovingWidthPx == 0 || groupsWidthPx == 0) return@LaunchedEffect
         val targetOffset = if (groupsSelected) rovingWidthPx.toFloat() else 0f
         val targetWidth = (if (groupsSelected) groupsWidthPx else rovingWidthPx).toFloat()
-        if (!measured || reduced) {
-            offsetPx.snapTo(targetOffset); widthPx.snapTo(targetWidth); measured = true
-        } else {
-            val spec = tween<Float>(220, easing = Motion.EaseOut)
-            coroutineScope {
-                launch { offsetPx.animateTo(targetOffset, spec) }
-                launch { widthPx.animateTo(targetWidth, spec) }
+        if (!measured) {
+            if (animateOnMount && !reduced) {
+                // 跨页切换时新顶栏从原选中项的位置起步，再滑向新选中项
+                offsetPx.snapTo(if (groupsSelected) 0f else rovingWidthPx.toFloat())
+                widthPx.snapTo((if (groupsSelected) rovingWidthPx else groupsWidthPx).toFloat())
+            } else {
+                offsetPx.snapTo(targetOffset); widthPx.snapTo(targetWidth)
             }
+            measured = true
+        }
+        if (reduced) { offsetPx.snapTo(targetOffset); widthPx.snapTo(targetWidth); return@LaunchedEffect }
+        val spec = tween<Float>(220, easing = Motion.EaseOut)
+        coroutineScope {
+            launch { offsetPx.animateTo(targetOffset, spec) }
+            launch { widthPx.animateTo(targetWidth, spec) }
         }
     }
     Box(modifier.height(48.dp).clip(CircleShape).background(NColors.Tile)) {

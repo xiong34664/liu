@@ -81,6 +81,7 @@ private enum class HomeMode { ROVING, GROUPS }
         else -> {
             val backStack = remember { mutableStateListOf(Screen.HOME) }
             var homeMode by remember { mutableStateOf(HomeMode.ROVING) }
+            val tabEntry = remember { TabEntryState() }
             val groupsListState = rememberLazyListState()
             val similarGridState = rememberLazyGridState()
             var groupsQuery by remember { mutableStateOf("") }
@@ -106,13 +107,13 @@ private enum class HomeMode { ROVING, GROUPS }
                         }
                         Crossfade(targetState = homeMode, animationSpec = tween(if (reduced) Motion.FAST else 150, easing = Motion.EaseInOut), label = "homeMode") { mode ->
                             if (!inGroup && mode == HomeMode.GROUPS) {
-                                GroupsScreen(vm, groupsListState, groupsQuery, { groupsQuery = it }, { homeMode = HomeMode.ROVING }, { push(Screen.SETTINGS) }, { push(Screen.PENDING) }) { title, photoIds ->
+                                GroupsScreen(vm, groupsListState, groupsQuery, { groupsQuery = it }, { tabEntry.animateNext = true; homeMode = HomeMode.ROVING }, { push(Screen.SETTINGS) }, { push(Screen.PENDING) }, tabEntry) { title, photoIds ->
                                     vm.openGroup(title, photoIds); push(Screen.GROUP_VIEWER)
                                 }
                             } else {
-                                ViewerScreen( vm, access == AccessLevel.PARTIAL, { requestPermissions() }, { homeMode = HomeMode.GROUPS },
+                                ViewerScreen( vm, access == AccessLevel.PARTIAL, { requestPermissions() }, { tabEntry.animateNext = true; homeMode = HomeMode.GROUPS },
                                     { push(Screen.PENDING) }, { push(Screen.FOLDERS) }, { push(Screen.SETTINGS) }, { syncFromPermission() },
-                                    current == Screen.HOME && !settings.guideSeen, { vm.markGuideSeen() }, inGroup, if (inGroup) ({ vm.closeGroup(); pop() }) else null, groupBackLabel, )
+                                    current == Screen.HOME && !settings.guideSeen, { vm.markGuideSeen() }, inGroup, if (inGroup) ({ vm.closeGroup(); pop() }) else null, groupBackLabel, tabEntry, )
                             }
                         }
                     }
@@ -147,7 +148,7 @@ private fun requiredPermissions(): Array<String> = buildList {
     add(Manifest.permission.ACCESS_MEDIA_LOCATION)
 }.toTypedArray()
 @OptIn(ExperimentalFoundationApi::class)
-@Composable fun GroupsScreen( vm: AppViewModel, listState: LazyListState, query: String, onQueryChange: (String) -> Unit, onSelectRoving: () -> Unit, onOpenSettings: () -> Unit, onOpenPending: () -> Unit, onOpenGroup: (title: String, photoIds: List<Long>) -> Unit, ) {
+@Composable fun GroupsScreen( vm: AppViewModel, listState: LazyListState, query: String, onQueryChange: (String) -> Unit, onSelectRoving: () -> Unit, onOpenSettings: () -> Unit, onOpenPending: () -> Unit, tabEntry: TabEntryState, onOpenGroup: (title: String, photoIds: List<Long>) -> Unit, ) {
     val state by vm.groupsState.collectAsState()
     val pendingCount by vm.pendingCount.collectAsState()
     val zone = remember { ZoneId.systemDefault() }
@@ -186,7 +187,7 @@ private fun requiredPermissions(): Array<String> = buildList {
                 }
             }
         }
-        ModeTopBar(true, pendingCount, onSelectRoving, {}, onOpenSettings, onOpenPending, Modifier.align(Alignment.TopCenter),
+        ModeTopBar(true, pendingCount, onSelectRoving, {}, onOpenSettings, onOpenPending, tabEntry, Modifier.align(Alignment.TopCenter),
             onBrandClick = { state.groups.randomOrNull()?.let { group -> onOpenGroup(group.title, group.photoIds) } })
     }
 }
