@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.core.content.ContextCompat
@@ -165,11 +166,6 @@ private fun requiredPermissions(): Array<String> = buildList {
                 state.indexing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("整理中", style = NType.Note, color = NColors.Ink2) }
                 state.groups.isEmpty() -> EmptyState(R.drawable.ic_image, "还没有拾忆", "至少 3 张带有相同月份与地点的照片，才会组成一组回忆。") {}
                 else -> {
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-                        Text("拾忆", style = NType.Display, color = NColors.Ink)
-                        Spacer(Modifier.width(8.dp))
-                        BracketLabel(state.groups.size.toString().padStart(2, '0'), Modifier.padding(bottom = 7.dp))
-                    }
                     MemorySearchField(query, onQueryChange, listState)
                     if (searching && sections.isEmpty()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) { EmptyState(R.drawable.ic_image, "没有找到") {} }
@@ -222,7 +218,8 @@ private fun requiredPermissions(): Array<String> = buildList {
 @Composable private fun AnniversaryCard(title: String, photoIds: List<Long>, cover: PhotoEntity?, onOpen: () -> Unit) {
     val count = photoIds.size
     val interaction = remember { MutableInteractionSource() }
-    Row(Modifier.fillMaxWidth().pressScale(interaction, 0.985f).clip(RoundedCornerShape(26.dp)).background(NColors.Paper)
+    Row(Modifier.fillMaxWidth().pressScale(interaction, 0.985f).clip(RoundedCornerShape(26.dp)).background(NColors.Tile)
+            .border(0.5.dp, NColors.Rule, RoundedCornerShape(26.dp))
             .semantics { contentDescription = "${title}，$count 张" }.clickable(interactionSource = interaction, indication = null) { onOpen() }
             .padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(64.dp).clip(CircleShape).background(NColors.Tile2), contentAlignment = Alignment.Center) {
@@ -234,10 +231,10 @@ private fun requiredPermissions(): Array<String> = buildList {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RedDot()
                 Spacer(Modifier.width(8.dp))
-                MonoLabel("ON THIS DAY", color = NColors.OnPaperMuted)
+                MonoLabel("ON THIS DAY", color = NColors.Ink3)
             }
             Spacer(Modifier.height(6.dp))
-            Text(title, style = NType.Body, color = NColors.Void, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = NType.Body, color = NColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -910,27 +907,49 @@ private class StackListState(val photos: List<PhotoEntity>) {
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(NColors.Void)) {
         PageHeader("关于", onBack)
-        Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            AppLogo(); Spacer(Modifier.height(14.dp))
-            Text("流", style = NType.Display, color = NColors.Ink)
-            Spacer(Modifier.height(6.dp))
-            Text(if (versionName.isBlank()) "版本" else "版本 $versionName", style = NType.Note, color = NColors.Ink2)
-            Spacer(Modifier.height(24.dp))
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NColors.Paper).padding(18.dp)) {
-                MonoLabel("CLEANED", color = NColors.OnPaperMuted)
-                Spacer(Modifier.height(12.dp))
-                val digits = total.count.toString()
-                val pitch = when { digits.length <= 4 -> 12.dp; digits.length <= 6 -> 8.dp; else -> 6.dp }
-                DotNumber(text = digits, pitch = pitch, lit = NColors.Void, off = NColors.PaperDotOff, contentDescription = "已清理 ${total.count} 张")
-                Spacer(Modifier.height(14.dp))
-                Text(CleanupStatsRules.summaryLine(total), style = NType.Body, color = NColors.Void)
+        Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 16.dp)) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                AppLogo(); Spacer(Modifier.height(14.dp))
+                Text("流", style = NType.Display, color = NColors.Ink)
                 Spacer(Modifier.height(6.dp))
-                Text(CleanupStatsRules.CALIBER_NOTE, style = NType.Note, color = NColors.OnPaperMuted)
-                Spacer(Modifier.height(6.dp))
-                Text("今年 ${year.count} 张 · 本月 ${month.count} 张", style = NType.Note, color = NColors.OnPaperMuted)
+                Text(if (versionName.isBlank()) "版本" else "版本 $versionName", style = NType.Note, color = NColors.Ink2)
+                Spacer(Modifier.height(24.dp))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NColors.Tile).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        MonoLabel("CLEANED", color = NColors.Ink3)
+                        Spacer(Modifier.width(8.dp))
+                        Text("累计清理", style = NType.Note, color = NColors.Ink3)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    val digits = total.count.toString()
+                    val pitch = when { digits.length <= 4 -> 12.dp; digits.length <= 6 -> 8.dp; else -> 6.dp }
+                    DotNumber(text = digits, pitch = pitch, contentDescription = "已清理 ${total.count} 张")
+                    Spacer(Modifier.height(14.dp))
+                    Hairline()
+                    Spacer(Modifier.height(12.dp))
+                    Text(CleanupStatsRules.summaryLine(total), style = NType.Body, color = NColors.Ink, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(4.dp))
+                    Text(CleanupStatsRules.CALIBER_NOTE, style = NType.Note, color = NColors.Ink3, textAlign = TextAlign.Center)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NColors.Tile).height(IntrinsicSize.Min)) {
+                    StatCell("今年", year.count, Modifier.weight(1f))
+                    Box(Modifier.fillMaxHeight().width(0.5.dp).background(NColors.Rule))
+                    StatCell("本月", month.count, Modifier.weight(1f))
+                }
             }
-            Spacer(Modifier.weight(1f))
-            Text("离线城市数据：GeoNames · CC BY 4.0", style = NType.Micro, color = NColors.Ink3, modifier = Modifier.padding(bottom = 12.dp))
+            Text("离线城市数据：GeoNames · CC BY 4.0", style = NType.Micro, color = NColors.Ink3, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp, bottom = 12.dp))
+        }
+    }
+}
+@Composable private fun StatCell(label: String, count: Int, modifier: Modifier = Modifier) {
+    Column(modifier.padding(horizontal = 14.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = NType.Note, color = NColors.Ink3)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(count.toString(), style = NType.Title, color = NColors.Ink)
+            Spacer(Modifier.width(4.dp))
+            Text("张", style = NType.Note, color = NColors.Ink3, modifier = Modifier.padding(bottom = 4.dp))
         }
     }
 }

@@ -212,15 +212,43 @@ import kotlin.math.*
     }
 }
 @Composable private fun ModeSwitch(groupsSelected: Boolean, onSelectRoving: () -> Unit, onSelectGroups: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.height(48.dp).clip(CircleShape).background(NColors.Tile), verticalAlignment = Alignment.CenterVertically) {
-        ModeTab("漫游", !groupsSelected, onSelectRoving); ModeTab("拾忆", groupsSelected, onSelectGroups)
+    val reduced = rememberReducedMotion()
+    val density = LocalDensity.current
+    var rovingWidthPx by remember { mutableIntStateOf(0) }
+    var groupsWidthPx by remember { mutableIntStateOf(0) }
+    val offsetPx = remember { Animatable(0f) }
+    val widthPx = remember { Animatable(0f) }
+    var measured by remember { mutableStateOf(false) }
+    LaunchedEffect(groupsSelected, rovingWidthPx, groupsWidthPx) {
+        if (rovingWidthPx == 0 || groupsWidthPx == 0) return@LaunchedEffect
+        val targetOffset = if (groupsSelected) rovingWidthPx.toFloat() else 0f
+        val targetWidth = (if (groupsSelected) groupsWidthPx else rovingWidthPx).toFloat()
+        if (!measured || reduced) {
+            offsetPx.snapTo(targetOffset); widthPx.snapTo(targetWidth); measured = true
+        } else {
+            val spec = tween<Float>(220, easing = Motion.EaseOut)
+            coroutineScope {
+                launch { offsetPx.animateTo(targetOffset, spec) }
+                launch { widthPx.animateTo(targetWidth, spec) }
+            }
+        }
+    }
+    Box(modifier.height(48.dp).clip(CircleShape).background(NColors.Tile)) {
+        Box(Modifier.align(Alignment.CenterStart)
+            .offset { IntOffset(offsetPx.value.roundToInt(), 0) }
+            .width(with(density) { widthPx.value.toDp() })
+            .height(48.dp).clip(CircleShape).background(NColors.Ink))
+        Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.onSizeChanged { rovingWidthPx = it.width }) { ModeTab("漫游", !groupsSelected, onSelectRoving) }
+            Box(Modifier.onSizeChanged { groupsWidthPx = it.width }) { ModeTab("拾忆", groupsSelected, onSelectGroups) }
+        }
     }
 }
 @Composable private fun ModeTab(label: String, selected: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (selected) NColors.Ink else Color.Transparent, tween(Motion.TAB, easing = Motion.EaseOut), label = "tabBg")
-    val fg by animateColorAsState(if (selected) NColors.Void else NColors.Ink2, tween(Motion.TAB, easing = Motion.EaseOut), label = "tabFg")
-    Box( Modifier.height(48.dp).widthIn(min = 56.dp).pressScale(interaction).clip(CircleShape).background(bg)
+    val reduced = rememberReducedMotion()
+    val fg by animateColorAsState(if (selected) NColors.Void else NColors.Ink2, tween(if (reduced) Motion.FAST else 220, easing = Motion.EaseOut), label = "tabFg")
+    Box( Modifier.height(48.dp).widthIn(min = 56.dp).pressScale(interaction, 0.96f).clip(CircleShape)
             .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center, ) {
         Text(label, style = NType.Body, color = fg, maxLines = 1)
     }

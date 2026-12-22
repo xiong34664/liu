@@ -38,10 +38,6 @@ object NColors {
     val DotOff = Color(0xFF2A2A2A)
     val Red = Color(0xFFE5162F)
     val Paper = Color(0xFFF4F4F4)
-    /** 纸面反白 widget 内的深色注释。 */
-    val OnPaperMuted = Color(0xFF3C3C3C)
-    /** 纸面点阵未点亮灯珠。 */
-    val PaperDotOff = Color(0xFFD5D5D5)
 }
 
 /** 中文字号阶梯 10 / 13 / 16 / 22 / 30；正文 Regular，≥24 大标题 Light；禁止 Semibold/Bold。 */
