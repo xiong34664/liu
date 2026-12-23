@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>流 · 大堆叠入口 + 滑动方式自定义 Demo v1</title>
+<title>流 · 居中大堆叠组入口 + 堆叠态滑动 Demo v1.10（定版）</title>
 <meta name="theme-color" content="#000000">
 <style>
 :root { --review-bg:#fff; --fg:#171717; --muted:#6b6b70; --soft:#f1f1f1; --border:#e5e5e5; }
@@ -40,7 +40,8 @@ button { font:inherit; }
 .icon-btn svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
 .icon-btn.soft { background:#18181A; }
 
-.topbar { position:absolute; z-index:22; top:44px; left:16px; right:16px; height:48px; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px; }
+.topbar { position:absolute; z-index:22; top:44px; left:16px; right:16px; height:48px; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px; transition:opacity 160ms cubic-bezier(.2,.72,.25,1), transform 160ms cubic-bezier(.2,.72,.25,1); }
+.topbar.chrome-hidden { opacity:0; transform:translateY(-8px); pointer-events:none; }
 .brand { justify-self:start; width:48px; height:48px; border:0; padding:0; border-radius:999px; background:transparent; color:#fff; font-size:22px; line-height:1; font-weight:700; display:grid; place-items:center; cursor:pointer; transition:transform 140ms cubic-bezier(.2,.72,.25,1); -webkit-tap-highlight-color:transparent; }
 .brand:active { transform:scale(.94); transition-duration:90ms; }
 .mode-switch { justify-self:center; height:48px; padding:0; display:flex; border-radius:999px; background:#111; box-shadow:0 2px 14px rgba(0,0,0,.23); }
@@ -57,11 +58,13 @@ button { font:inherit; }
 #stackScreen { position:absolute; inset:0; z-index:10; background:#000; display:flex; flex-direction:column; }
 .stack-head { position:relative; z-index:5; display:flex; align-items:center; gap:8px; padding:0 16px; height:56px; flex:none; }
 #stackScreen.with-topbar .stack-head { margin-top:92px; height:56px; }
+#stackScreen.with-topbar.no-head { padding-top:92px; }
+#stackScreen.with-topbar.no-head .stack-head { display:none; }
 #stackScreen.no-topbar .stack-head { margin-top:44px; height:64px; padding-left:8px; }
 .stack-head .sh-title { flex:1; min-width:0; font-size:15px; line-height:20px; font-weight:650; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .stack-head .sh-title small { display:block; font-size:12px; line-height:16px; font-weight:500; color:#94949b; margin-top:2px; }
 .count-pill { flex:none; height:30px; padding:0 12px; border-radius:999px; background:#111; color:#fff; font-size:12px; line-height:30px; font-weight:650; font-variant-numeric:tabular-nums; }
-.stack-stage { position:relative; flex:1; min-height:0; overflow:visible; touch-action:manipulation; }
+.stack-stage { position:relative; flex:1; min-height:0; overflow:hidden; touch-action:none; }
 .stack-state { position:absolute; inset:0; display:grid; place-items:center; padding:32px; text-align:center; background:#000; }
 .state-text { margin:0; font-size:14px; line-height:22px; color:#b8b8bd; }
 .empty-inner { width:100%; max-width:310px; display:flex; flex-direction:column; align-items:center; text-align:center; }
@@ -75,14 +78,15 @@ button { font:inherit; }
 .stack-card img { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
 .stack-card:active { filter:brightness(.9); }
 .stack-card::after { content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1px rgba(255,255,255,.12); pointer-events:none; }
-.stack-card.fan-card-c { pointer-events:none; }
+.stack-card.pile-card { pointer-events:none; }
+.stack-card.dragging { transition:none !important; filter:none !important; z-index:40 !important; cursor:grabbing; }
+.stack-card.dragging:active { transform:none; }
 .single-card { box-shadow:0 10px 36px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.14); }
-/* B masonry */
-.masonry-wrap { position:absolute; top:6px; left:50%; transform-origin:50% 0; will-change:transform; }
-.masonry { display:flex; gap:6px; align-items:flex-start; }
-.mcol { display:flex; flex-direction:column; gap:6px; flex:1; min-width:0; }
-.mcol .stack-card { position:relative; width:100%; transition:transform 140ms cubic-bezier(.2,.72,.25,1), filter 140ms ease; }
-.mcol .stack-card:active { transform:scale(.985); transition-duration:90ms; filter:none; }
+.stack-fly-card { position:absolute; border-radius:8px; overflow:hidden; background:#141416; pointer-events:none; box-shadow:0 12px 34px rgba(0,0,0,.52), inset 0 0 0 1px rgba(255,255,255,.12); will-change:transform,opacity; }
+.stack-fly-card img { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+.stack-del-badge { z-index:16; }
+#stackScreen.with-topbar .stack-del-badge { top:160px; }
+#stackScreen.no-topbar .stack-del-badge { top:112px; }
 
 /* memory list */
 #memoryScreen { position:absolute; inset:0; z-index:10; background:#000; padding:104px 0 0; overflow-y:auto; scrollbar-width:none; }
@@ -120,6 +124,8 @@ button { font:inherit; }
 .viewer-title { display:flex; flex-direction:column; align-items:center; min-width:0; padding:0 4px; }
 .viewer-title span:first-child { font-size:14px; line-height:18px; font-weight:650; color:#fff; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .viewer-title span:last-child { font-size:12px; line-height:15px; color:#c5c5c8; font-variant-numeric:tabular-nums; margin-top:2px; }
+.viewer-top .queue-pill { justify-self:end; }
+.stack-head .queue-pill { flex:none; }
 #viewerScreen.pre-chrome .viewer-top, #viewerScreen.pre-chrome .stage-meta, #viewerScreen.pre-chrome .live-tag { opacity:0; }
 #viewerScreen.pre-chrome .viewer-top { transform:translateY(-8px); }
 #viewerScreen.pre-chrome .stage-meta { transform:translateY(8px); }
@@ -153,6 +159,7 @@ button { font:inherit; }
 .app.reduced .viewer-top, .app.reduced .stage-meta, .app.reduced .live-tag { transition-duration:120ms !important; }
 .app.reduced .stage-live { transition-duration:80ms !important; animation:none !important; }
 .app.reduced .stack-card:active, .app.reduced .mem-card:active { transform:none; }
+.app.reduced .topbar { transition-duration:120ms !important; }
 
 /* panel */
 .panel { position:sticky; top:14px; min-width:0; }
@@ -194,10 +201,10 @@ button { font:inherit; }
 <header class="review-head">
   <div class="review-mark" aria-hidden="true">流</div>
   <div class="review-title">
-    <h1>流 · 大堆叠组入口 + 滑动方式自定义 Demo v1</h1>
-    <p>三版大堆叠入口（点任意一张 hero 进全屏流，续刷完整组）+ 两套滑动映射可切换 · 配套规格见 notes</p>
+    <h1>流 · 居中大堆叠组入口 + 堆叠态滑动 Demo v1.10（定版）</h1>
+    <p>owner 定版：一摞叠在一起——所有照片中心点重合于同一堆叠中心（整体居中），各自比例、错角叠放（不是扇形）；<b>首页漫游不显示「漫游 · 第 N 组 / 共 N 张」</b>（仅拾忆选组后栈头显示组名+张数）；<b>点照片进全屏显示顶部「返回 + 漫游 · 第 N 组 + 进度」</b>（点返回 / Esc 回堆叠，顶牌=当前张）；堆叠态切换轴任一方向都是「下一张」，删除轴甩出待删，带<b>生成动画</b> · 规格见 notes</p>
   </div>
-  <span class="review-version">大堆叠 + 滑动 v1</span>
+  <span class="review-version">居中大堆叠 · v1.10</span>
 </header>
 <main class="review-layout">
   <section class="stage-column">
@@ -220,6 +227,7 @@ button { font:inherit; }
               <button class="mode-btn" id="tabShiji" aria-pressed="false">拾忆</button>
             </div>
             <div class="top-actions">
+              <button class="icon-btn" id="gearBtn" aria-label="设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9.1a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.05a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.02Z"/></svg></button>
               <button class="queue-pill" id="queueBtn" aria-label="待删除区"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1.2"/><path d="M5 8v10.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V8M10 12h4"/></svg><span class="queue-count" id="queueCount" hidden>0</span></button>
             </div>
           </header>
@@ -229,8 +237,10 @@ button { font:inherit; }
               <button class="icon-btn soft" id="stackBack" hidden aria-label="返回拾忆"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
               <span class="sh-title" id="stackTitle">漫游 · 第 1 组</span>
               <span class="count-pill" id="stackCount">共 30 张</span>
+              <button class="queue-pill stack-queue" id="stackQueueBtn" aria-label="待删除区"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1.2"/><path d="M5 8v10.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V8M10 12h4"/></svg><span class="queue-count" hidden>0</span></button>
             </div>
             <div class="stack-stage" id="stackStage"></div>
+            <div class="delete-badge stack-del-badge" id="stackDelBadge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
             <div class="stack-state" id="stackState" hidden></div>
           </section>
 
@@ -249,7 +259,7 @@ button { font:inherit; }
             <header class="viewer-top" id="viewerTop">
               <button class="icon-btn" id="backBtn" aria-label="返回大堆叠"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
               <div class="viewer-title"><span id="viewerTitle"></span><span id="viewerProgress"></span></div>
-              <span></span>
+              <button class="queue-pill viewer-queue" id="viewerQueueBtn" aria-label="待删除区"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1.2"/><path d="M5 8v10.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V8M10 12h4"/></svg><span class="queue-count" hidden>0</span></button>
             </header>
           </section>
 
@@ -271,23 +281,23 @@ button { font:inherit; }
       </div></div></div>
     </div>
     <div class="interaction-foot">
-      <span><kbd>大堆叠</kbd> 点任意一张 → hero 进全屏流（从该张继续刷完整个组）</span>
-      <span><kbd>返回</kbd> 回到大堆叠（已标待删的移出）</span>
-      <span><kbd>上下滑/左右滑</kbd> 随「滑动方式」映射切换或待删</span>
-      <span><kbd>结果页</kbd> 下一组 → 新组大堆叠</span>
+      <span><kbd>入口</kbd> 顶栏 = 流 + 漫游｜拾忆 + 设置齿轮 + 待删除区（角标）；全屏 viewerTop / 拾忆栈头右侧同样保留待删除区入口</span>
+      <span><kbd>居中大堆叠</kbd> 所有照片中心点重合于同一堆叠中心（一摞叠放、整体居中）；最上层 −2° 卡 = 顶牌/当前张</span>
+      <span><kbd>点任意一张</kbd> 按最上层可见卡命中 → hero 进全屏流（顶部显示 返回 + 组名 + 进度；点返回或 Esc 回堆叠）</span>
+      <span><kbd>堆叠内滑动</kbd> 切换轴<b>任一方向</b> = 下一张顶牌（顺手势方向飞出）；删除轴滑 = 甩出待删；回上一张→进全屏滑回</span>
+      <span><kbd>生成动画</kbd> 同一组只在首次加载时播一次（底层→顶牌聚拢成摞）；换新的一组（下一组/流）照常播；重进同一组不重播</span>
+      <span><kbd>返回 / 结果页</kbd> 返回时顶牌=当前张；结果页下一组 → 新组居中大堆叠</span>
     </div>
   </section>
 
   <aside class="panel">
     <h2>方案与参数</h2>
-    <p>对应 Brief 第七节：大堆叠组入口（A/B/C 三版可选 + hero 转场）与「滑动方式」两套预设。左侧手机可直接点、拖、切换全部选项。</p>
+    <p>对应 Brief 第七节 + owner 定版：大堆叠为 <b>居中大堆叠</b>——一摞叠在一起：所有照片取自身中心点重合在同一个堆叠中心、错角叠放，整体居中于栈区；不再使用扇形布局，也不再提供 A 散落式 / B 拼贴墙；堆叠态直接支持切换与待删；「滑动方式」两套预设可切换。左侧手机可直接点、拖、切换选项。</p>
 
     <div class="control-block">
-      <span class="control-label">大堆叠视觉</span>
-      <div class="seg" role="group" aria-label="大堆叠视觉">
-        <button class="seg-btn" data-layout="A" aria-pressed="true">A 散落式大堆叠 · 推荐</button>
-        <button class="seg-btn" data-layout="B" aria-pressed="false">B 拼贴墙 · 瀑布</button>
-        <button class="seg-btn" data-layout="C" aria-pressed="false">C 大扇形单摞</button>
+      <span class="control-label">大堆叠视觉 · 已定版</span>
+      <div class="seg" role="group" aria-label="大堆叠视觉（定版）">
+        <button class="seg-btn" aria-pressed="true" disabled>居中大堆叠（一摞叠放 · 唯一方案）</button>
       </div>
     </div>
     <div class="control-block">
@@ -323,15 +333,17 @@ button { font:inherit; }
     <div class="copy-card" id="copyCard"></div>
 
     <div class="spec-grid">
-      <div class="spec-card"><strong>大堆叠 · 渲染上限与数据</strong><span>每摞最多 10 张缩略图，仅渲染可见项；总张数用「共 N 张」；&gt;10 张的组堆叠只是封面入口，点任意一张进入下标 k，继续刷完整组。缩略图按卡片尺寸采样（非 HDR），进入后再解码当前大图。</span></div>
-      <div class="spec-card"><strong>A 散落式大堆叠（推荐）</strong><span>安全区左右 12dp，10 个固定槽位分布全屏；每张保持原始比例，宽度约 28–48% 屏宽，旋转 −9°~+9°，按顺序层叠；每张露出区域 ≥ 48×48dp 可点；轻微阴影 + 1px 描边。</span></div>
-      <div class="spec-card"><strong>B 拼贴墙 · 瀑布</strong><span>2 列瀑布流，按自然比例计算高度，列间距 6dp；整体等比缩放到一屏内（不滚动）；几乎无遮挡、无旋转；卡片圆角 8dp + 1px 描边。</span></div>
-      <div class="spec-card"><strong>C 大扇形单摞</strong><span>共同底部轴心（屏宽中点、约 86% 高）；最多 10 张按自然比例缩放至 ≤58%W；总扇角 2×min(36°, (N−1)×8°)，均匀分布；按角度命中最近卡片（每张都可点）；右张压左张。</span></div>
-      <div class="spec-card"><strong>Hero 进入 / 返回</strong><span>进入：克隆图从缩略图位置/旋转/缩放 → 全屏 contain 矩形，280ms EaseOut；堆叠 160ms 淡出 + 缩放 .985；末帧同帧切全屏，顶栏/信息 160ms 淡入；首帧不黑屏。返回：全屏 contain → 当前张缩略图（240ms EaseOut）；当前张不在前 10 或已待删 → 160ms 淡回；减少动态效果 120ms 交叉淡化。</span></div>
+      <div class="spec-card"><strong>大堆叠 · 渲染上限与数据（居中定版）</strong><span>每摞最多 10 张缩略图（当前顶牌起的连续窗口），仅渲染可见项；<b>首页漫游不显示「漫游 · 第 N 组」与「共 N 张」</b>（栈头整块隐藏，舞台从顶栏下开始）；仅拾忆选组进入的堆叠在栈头显示「返回 + 组名 + 共 N 张」（本组剩余可看张数）；点任意一张进入该张下标 k，继续刷完整组；堆叠态切换可一路走过整组（窗口随顶牌滑动，永远只渲染 ≤10 张）。缩略图按卡片尺寸采样（非 HDR），进入后再解码当前大图。</span></div>
+      <div class="spec-card"><strong>入口保留（v1.10 评审补齐）</strong><span>① 顶栏（首页漫游/拾忆列表）：左「流」+ 居中「漫游｜拾忆」+ 右侧 48dp 设置齿轮 + 48dp 待删除区入口（含角标），与 Release 1.17 顶栏一致；② 全屏 viewerTop 右侧：48dp 待删除区入口（含角标），三栏 48dp | 1fr | 48dp（首页漫游与拾忆组内全屏都有，浏览中标记待删后可直接去确认）；③ 拾忆选组后的堆叠栈头右侧：48dp 待删除区入口（含角标），布局 = 返回 + 组名 + 共 N 张 + 待删除入口。三处入口共用同一待删计数角标。</span></div>
+      <div class="spec-card"><strong>首页全屏头部 · 返回 + 组名 + 进度（v1.7 回退）</strong><span>点照片 Hero 进全屏后：隐藏顶栏，顶部显示 viewerTop（← 返回 + 「漫游 · 第 N 组」+ k / N 进度 + 右侧待删除区入口），保证有明确的返回堆叠入口；底部日期/地点照旧；单击显隐控件时 viewerTop 与底部信息一起隐藏（140ms）/显示（160ms ±8dp）；全屏内左右语义照旧（左=下一张 / 右=上一张）；点返回按钮或 Esc（Demo）/ 系统返回 → 反向 Hero 回堆叠（顶牌=当前张）；拾忆组内全屏同款头部。</span></div>
+      <div class="spec-card"><strong>居中大堆叠（定版参数 · 一摞叠在一起）</strong><span>所有照片取各自中心点，<b>重合在同一个堆叠中心</b>（= 栈区外接框中心，水平 + 垂直居中）；保持各自原始比例（宽 ≤72%W、高 ≤60% 栈区高，按旋转后外接框收缩不出屏），靠错开的旋转角露出下层边角：按层叠顺序（slot 0 顶牌在上）角度 [−2°, +8°, −12°, +15°, −6°, +10°, −14°, +16°, −9°, +5°]，绕各自中心旋转；slot 0（−2°、z 最高）= 顶牌/当前张；1 张组单卡居中。不是扇形、也不是散落布局。命中：按层级从上到下精确命中旋转后的卡片矩形（所见即所点），空隙点按不触发；下层被遮挡的照片可通过堆叠态滑动切到顶牌后点按/删除。圆角 8dp + 1px 描边 + 轻阴影，无其他堆叠效果。</span></div>
+      <div class="spec-card"><strong>Hero 进入 / 返回</strong><span>进入：克隆图从被点卡片（中心点/尺寸/角度）→ 全屏 contain 矩形，280ms EaseOut；堆叠 160ms 淡出 + 缩放 .985；末帧同帧切全屏，顶栏/信息 160ms 淡入；首帧不黑屏。返回：全屏 contain → 当前张卡（顶牌，240ms EaseOut）；待删/无剩余 → 160ms 淡回；减少动态效果 120ms 交叉淡化。</span></div>
       <div class="spec-card"><strong>滑动方式 · 阈值</strong><span>轴锁 8dp；左右/上下边缘 24dp 返回区不启动手势。切换轴阈值 = 沿切换轴 15%（横=15%W≈59dp，纵=15%H≈127dp）；删除轴阈值 = 沿删除轴 22%（纵=22%H≈186dp，横=22%W≈87dp）；两轴速度阈值 0.55px/ms；两套映射都按「切换 15% / 删除 22%」保持语义一致。</span></div>
-      <div class="spec-card"><strong>方向语义 & 双卡跟手</strong><span>切换轴：左=下一张、右=上一张；上=下一张、下=上一张。当前张 1:1 跟手，相邻张从反侧同步进入；过阈值 240ms EaseOut 补完并切换；未过 260ms 回位；组首反向边界 ≤24dp 橡皮筋 + 200ms 回位；组尾正向 → 结果页。</span></div>
+      <div class="spec-card"><strong>方向语义 & 双卡跟手（全屏流）</strong><span>全屏流：切换轴左=下一张、右=上一张；上=下一张、下=上一张（堆叠态不适用上一张，见左卡）。当前张 1:1 跟手，相邻张从反侧同步进入；过阈值 240ms EaseOut 补完并切换；未过 260ms 回位；组首反向边界 ≤24dp 橡皮筋 + 200ms 回位；组尾正向 → 结果页。</span></div>
       <div class="spec-card"><strong>删除轴 & 撤销</strong><span>删除轴两方向（上/下或左/右）均可标记待删；跟手 1:1（横向保留 6°/W ≤8° 倾斜，纵向不倾斜）；仅删除轴拖动显示红 X 圆徽标（透明度 0.55–1）；过阈值 220ms EaseFly 沿删除轴飞出（1.15×轴尺寸、alpha 0.15）+ 触觉 CONFIRM；未过 260ms 回位；toast 3s 撤销；撤销 restore-in 200ms 回原位回原序。</span></div>
-      <div class="spec-card"><strong>不变项与联动</strong><span>单击显隐（140/160ms ±8dp）、双击 2×（220ms）、双指 1–4×（归位 200ms）、放大拖动、长按 LIVE 460ms 原位播放不变；相似扇形堆叠顶部左右滑切换固定不受设置影响；首次引导 / 手势说明 / TalkBack 文案由同一份 gesture-copy 按当前预设生成（见下方预览）。</span></div>
+      <div class="spec-card"><strong>堆叠态直接切换 / 删除（v1.5 · 任一方向=下一张）</strong><span>当前张 = 顶牌（最上层，slot 0）。<b>切换轴任一方向都是「下一张」</b>：顶牌跟手，过阈值后顺手势方向飞出，其余卡片旋转换到上一层角度（FLIP 240ms EaseOut），新照片从最底层淡入；不再有「上一张」与组首橡皮筋（组尾任一方向 → 结果页；拾忆循环取下一张）；想回上一张：点开全屏后滑回（全屏流左右语义不变）。删除轴 = 把按住的那张卡（空白=顶牌）沿删除轴甩出（红 X + 220ms EaseFly + 待删 + 3s 撤销），其余卡片旋转补位；阈值/轴锁/边缘 24dp 与全屏一致；点可见卡按最上层命中 hero 进全屏。</span></div>
+      <div class="spec-card"><strong>堆叠生成动画（v1.9 · 同一组首次加载播一次，换新组照常播）</strong><span><b>同一组照片只在首次加载时播放一次</b>：再次回到同一组（切 tab、返回堆叠、预览切回、重复选同一拾忆组）不再重播；<b>每次换一组都按「重新加载一组新照片」播放</b>（结果页「下一组」、点「流」换组、拾忆随机进组、堆叠空态「下一组」——即使演示里循环回到同一组也会播）。播放时：所有卡片从共同中心外圈（半径 ≈46%·min(W,H) 的放射位置、角度额外 ±9°–19.5°、scale .86→1、alpha 0→1）聚拢到统一中心与最终角度；底层先落、顶牌最后落位，错峰 32ms、每张 320ms EaseOut（10 张 ≈608ms）；任何触摸立即收口直接进入手势/点按；减少动态效果：整屏 120ms 淡入、卡片不位移。</span></div>
+      <div class="spec-card"><strong>不变项与联动</strong><span>单击显隐（140/160ms ±8dp）、双击 2×（220ms）、双指 1–4×（归位 200ms）、放大拖动、长按 LIVE 460ms 原位播放不变；相似扇形堆叠（连拍·相似）顶部左右滑切换固定不受设置影响；首次引导 / 手势说明 / TalkBack 文案由同一份 gesture-copy 按当前预设生成（见下方预览）。</span></div>
     </div>
 
     <div class="log-head"><h3>事件日志</h3><span>原型日志（动效/触觉标注）</span></div>
@@ -550,21 +562,23 @@ button { font:inherit; }
       switchAxis: 'x', deleteAxis: 'y',
       guide: { title: '左右切换，上下待删除', axes: [['left', '下一张'], ['right', '上一张'], ['up', '待删除'], ['down', '待删除']] },
       setting: [['左右滑', '切换：左滑下一张 / 右滑上一张'], ['上下滑', '标记待删除：上滑或下滑均可，3 秒内可撤销'], ['缩放/单击/长按 LIVE', '保持不变']],
-      talkback: '自定义操作：「下一张」「上一张」「标记待删除」（仅 LIVE 照片额外「播放 LIVE」）；方向手势与文案随预设同步。'
+      stack: '左右滑（任一方向）：下一张顶牌（顶牌顺手势方向飞出）；上下滑：把按住的那张甩出待删（按空白处=顶牌）；点任意一张仍进全屏；回上一张请进全屏后滑回',
+      talkback: '全屏自定义操作：「下一张」「上一张」「标记待删除」（仅 LIVE 额外「播放 LIVE」）；堆叠态自定义操作：「下一张」「标记待删除」（任一方向均为下一张）；方向手势与文案随预设同步。'
     },
     ud: {
       key: 'ud', label: '上下切换 · 左右删除',
       switchAxis: 'y', deleteAxis: 'x',
       guide: { title: '上下切换，左右待删除', axes: [['up', '下一张'], ['down', '上一张'], ['left', '待删除'], ['right', '待删除']] },
       setting: [['上下滑', '切换：上滑下一张 / 下滑上一张'], ['左右滑', '标记待删除：左滑或右滑均可，3 秒内可撤销'], ['缩放/单击/长按 LIVE', '保持不变']],
-      talkback: '自定义操作：「下一张」「上一张」「标记待删除」（仅 LIVE 照片额外「播放 LIVE」）；方向手势与文案随预设同步。'
+      stack: '上下滑（任一方向）：下一张顶牌（顶牌顺手势方向飞出）；左右滑：把按住的那张甩出待删（按空白处=顶牌）；点任意一张仍进全屏；回上一张请进全屏后滑回',
+      talkback: '全屏自定义操作：「下一张」「上一张」「标记待删除」（仅 LIVE 额外「播放 LIVE」）；堆叠态自定义操作：「下一张」「标记待删除」（任一方向均为下一张）；方向手势与文案随预设同步。'
     }
   };
 
   /* ---------- state ---------- */
   const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const state = {
-    layout: 'A',
+    layout: 'C', // owner 定版：居中大堆叠（所有照片中心点重合的一摞，整体居中）
     profile: 'lr',
     preview: 'normal',
     reduced: prefersReduced,
@@ -572,6 +586,9 @@ button { font:inherit; }
     page: 'stack', // stack | viewer | result | memoryList
     rovingIndex: 0,
     group: ROVING_GROUPS[0],
+    stackIndex: 0, // 顶牌（当前张）在剩余列表中的下标；牌堆窗口 = 从它开始的后 ≤10 张
+    stackUndo: null,
+    resultFrom: null,
     memoryGroup: null,
     viewer: null,
     busy: false,
@@ -582,7 +599,7 @@ button { font:inherit; }
 
   /* ---------- DOM ---------- */
   const app = $('#app'), phone = $('#phone');
-  const topbar = $('#topbar'), tabRoving = $('#tabRoving'), tabShiji = $('#tabShiji'), brandBtn = $('#brandBtn'), queueBtn = $('#queueBtn'), queueCount = $('#queueCount');
+  const topbar = $('#topbar'), tabRoving = $('#tabRoving'), tabShiji = $('#tabShiji'), brandBtn = $('#brandBtn'), queueBtn = $('#queueBtn'), gearBtn = $('#gearBtn'), viewerQueueBtn = $('#viewerQueueBtn'), stackQueueBtn = $('#stackQueueBtn');
   const stackScreen = $('#stackScreen'), stackHead = $('#stackHead'), stackBack = $('#stackBack'), stackTitle = $('#stackTitle'), stackCount = $('#stackCount'), stackStage = $('#stackStage'), stackState = $('#stackState');
   const memoryScreen = $('#memoryScreen'), memList = $('#memList');
   const viewerScreen = $('#viewerScreen'), stageView = $('#stageView'), cardCur = $('#cardCur'), cardAdj = $('#cardAdj'), imgCur = $('#imgCur'), imgAdj = $('#imgAdj'), imgLive = $('#imgLive');
@@ -590,6 +607,7 @@ button { font:inherit; }
   const resultScreen = $('#resultScreen'), resultContent = $('#resultContent'), resultY = $('#resultY'), nextGroupBtn = $('#nextGroupBtn');
   const heroLayer = $('#heroLayer'), heroImg = $('#heroImg');
   const toastEl = $('#toast'), toastText = $('#toastText'), toastCount = $('#toastCount'), toastUndo = $('#toastUndo'), phoneToast = $('#phoneToast');
+  const stackDelBadge = $('#stackDelBadge');
   const roPage = $('#roPage'), roCurrent = $('#roCurrent'), roGesture = $('#roGesture'), roMotion = $('#roMotion'), roThreshold = $('#roThreshold'), copyCard = $('#copyCard'), logEl = $('#log');
   const toggleReduced = $('#toggleReduced'), btnReset = $('#btnReset'), btnResult = $('#btnResult');
   const settleAnim = makeAnim(), enterAnim = makeAnim(), zoomAnim = makeAnim();
@@ -619,7 +637,8 @@ button { font:inherit; }
   function currentViewerPhoto() { return state.viewer ? state.group.photos.find(p => p.id === state.viewer.currentId) || null : null; }
   function updateQueueUI() {
     const n = state.group ? state.group.pending.size : 0;
-    queueCount.textContent = String(n); queueCount.hidden = n <= 0;
+    // 顶栏 / 全屏 viewerTop / 拾忆堆叠栈头 三处待删除入口的角标同步
+    $$('.queue-count').forEach(el => { el.textContent = String(n); el.hidden = n <= 0; });
   }
   function updateReadout() {
     const top = state.page;
@@ -638,13 +657,17 @@ button { font:inherit; }
       roCurrent.textContent = `拾忆组 ${MEMORY_GROUPS.length} 个`;
     } else {
       const rem = remainingOf(state.group);
-      roCurrent.textContent = `共 ${rem.length} 张 · 堆叠渲染 ${Math.min(rem.length, 10)} 张${rem.length > 10 ? '（仅前 10 张作为封面入口）' : ''} · 待删 ${state.group.pending.size}`;
+      const c = stackCur();
+      const win = stackWindow();
+      roCurrent.textContent = rem.length
+        ? `共 ${rem.length} 张 · 顶牌 第 ${c + 1} / ${rem.length} 张 · 堆叠渲染 ${win.length} 张 · 待删 ${state.group.pending.size}`
+        : `共 0 张 · 待删 ${state.group.pending.size}`;
     }
     const p = profile();
     const sDim = p.switchAxis === 'x' ? W : H;
     const dDim = p.deleteAxis === 'x' ? W : H;
     roThreshold.textContent = `切换 ${p.switchAxis === 'x' ? '左右' : '上下'} 15%${p.switchAxis.toUpperCase()} ≈ ${Math.round(sDim * 0.15)}px · 删除 ${p.deleteAxis === 'x' ? '左右' : '上下'} 22%${p.deleteAxis.toUpperCase()} ≈ ${Math.round(dDim * 0.22)}px · 速度 0.55px/ms · 轴锁 8dp · 边缘 24dp`;
-    if (!drag) roGesture.textContent = '等待操作';
+    if (!drag && !sdrag) roGesture.textContent = '等待操作';
   }
   function updateTabs() {
     tabRoving.setAttribute('aria-pressed', state.mainMode === 'roving' ? 'true' : 'false');
@@ -656,6 +679,7 @@ button { font:inherit; }
     copyCard.innerHTML = `<strong>文案联动（跟随「滑动方式」：${p.label}）</strong>
       <div class="row"><span>首次引导</span><span>「${p.guide.title}」 · ${p.guide.axes.map(a => arrows[a[0]] + ' ' + a[1]).join(' / ')}</span></div>
       <div class="row"><span>手势说明</span><span>${p.setting.map(s => `<b>${s[0]}</b>：${s[1]}`).join('；')}</span></div>
+      <div class="row"><span>堆叠态</span><span>${p.stack}</span></div>
       <div class="row"><span>TalkBack</span><span>${p.talkback}</span></div>
       <div class="row"><span>不影响</span><span>相似·扇形堆叠顶部左右滑切换固定为左右切换；单击/双击/双指/放大拖动/长按 LIVE 不变。</span></div>`;
   }
@@ -676,6 +700,7 @@ button { font:inherit; }
   function hideToast() {
     clearTimeout(toastTimer); clearTimeout(toastHideTimer);
     if (state.viewer && state.viewer.undo) { clearTimeout(undoTimeout); state.viewer.undo = null; }
+    if (state.stackUndo) { clearTimeout(undoTimeout); state.stackUndo = null; }
     if (toastEl.hidden) return;
     toastEl.classList.remove('show'); toastEl.classList.add('out');
     toastHideTimer = setTimeout(() => { if (toastEl.classList.contains('out')) { toastEl.hidden = true; toastEl.classList.remove('out'); } }, state.reduced ? 120 : 160);
@@ -689,27 +714,36 @@ button { font:inherit; }
     const isShijiGroup = state.page === 'stack' && state.mainMode === 'shiji' && state.memoryGroup;
     return !isShijiGroup;
   }
+  // 全屏统一使用 viewerTop（返回按钮 + 组名 + 进度），隐藏顶栏；保证首页漫游也有明确的返回堆叠入口。
   function showStackScreen({ enterKind = null } = {}) {
     hideAllScreens();
     stackScreen.hidden = false;
     viewerScreen.classList.remove('pre-chrome');
-    const showTop = topbarForStack() && !(state.preview === 'indexing' || state.preview === 'empty' ? false : false);
+    const showTop = topbarForStack();
+    const isShijiGroup = state.mainMode === 'shiji' && !!state.memoryGroup;
     topbar.hidden = !showTop;
+    topbar.classList.remove('chrome-hidden');
     stackScreen.classList.toggle('with-topbar', showTop);
     stackScreen.classList.toggle('no-topbar', !showTop);
-    stackBack.hidden = !(state.mainMode === 'shiji' && state.memoryGroup);
+    stackScreen.classList.toggle('no-head', !isShijiGroup); // 首页（漫游）不显示组名 / 共 N 张；仅拾忆选组后显示
+    stackBack.hidden = !isShijiGroup;
     renderStack();
-    if (enterKind) {
+    stackScreen.getAnimations().forEach(a => a.cancel());
+    if (stackStage.querySelector('.stack-card')) {
+      // 生成动画只在该堆叠首次生成时播一次；再次回到同一堆叠（切 tab / 返回 / 预览切回 / 重复选同一组）不重播
+      const genKey = state.group ? state.group.id : null;
+      if (genKey && !stackGenerated.has(genKey)) { stackGenerated.add(genKey); playStackGenerate(); }
+    } else if (enterKind) {
       const red = state.reduced;
       const frames = red ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }];
-      stackScreen.getAnimations().forEach(a => a.cancel());
-      stackScreen.animate(frames, { duration: red ? 120 : 220, easing: red ? CSS_EASE.inOut : CSS_EASE.out, fill: 'backwards' });
+      stackScreen.animate(frames, { duration: red ? 120 : 240, easing: red ? CSS_EASE.inOut : CSS_EASE.out, fill: 'backwards' });
     }
     updateReadout();
   }
   function showMemoryList({ enterKind = null } = {}) {
     hideAllScreens();
-    memoryScreen.hidden = false; topbar.hidden = false;
+    memoryScreen.hidden = false; topbar.hidden = false; topbar.classList.remove('chrome-hidden');
+    viewerTop.hidden = false;
     renderMemoryList();
     if (enterKind) {
       const red = state.reduced;
@@ -726,49 +760,68 @@ button { font:inherit; }
     // silent exit from viewer/result/hero to stack (for layout/profile/preview switches)
     settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
     cancelHero();
-    stopLive(); hideBadge(); stopDrag();
-    clearTimeout(undoTimeout); if (state.viewer) state.viewer.undo = null; hideToast();
+    stopLive(); hideBadge(); stopDrag(); stopStackDrag(); hideStackBadge(); clearStackFly();
+    clearTimeout(undoTimeout); if (state.viewer) state.viewer.undo = null; state.stackUndo = null; hideToast();
     heroLayer.hidden = true;
-    viewerScreen.hidden = true; resultScreen.hidden = true;
-    state.page = 'stack'; state.viewer = null;
+    viewerScreen.hidden = true; resultScreen.hidden = true; stackScreen.hidden = false;
+    viewerTop.hidden = false; topbar.classList.remove('chrome-hidden'); chrome.visible = true;
+    state.page = 'stack'; state.viewer = null; state.stackIndex = 0; state.resultFrom = null; state.busy = false;
     updateTabs();
   }
 
-  /* ---------- stack rendering ---------- */
-  const A_SLOTS = [
-    { x: 0.50, y: 0.44, w: 0.38, rot: -2, z: 10 },
-    { x: 0.21, y: 0.15, w: 0.30, rot: 5, z: 6 },
-    { x: 0.79, y: 0.15, w: 0.30, rot: -5, z: 5 },
-    { x: 0.50, y: 0.12, w: 0.34, rot: 3, z: 4 },
-    { x: 0.16, y: 0.43, w: 0.28, rot: -7, z: 3 },
-    { x: 0.84, y: 0.43, w: 0.28, rot: 7, z: 2 },
-    { x: 0.22, y: 0.75, w: 0.30, rot: 4, z: 7 },
-    { x: 0.78, y: 0.75, w: 0.30, rot: -4, z: 8 },
-    { x: 0.36, y: 0.78, w: 0.26, rot: -5, z: 9 },
-    { x: 0.64, y: 0.79, w: 0.26, rot: 6, z: 11 }
-  ];
-  let fanPick = null;
+  /* ---------- stack rendering（居中大堆叠 · 唯一方案） ---------- */
+  // 一摞叠在一起（中心点重合）：所有照片取各自「中心点」重合在同一个堆叠中心（= 栈区中心，整体外接框居中），
+  // 保持各自原始比例，靠错开的旋转角露出下层边角（不做扇形、不做散落偏移）。slot 0 = photos[0] = 顶牌/当前张
+  //（−2°、z 最高、最上层）；切换下一张时：旧顶牌飞出，其余卡 FLIP 旋转到上一层角度（中心点不变），新照片从最底层淡入。
+  const PILE_ANGLES = [-2, 8, -12, 15, -6, 10, -14, 16, -9, 5];
+  let pilePick = null;
+  let stackGenAnims = [], stackGenToken = 0;
+  const stackGenerated = new Set(); // 同一组照片只在首次加载时播一次生成动画；每次换组/下一组/随机进组按「重新加载一组」处理，会再播一次
+
+  /* ---------- stack cursor / window ---------- */
+  function stackRem() { return state.group ? remainingOf(state.group) : []; }
+  function stackCur() {
+    const rem = stackRem(); if (!rem.length) return 0;
+    const c = Math.round(state.stackIndex) || 0;
+    if (state.group.kind === 'memory') return ((c % rem.length) + rem.length) % rem.length;
+    return clamp(c, 0, rem.length - 1);
+  }
+  function stackWindow() {
+    const rem = stackRem(); const len = rem.length; if (!len) return [];
+    const c = stackCur(); const n = Math.min(10, len);
+    if (state.group.kind === 'memory') return Array.from({ length: n }, (_, k) => rem[(c + k) % len]);
+    return rem.slice(c, c + n);
+  }
+  function stackSlotIndexInRem(slot) {
+    const rem = stackRem(); if (!rem.length) return -1;
+    const idx = stackCur() + slot;
+    return state.group.kind === 'memory' ? idx % rem.length : (idx < rem.length ? idx : -1);
+  }
+  function resetStackCursor() { state.stackIndex = 0; }
 
   function renderStack() {
     // clear
+    stackGenToken++; stackGenAnims = [];
     stackStage.innerHTML = '';
     stackState.hidden = true;
     stackState.innerHTML = '';
-    fanPick = null;
+    pilePick = null;
     const rem = remainingOf(state.group);
     const preview = state.preview;
-    // header
-    const showTitle = preview !== 'indexing' && preview !== 'empty';
+    if (rem.length) state.stackIndex = stackCur(); // 钳制非法下标
+    updateQueueUI();
+    // header：首页漫游不显示组名 /「共 N 张」；仅拾忆选组进入的堆叠显示（返回 + 组名 + 共 N 张）
+    const isShijiGroup = state.mainMode === 'shiji' && !!state.memoryGroup;
+    const showTitle = isShijiGroup && preview !== 'indexing' && preview !== 'empty';
     stackTitle.innerHTML = '';
+    stackCount.textContent = `共 ${rem.length} 张`;
     if (showTitle) {
-      const title = state.mainMode === 'shiji' && state.memoryGroup ? state.memoryGroup.title : state.group.title;
-      stackTitle.textContent = title;
+      stackTitle.textContent = state.memoryGroup.title;
       stackCount.hidden = rem.length === 0;
-      stackCount.textContent = `共 ${rem.length} 张`;
     } else {
       stackCount.hidden = true;
-      stackHead.style.visibility = 'hidden';
     }
+    stackHead.style.visibility = showTitle ? '' : 'hidden';
     if (preview === 'indexing') {
       stackHead.style.visibility = 'hidden';
       stackState.hidden = false;
@@ -781,7 +834,7 @@ button { font:inherit; }
       stackState.innerHTML = `<div class="empty-inner"><div class="empty-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 3-3 5 4"/></svg></div><h2>相册里还没有照片</h2><p>拍下照片后再回来。</p></div>`;
       return;
     }
-    stackHead.style.visibility = '';
+    stackHead.style.visibility = showTitle ? '' : 'hidden';
     if (rem.length === 0) {
       stackCount.hidden = true;
       stackState.hidden = false;
@@ -789,22 +842,22 @@ button { font:inherit; }
       stackState.innerHTML = `<div class="empty-inner"><div class="empty-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 3-3 5 4"/></svg></div><h2>这一组看完了</h2><button class="primary-btn" data-stack-act="${isGroup ? 'nextGroup' : 'backMem'}">${isGroup ? '下一组' : '返回拾忆'}</button></div>`;
       return;
     }
-    const photos = rem.slice(0, 10);
+    const photos = stackWindow();
     // measure
     const sr = stackStage.getBoundingClientRect();
     const pr = phone.getBoundingClientRect();
     const ox = sr.left - pr.left, oy = sr.top - pr.top, sw = sr.width, sh = sr.height;
     if (photos.length === 1) { renderSingle(photos[0], sw, sh, ox, oy); return; }
-    if (state.layout === 'A') renderScatter(photos, sw, sh, ox, oy);
-    else if (state.layout === 'B') renderMasonry(photos, sw, sh, ox, oy);
-    else renderFan(photos, sw, sh, ox, oy);
+    renderPile(photos, sw, sh, ox, oy);
   }
   function makeCardEl(p, idx) {
     const el = document.createElement('button');
     el.className = 'stack-card';
     el.dataset.photoId = p.id;
     el.dataset.idx = String(idx);
-    el.setAttribute('aria-label', `${p.date}${p.place ? '，' + p.place : ''}，本组第 ${idx + 1} 张`);
+    const ri = Math.max(0, stackSlotIndexInRem(idx));
+    const isTop = idx === 0;
+    el.setAttribute('aria-label', `${p.date}${p.place ? '，' + p.place : ''}，本组第 ${ri + 1} 张（共 ${stackRem().length} 张）${isTop ? '，当前顶牌' : ''}`);
     const img = document.createElement('img'); img.src = p.src; img.alt = ''; img.draggable = false;
     el.appendChild(img);
     return el;
@@ -813,7 +866,7 @@ button { font:inherit; }
     const ar = p.ar;
     let w = Math.min(sw * 0.72, sh * 0.62 * ar);
     let h = w / ar;
-    const cx = sw / 2, cy = sh * 0.46, rot = -2;
+    const cx = sw / 2, cy = sh / 2, rot = -2; // 单卡也按中心点居中摆放
     const el = makeCardEl(p, 0);
     el.classList.add('single-card');
     el.style.left = (cx - w / 2) + 'px'; el.style.top = (cy - h / 2) + 'px';
@@ -823,105 +876,99 @@ button { font:inherit; }
     el._geo = { cx: ox + cx, cy: oy + cy, w, h, rot };
     stackStage.appendChild(el);
   }
-  function renderScatter(photos, sw, sh, ox, oy) {
+  function renderPile(photos, sw, sh, ox, oy) {
     const N = photos.length;
-    const mapByN = { 2: [4, 5], 3: [1, 2, 0], 4: [1, 2, 6, 7], 5: [1, 2, 4, 5, 0], 6: [1, 2, 4, 5, 6, 7], 7: [1, 2, 3, 4, 5, 6, 7], 8: [1, 2, 3, 4, 5, 6, 7, 0], 9: [1, 2, 3, 4, 5, 6, 7, 8, 0] };
-    const useSlots = mapByN[N] ? mapByN[N].map(i => A_SLOTS[i]) : A_SLOTS.slice(0, N);
-    photos.forEach((p, i) => {
-      const s = useSlots[i];
-      let w = s.w * sw, h = w / p.ar;
-      const maxH = sh * 0.36, maxW = sw * 0.60;
-      if (h > maxH) { h = maxH; w = h * p.ar; }
-      if (w > maxW) { w = maxW; h = w / p.ar; }
-      let cx = s.x * sw, cy = s.y * sh;
-      cx = clamp(cx, w / 2 + 6, sw - w / 2 - 6);
-      cy = clamp(cy, h / 2 + 6, sh - h / 2 - 6);
-      const el = makeCardEl(p, i);
-      el.style.left = (cx - w / 2) + 'px'; el.style.top = (cy - h / 2) + 'px';
-      el.style.width = w + 'px'; el.style.height = h + 'px';
-      el.style.transform = `rotate(${s.rot}deg)`;
-      el.style.zIndex = String(s.z);
-      el._geo = { cx: ox + cx, cy: oy + cy, w, h, rot: s.rot };
-      stackStage.appendChild(el);
+    const maxW = sw * 0.72, maxH = sh * 0.60, margin = 6;
+    // 1) 每张照片取自身中心点（暂以 (0,0) 为共同中心），保持原始比例；按旋转后外接框收缩保证不出屏
+    const items = photos.map((p, i) => {
+      const rot = N === 1 ? 0 : PILE_ANGLES[i % PILE_ANGLES.length];
+      const rad = rot * Math.PI / 180, sn = Math.abs(Math.sin(rad)), cs = Math.abs(Math.cos(rad));
+      let h = Math.min(maxH, maxW / p.ar);
+      h = Math.min(h, (sw - 2 * margin) / (p.ar * cs + sn), (sh - 2 * margin) / (p.ar * sn + cs));
+      h = Math.max(60, h);
+      return { p, i, w: h * p.ar, h, rot, z: N - i, rx: 0, ry: 0 };
     });
-  }
-  function renderMasonry(photos, sw, sh, ox, oy) {
-    const padX = 14, gap = 6;
-    const contentW = sw - padX * 2;
-    const colW = (contentW - gap) / 2;
-    const wrap = document.createElement('div');
-    wrap.className = 'masonry-wrap';
-    wrap.style.width = contentW + 'px';
-    const masonry = document.createElement('div'); masonry.className = 'masonry';
-    const colA = document.createElement('div'); colA.className = 'mcol';
-    const colB = document.createElement('div'); colB.className = 'mcol';
-    masonry.append(colA, colB);
-    wrap.appendChild(masonry);
-    const hA = { v: 0 }, hB = { v: 0 };
-    const els = [];
-    photos.forEach((p, i) => {
-      const h = colW / p.ar;
-      const el = makeCardEl(p, i);
-      el.style.height = h + 'px';
-      el.style.aspectRatio = '';
-      const target = hA.v <= hB.v ? colA : colB;
-      target.appendChild(el);
-      if (target === colA) hA.v += h + gap; else hB.v += h + gap;
-      els.push(el);
+    // 2) 整体外接框（共同中心 + 各自角度四角）→ 平移使外接框中心 = 栈区中心；所有卡片仍共用同一中心点
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    items.forEach(it => {
+      const a = it.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), hw = it.w / 2, hh = it.h / 2;
+      for (const [lx, ly] of [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]]) {
+        const x = lx * c - ly * s, y = lx * s + ly * c;
+        if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
     });
-    const maxH = Math.max(hA.v, hB.v) - gap;
-    const availH = sh - 16;
-    const scale = Math.min(1, availH / maxH);
-    wrap.style.transform = `translateX(-50%) scale(${scale})`;
-    stackStage.appendChild(wrap);
-    // measure geometry
-    // compute geometry relative to phone
-    const pr = phone.getBoundingClientRect();
-    els.forEach(el => {
-      const r = el.getBoundingClientRect();
-      el._geo = { cx: r.left - pr.left + r.width / 2, cy: r.top - pr.top + r.height / 2, w: r.width, h: r.height, rot: 0 };
-    });
-  }
-  function renderFan(photos, sw, sh, ox, oy) {
-    const N = photos.length;
-    const pivotX = sw / 2, pivotY = sh * 0.80;
-    const spread = N <= 1 ? 0 : Math.min(36, (N - 1) * 8);
-    const angles = N === 1 ? [0] : Array.from({ length: N }, (_, i) => -spread + i * (2 * spread / (N - 1)));
-    const maxW = sw * 0.60, maxH = sh * 0.50;
+    const cx0 = sw / 2 - (minX + maxX) / 2, cy0 = sh / 2 - (minY + maxY) / 2; // 共同中心点（= 堆叠中心）
+    const kFit = Math.min(1, (sw - 2 * margin) / (maxX - minX), (sh - 2 * margin) / (maxY - minY));
     const slots = [];
-    photos.forEach((p, i) => {
-      let w = Math.min(maxW, maxH * p.ar), h = w / p.ar;
-      const left = pivotX - w / 2, top = pivotY - h;
-      const ang = angles[i];
-      const el = makeCardEl(p, i);
-      el.classList.add('fan-card-c');
-      el.style.left = left + 'px'; el.style.top = top + 'px';
+    items.forEach(it => {
+      const w = it.w * kFit, h = it.h * kFit;
+      const el = makeCardEl(it.p, it.i);
+      el.classList.add('pile-card');
+      el.style.left = (cx0 - w / 2) + 'px'; el.style.top = (cy0 - h / 2) + 'px';
       el.style.width = w + 'px'; el.style.height = h + 'px';
-      el.style.transformOrigin = '50% 94%';
-      el.style.transform = `rotate(${ang}deg)`;
-      el.style.zIndex = String(i + 1);
-      el.style.boxShadow = '0 4px 18px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.12)';
-      const rad = ang * Math.PI / 180;
-      const cx = pivotX + 0.44 * h * Math.sin(rad);
-      const cy = pivotY - 0.06 * h - 0.44 * h * Math.cos(rad);
-      el._geo = { cx: ox + cx, cy: oy + cy, w, h, rot: ang };
+      el.style.transform = `rotate(${it.rot}deg)`;
+      el.style.zIndex = String(it.z);
+      el.style.boxShadow = '0 6px 22px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.12)';
+      el._geo = { cx: ox + cx0, cy: oy + cy0, w, h, rot: it.rot };
       stackStage.appendChild(el);
-      slots.push({ el, ang, geo: el._geo });
+      slots.push({ el, ang: it.rot, geo: el._geo, cx: cx0, cy: cy0, z: it.z });
     });
-    fanPick = { pivotX, pivotY, angles, slots };
+    // 命中顺序：按层级 z 从高到低（顶牌在最前）
+    pilePick = { slots, order: slots.slice().sort((a, b) => b.z - a.z) };
   }
-  function pickFanAt(clientX, clientY) {
-    if (!fanPick) return null;
+  // 命中：按层级从上到下（slot 0 最上层）精确命中旋转后的卡片矩形；空白/外部返回 null
+  function pickPileAt(clientX, clientY) {
+    if (!pilePick) return null;
     const sr = stackStage.getBoundingClientRect();
     const px = clientX - sr.left, py = clientY - sr.top;
-    const rad = Math.atan2(px - fanPick.pivotX, fanPick.pivotY - py);
-    const deg = rad * 180 / Math.PI;
-    let best = 0, bestD = Infinity;
-    for (let i = 0; i < fanPick.angles.length; i++) {
-      const d = Math.abs(deg - fanPick.angles[i]);
-      if (d < bestD) { bestD = d; best = i; }
+    for (let i = 0; i < pilePick.order.length; i++) {
+      const s = pilePick.order[i];
+      const dx = px - s.cx, dy = py - s.cy, a = -s.ang * Math.PI / 180;
+      const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+      if (Math.abs(lx) <= s.geo.w / 2 && Math.abs(ly) <= s.geo.h / 2) return s;
     }
-    return fanPick.slots[best];
+    return null;
+  }
+
+  // 堆叠生成动画：底层 → 顶牌依次错峰 32ms 从外圈聚拢到共同中心点，320ms EaseOut；
+  // 任何触摸立即收口（取消剩余动画），减少动态效果只整屏淡入 120ms。
+  function cancelStackGenerate() {
+    stackGenToken++;
+    stackGenAnims.forEach(a => { try { a.cancel(); } catch (e) {} });
+    stackGenAnims = [];
+  }
+  function playStackGenerate() {
+    cancelStackGenerate();
+    const cards = Array.from(stackStage.querySelectorAll('.stack-card'));
+    if (!cards.length) return;
+    if (state.reduced) {
+      stackScreen.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: CSS_EASE.inOut, fill: 'backwards' });
+      return;
+    }
+    const token = stackGenToken;
+    const sr = stackStage.getBoundingClientRect();
+    const N = cards.length;
+    const span = 0.46 * Math.min(sr.width, sr.height);
+    const anims = [];
+    cards.forEach(el => {
+      const i = Number(el.dataset.idx) || 0; // 0 = 顶牌（最后落位）
+      const rot = Number(el._geo && el._geo.rot) || 0;
+      const ang = (i * 137.5 + 25) * Math.PI / 180;
+      const R = span * (0.72 + 0.28 * (((i * 7) % 4) / 3));
+      const dx = Math.cos(ang) * R, dy = Math.sin(ang) * R * 0.72;
+      const dRot = (i % 2 ? 1 : -1) * (9 + (i % 4) * 3.5);
+      const delay = (N - 1 - i) * 32; // 底层先落，顶牌最后落位
+      const base = `rotate(${rot}deg)`;
+      const a = el.animate([
+        { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${(rot + dRot).toFixed(1)}deg) scale(.86)`, opacity: 0 },
+        { transform: `translate(${(dx * 0.28).toFixed(1)}px, ${(dy * 0.28).toFixed(1)}px) rotate(${(rot + dRot * 0.28).toFixed(1)}deg) scale(.97)`, opacity: 1, offset: 0.5 },
+        { transform: `${base} scale(1)`, opacity: 1 }
+      ], { duration: 320, delay, easing: CSS_EASE.out, fill: 'backwards' });
+      anims.push(a);
+    });
+    stackGenAnims = anims;
+    Promise.all(anims.map(a => a.finished.catch(() => null))).then(() => { if (token === stackGenToken) stackGenAnims = []; });
+    log(`堆叠生成动画：${N} 张自外圈聚拢成一摞（底层→顶牌错峰 32ms，每张 320ms EaseOut：translate/rotate→0、scale .86→1、alpha 0→1；总时长约 ${(N - 1) * 32 + 320}ms）`);
   }
 
   /* ---------- hero transition ---------- */
@@ -934,7 +981,8 @@ button { font:inherit; }
 
   function openFromStack(photo, sourceEl) {
     if (state.busy || !sourceEl || !sourceEl._geo) return;
-    cancelHero(); stopLive(); hideBadge();
+    cancelHero(); stopLive(); hideBadge(); stopStackDrag(); hideStackBadge(); clearStackFly();
+    clearTimeout(undoTimeout); state.stackUndo = null; if (!toastEl.hidden) hideToast();
     state.busy = true;
     state.viewer = { currentId: photo.id, viewed: new Set([photo.id]), undo: null };
     if (state.reduced) {
@@ -944,6 +992,8 @@ button { font:inherit; }
       return;
     }
     topbar.hidden = true;
+    topbar.classList.remove('chrome-hidden');
+    viewerTop.hidden = false;
     const geo = sourceEl._geo;
     const fit = fitRect(photo);
     // prepare viewer DOM hidden
@@ -988,11 +1038,15 @@ button { font:inherit; }
     log(`点堆叠第 ${remainingOf(state.group).findIndex(p => p.id === photo.id) + 1} 张 → Hero 280ms EaseOut 进入全屏（从该张继续刷完整组）`);
   }
   function enterViewerDirect(photo, reducedFade) {
-    chrome.visible = true; syncChrome();
-    topbar.hidden = true;
+    chrome.visible = true;
     state.page = 'viewer';
+    topbar.hidden = true; // 全屏统一隐藏顶栏，使用 viewerTop（返回 + 组名 + 进度），保证有返回堆叠入口
+    topbar.classList.remove('chrome-hidden');
+    viewerTop.hidden = false;
     stackScreen.hidden = true; memoryScreen.hidden = true; resultScreen.hidden = true;
     viewerScreen.hidden = false;
+    viewerScreen.classList.remove('chrome-hidden');
+    syncChrome();
     renderViewerPhoto(null);
     updateTabs();
     if (reducedFade) {
@@ -1002,30 +1056,36 @@ button { font:inherit; }
   }
   function backToStack() {
     if (state.busy || state.page !== 'viewer') return;
-    cancelHero(); stopLive(); hideBadge(); stopDrag(); settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
-    clearTimeout(undoTimeout); if (state.viewer) state.viewer.undo = null; hideToast();
+    cancelHero(); stopLive(); hideBadge(); stopDrag(); stopStackDrag(); hideStackBadge(); clearStackFly(); settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+    clearTimeout(undoTimeout); if (state.viewer) state.viewer.undo = null; state.stackUndo = null; hideToast();
     const cur = currentViewerPhoto();
     const rem = remainingOf(state.group);
-    const inStack = rem.slice(0, 10).some(p => p.id === cur.id);
+    // 顶牌回到当前张：牌堆窗口从当前张开始（反向 hero 总能回到它）
+    const curIdx = rem.findIndex(p => p.id === cur.id);
+    state.stackIndex = curIdx >= 0 ? curIdx : 0;
     // prepare stack state & DOM for reverse hero
     state.page = 'stack';
     stopLive();
-    viewerScreen.classList.remove('pre-chrome');
+    viewerScreen.classList.remove('pre-chrome', 'chrome-hidden');
+    viewerTop.hidden = false; chrome.visible = true;
     // show stack screen (render updates pending removal)
     stackScreen.hidden = false; memoryScreen.hidden = true;
     const showTop = topbarForStack();
+    const isShijiGroup = state.mainMode === 'shiji' && !!state.memoryGroup;
     topbar.hidden = !showTop;
+    topbar.classList.remove('chrome-hidden');
     stackScreen.classList.toggle('with-topbar', showTop);
     stackScreen.classList.toggle('no-topbar', !showTop);
-    stackBack.hidden = !(state.mainMode === 'shiji' && state.memoryGroup);
+    stackScreen.classList.toggle('no-head', !isShijiGroup);
+    stackBack.hidden = !isShijiGroup;
     renderStack();
-    const targetEl = inStack ? stackStage.querySelector(`.stack-card[data-photo-id="${cur.id}"]`) : null;
+    const targetEl = stackStage.querySelector('.stack-card[data-idx="0"]');
     updateQueueUI();
     if (state.reduced) {
       // crossfade viewer out
       viewerScreen.hidden = true; state.viewer = null;
       stackScreen.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: CSS_EASE.inOut, fill: 'backwards' });
-      log('返回大堆叠（减少动态效果：120ms 淡入淡出）');
+      log('返回大堆叠（减少动态效果：120ms 淡入淡出；顶牌=当前张）');
       updateReadout();
       return;
     }
@@ -1035,7 +1095,7 @@ button { font:inherit; }
       viewerScreen.hidden = true;
       stackScreen.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: CSS_EASE.out, fill: 'backwards' });
       state.busy = false;
-      log('返回大堆叠（当前张不在前 10 张或已待删 → 160ms 淡回）');
+      log('返回大堆叠（160ms 淡回）');
       updateReadout();
       return;
     }
@@ -1539,6 +1599,7 @@ button { font:inherit; }
     log('标记待删 → 下一张入场 260ms EaseOut（toast 3s 撤销）');
   }
   function undoLast() {
+    if (state.stackUndo && (state.page === 'stack' || state.page === 'result')) { undoStackDelete(); return; }
     if (!state.viewer || !state.viewer.undo) return;
     const u = state.viewer.undo; state.viewer.undo = null; clearTimeout(undoTimeout); hideToast();
     const g = state.group; if (!g) return;
@@ -1558,12 +1619,419 @@ button { font:inherit; }
     updateQueueUI(); updateReadout();
   }
 
+  /* ---------- stack gestures (v1.1：堆叠态直接切换 / 删除) ---------- */
+  let sdrag = null, sdragStart = null, stackSuppressUntil = 0, stackAnimToken = 0, stackToastTimer = null;
+  function stackActive() {
+    return state.page === 'stack' && !stackScreen.hidden && resultScreen.hidden
+      && state.preview !== 'indexing' && state.preview !== 'empty' && stackRem().length > 0;
+  }
+  function stackLocalPoint(e) {
+    const r = stackStage.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  function stackCardAt(clientX, clientY) {
+    if (pilePick) { const s = pickPileAt(clientX, clientY); return s ? s.el : null; }
+    const el = document.elementFromPoint(clientX, clientY);
+    return el && el.closest ? el.closest('.stack-card') : null;
+  }
+  function showStackBadge(op) { stackDelBadge.classList.add('show'); stackDelBadge.style.opacity = String(op); }
+  function hideStackBadge() { stackDelBadge.classList.remove('show'); stackDelBadge.style.opacity = ''; }
+  function cancelStackCardAnim() { stackAnimToken++; }
+  function clearStackFly() { stackStage.querySelectorAll('.stack-fly-card').forEach(el => el.remove()); }
+  function resetCardStyle(el) {
+    if (!el) return;
+    el.classList.remove('dragging');
+    el.style.opacity = '';
+    el.style.transform = `rotate(${Number(el._geo && el._geo.rot) || 0}deg)`;
+  }
+  function resetStackCardStyles() { stackStage.querySelectorAll('.stack-card').forEach(resetCardStyle); }
+  function stopStackDrag() { sdrag = null; clearTimeout(stackToastTimer); stackToastTimer = null; cancelStackGenerate(); cancelStackCardAnim(); resetStackCardStyles(); hideStackBadge(); }
+
+  function stackNeighbor(dir) {
+    const rem = stackRem(); const len = rem.length; if (!len) return null;
+    const c = stackCur();
+    if (state.group.kind === 'memory') {
+      if (len <= 1) return null;
+      const ni = (c + dir + len) % len;
+      return { index: ni, id: rem[ni].id };
+    }
+    const ni = c + dir;
+    if (ni < 0 || ni >= len) return null;
+    return { index: ni, id: rem[ni].id };
+  }
+  function captureStackSnap() {
+    const sr = stackStage.getBoundingClientRect(), pr = phone.getBoundingClientRect();
+    const ox = sr.left - pr.left, oy = sr.top - pr.top;
+    const map = new Map();
+    stackStage.querySelectorAll('.stack-card').forEach(el => {
+      if (el._geo) map.set(el.dataset.photoId, { cx: el._geo.cx, cy: el._geo.cy, w: el._geo.w, h: el._geo.h, rot: el._geo.rot, slot: Number(el.dataset.idx) });
+    });
+    return { map, ox, oy };
+  }
+  function makeStackFly(photo, geo, snap, baseRotCss) {
+    if (!photo || !geo) return null;
+    const lx = geo.cx - snap.ox, ly = geo.cy - snap.oy;
+    const el = document.createElement('div');
+    el.className = 'stack-fly-card';
+    el.style.left = (lx - geo.w / 2) + 'px'; el.style.top = (ly - geo.h / 2) + 'px';
+    el.style.width = geo.w + 'px'; el.style.height = geo.h + 'px';
+    el.style.transform = baseRotCss;
+    const img = document.createElement('img'); img.src = photo.src; img.alt = ''; img.draggable = false;
+    el.appendChild(img);
+    stackStage.appendChild(el);
+    return el;
+  }
+  // FLIP：新牌堆里同一张照片从旧槽位滑到新槽位；新入场的照片淡入放大
+  function flipStackIn(oldSnap, { duration = 240, restoreId = null } = {}) {
+    if (state.reduced) return;
+    stackStage.querySelectorAll('.stack-card').forEach(el => {
+      el.getAnimations().forEach(a => a.cancel());
+      const n = el._geo; if (!n) return;
+      const o = oldSnap.map.get(el.dataset.photoId);
+      const base = `rotate(${n.rot}deg)`;
+      if (o) {
+        const dx = o.cx - n.cx, dy = o.cy - n.cy, s = o.w / n.w, dr = (o.rot || 0) - (n.rot || 0);
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(s - 1) < 0.01 && Math.abs(dr) < 0.1) return;
+        const from = `translate(${dx}px, ${dy}px) rotate(${dr}deg) scale(${s}) ${base}`;
+        const to = `translate(0px, 0px) rotate(0deg) scale(1) ${base}`;
+        el.animate([{ transform: from }, { transform: to }], { duration, easing: CSS_EASE.out });
+      } else {
+        const restore = restoreId && el.dataset.photoId === restoreId;
+        const a0 = restore ? 0.5 : 0, s0 = restore ? 0.97 : 0.92;
+        el.animate([{ opacity: a0, transform: `translate(0px, 0px) ${base} scale(${s0})` }, { opacity: 1, transform: `translate(0px, 0px) ${base} scale(1)` }], { duration: 200, easing: CSS_EASE.out });
+      }
+    });
+  }
+
+  function onStackDown(e) {
+    if (!stackActive() || state.busy || sdrag) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    if (e.target && e.target.closest && e.target.closest('.primary-btn')) return;
+    const pr = phone.getBoundingClientRect();
+    const phoneX = e.clientX - pr.left;
+    if (phoneX < 24 || phoneX > W - 24) return; // 左右 24dp 系统返回避让
+    cancelStackGenerate(); cancelStackCardAnim(); resetStackCardStyles(); hideStackBadge();
+    const pt = stackLocalPoint(e);
+    const cardEl = stackCardAt(e.clientX, e.clientY);
+    const topEl = stackStage.querySelector('.stack-card[data-idx="0"]');
+    const targetEl = cardEl || topEl;
+    if (!topEl || !targetEl) return;
+    sdrag = {
+      pointerId: e.pointerId, startX: pt.x, startY: pt.y, startTime: performance.now(),
+      axis: null, moved: false, kind: null, delta: 0, dir: 0, dim: 0, boundary: false, resultPull: false, neighbor: null,
+      topEl, topPhoto: findPhoto(topEl.dataset.photoId), topRot: Number(topEl._geo && topEl._geo.rot) || 0,
+      targetEl, targetSlot: Number(targetEl.dataset.idx) || 0, targetPhoto: findPhoto(targetEl.dataset.photoId), targetRot: Number(targetEl._geo && targetEl._geo.rot) || 0,
+      activeEl: null, baseRot: 0
+    };
+  }
+  function onStackMove(e) {
+    if (!sdrag || sdrag.pointerId !== e.pointerId) return;
+    const pt = stackLocalPoint(e);
+    const dx = pt.x - sdrag.startX, dy = pt.y - sdrag.startY, dist = Math.hypot(dx, dy);
+    if (dist > 3) sdrag.moved = true;
+    const prof = profile();
+    if (!sdrag.axis && dist > 8) {
+      sdrag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (sdrag.axis === prof.switchAxis) {
+        sdrag.kind = 'switch';
+        sdrag.activeEl = sdrag.topEl; sdrag.baseRot = sdrag.topRot;
+        sdrag.dim = sdrag.axis === 'x' ? W : H;
+        sdrag.delta = sdrag.axis === 'x' ? dx : dy;
+        sdrag.dir = sdrag.delta < 0 ? 1 : -1; // 仅决定飞出方向（跟随手势方向）
+        sdrag.neighbor = stackNeighbor(1); // 堆叠态：任一方向都是「下一张」，取消「上一张」；回上一张请进全屏滑回
+        if (!sdrag.neighbor) {
+          if (state.group.kind === 'memory') sdrag.boundary = true; // 仅拾忆单张组无可切
+          else sdrag.resultPull = true;
+        }
+      } else {
+        sdrag.kind = 'delete';
+        sdrag.activeEl = sdrag.targetEl; sdrag.baseRot = sdrag.targetRot;
+        sdrag.dim = sdrag.axis === 'x' ? W : H;
+      }
+      sdrag.activeEl.classList.add('dragging');
+      cancelStackCardAnim();
+    }
+    if (!sdrag.axis) return;
+    const delta = sdrag.axis === 'x' ? dx : dy;
+    sdrag.delta = delta;
+    const el = sdrag.activeEl;
+    if (!el) return;
+    if (sdrag.kind === 'switch') {
+      const ax = sdrag.axis === 'x';
+      if (sdrag.boundary) {
+        const pull = 24 * (1 - Math.exp(-Math.abs(delta) / 64));
+        const off = delta < 0 ? -pull : pull;
+        el.style.transform = ax ? `translate3d(${off}px, 0px, 0px) rotate(${sdrag.baseRot}deg)` : `translate3d(0px, ${off}px, 0px) rotate(${sdrag.baseRot}deg)`;
+        roGesture.textContent = `堆叠·切换轴(${ax ? '横向' : '纵向'}) 边界 橡皮筋 ${pull.toFixed(1)}dp（松手 200ms 回位）`;
+      } else if (sdrag.resultPull) {
+        el.style.transform = ax ? `translate3d(${delta}px, 0px, 0px) rotate(${sdrag.baseRot}deg)` : `translate3d(0px, ${delta}px, 0px) rotate(${sdrag.baseRot}deg)`;
+        el.style.opacity = String(clamp(1 - Math.abs(delta) / sdrag.dim * 0.8, 0.55, 1));
+        const p = Math.min(1.5, Math.abs(delta) / switchThreshold());
+        roGesture.textContent = `堆叠·切换轴(${ax ? '横向' : '纵向'}) 组尾 ${Math.abs(delta).toFixed(0)}px · p=${p.toFixed(2)} · 松手进结果页`;
+      } else {
+        el.style.transform = ax ? `translate3d(${delta}px, 0px, 0px) rotate(${sdrag.baseRot}deg)` : `translate3d(0px, ${delta}px, 0px) rotate(${sdrag.baseRot}deg)`;
+        const p = Math.min(1.5, Math.abs(delta) / switchThreshold());
+        roGesture.textContent = `堆叠·切换轴(${ax ? '横向' : '纵向'}) ${delta < 0 ? (ax ? '左滑' : '上滑') : (ax ? '右滑' : '下滑')} ${Math.abs(delta).toFixed(0)}px · p=${p.toFixed(2)} · ${p >= 1 ? '过阈值' : '未过'} → 下一张顶牌（任一方向）`;
+      }
+    } else if (sdrag.kind === 'delete') {
+      const ax = sdrag.axis === 'x';
+      const tilt = ax && !state.reduced ? clamp(delta / W * 6, -8, 8) : 0;
+      el.style.transform = ax ? `translate3d(${delta}px, 0px, 0px) rotate(${sdrag.baseRot + tilt}deg)` : `translate3d(0px, ${delta}px, 0px) rotate(${sdrag.baseRot}deg)`;
+      const p = clamp(Math.abs(delta) / deleteThreshold(), 0, 1.6);
+      showStackBadge(clamp(0.55 + 0.45 * p, 0.55, 1));
+      roGesture.textContent = `堆叠·删除轴(${ax ? '横向' : '纵向'}) ${delta < 0 ? (ax ? '左滑' : '上滑') : (ax ? '右滑' : '下滑')} ${Math.abs(delta).toFixed(0)}px · p=${p.toFixed(2)} · ${p >= 1 ? '松手甩出待删' : '未过阈值'}`;
+    }
+  }
+  function onStackUp(e) {
+    if (!sdrag || sdrag.pointerId !== e.pointerId) return;
+    const d = sdrag; sdrag = null;
+    const pt = stackLocalPoint(e);
+    const el = d.activeEl;
+    if (!d.axis) return; // 点按：交给 click → hero 进全屏
+    stackSuppressUntil = performance.now() + 200;
+    el.classList.remove('dragging');
+    const dx = pt.x - d.startX, dy = pt.y - d.startY;
+    const delta = d.axis === 'x' ? dx : dy;
+    d.delta = delta;
+    const elapsed = Math.max(1, performance.now() - d.startTime);
+    const speed = Math.abs(delta) / elapsed;
+    if (d.kind === 'switch') {
+      if (d.boundary) { stackSnapBack(d, 200); return; }
+      if (d.resultPull) {
+        const commit = Math.abs(delta) >= switchThreshold() || speed >= 0.55;
+        if (commit) stackResultSwipe(d); else stackSnapBack(d, 260);
+        return;
+      }
+      const commit = Math.abs(delta) >= switchThreshold() || speed >= 0.55;
+      if (commit) stackCommitSwitch(d); else stackSnapBack(d, 260);
+    } else if (d.kind === 'delete') {
+      hideStackBadge();
+      const commit = Math.abs(delta) >= deleteThreshold() || speed >= 0.55;
+      if (commit) stackCommitDelete(d, delta); else stackSnapBack(d, 260);
+    }
+  }
+  function onStackCancel(e) {
+    if (!sdrag || sdrag.pointerId !== e.pointerId) return;
+    const d = sdrag; sdrag = null;
+    if (d.activeEl) d.activeEl.classList.remove('dragging');
+    hideStackBadge();
+    if (d.kind === 'switch') stackSnapBack(d, 260);
+    else if (d.kind === 'delete') stackSnapBack(d, 260);
+  }
+  function stackSnapBack(d, ms) {
+    const el = d.activeEl; if (!el) return;
+    const ax = d.axis === 'x';
+    const isDel = d.kind === 'delete';
+    const baseRot = d.baseRot;
+    if (state.reduced) { resetStackCardStyles(); hideStackBadge(); log('堆叠·回位（减少动态效果：即时）'); return; }
+    const boundary = d.kind === 'switch' && d.boundary;
+    const off = boundary ? (d.delta < 0 ? -1 : 1) * 24 * (1 - Math.exp(-Math.abs(d.delta) / 64)) : d.delta;
+    const x0 = ax ? off : 0, y0 = ax ? 0 : off;
+    const tilt0 = isDel && ax ? clamp(d.delta / W * 6, -8, 8) : 0;
+    const tok = ++stackAnimToken;
+    const t0 = performance.now();
+    log(`堆叠·${boundary ? '切换轴边界' : (isDel ? '删除轴未过阈值' : '切换轴未过阈值')} → 回位 ${ms}ms EaseOut`);
+    const tick = now => {
+      if (tok !== stackAnimToken) return;
+      const raw = Math.min(1, (now - t0) / ms); const k = 1 - EASE.out(raw);
+      if (ax) el.style.transform = `translate3d(${x0 * k}px, 0px, 0px) rotate(${baseRot + tilt0 * k}deg)`;
+      else el.style.transform = `translate3d(0px, ${y0 * k}px, 0px) rotate(${baseRot}deg)`;
+      if (raw < 1) requestAnimationFrame(tick);
+      else { resetStackCardStyles(); hideStackBadge(); }
+    };
+    requestAnimationFrame(tick);
+  }
+  function stackResultSwipe(d) {
+    const el = d.activeEl;
+    if (state.reduced) { resetStackCardStyles(); showResult('swipe', true); return; }
+    state.busy = true;
+    const ax = d.axis === 'x';
+    const x0 = ax ? d.delta : 0, y0 = ax ? 0 : d.delta;
+    const x1 = ax ? -d.dir * d.dim * 0.28 : 0, y1 = ax ? 0 : -d.dir * d.dim * 0.28;
+    const base = `rotate(${d.baseRot}deg)`;
+    const tok = ++stackAnimToken;
+    const t0 = performance.now();
+    log('堆叠·切换轴组尾 → 160ms 滑出淡出 → 结果页');
+    const tick = now => {
+      if (tok !== stackAnimToken) return;
+      const raw = Math.min(1, (now - t0) / 160); const e = EASE.out(raw); const k = 1 - e;
+      el.style.transform = `translate3d(${x1 + (x0 - x1) * k}px, ${y1 + (y0 - y1) * k}px, 0px) ${base}`;
+      el.style.opacity = String(k);
+      if (raw < 1) requestAnimationFrame(tick);
+      else { resetStackCardStyles(); state.busy = false; showResult('swipe', true); }
+    };
+    requestAnimationFrame(tick);
+  }
+  function stackCommitSwitch(d) {
+    const ax = d.axis === 'x', dir = d.dir, topPhoto = d.topPhoto, nb = d.neighbor;
+    if (!nb || !topPhoto) return;
+    const oldSnap = captureStackSnap();
+    cancelStackCardAnim(); resetStackCardStyles();
+    state.stackIndex = nb.index;
+    const winIds = new Set(stackWindow().map(p => p.id));
+    const dragX = ax ? d.delta : 0, dragY = ax ? 0 : d.delta;
+    const leaving = [];
+    oldSnap.map.forEach((g, id) => { if (!winIds.has(id)) leaving.push({ id, geo: g }); });
+    if (winIds.has(topPhoto.id)) { const g = oldSnap.map.get(topPhoto.id); g.cx += dragX; g.cy += dragY; }
+    if (state.reduced) {
+      renderStack();
+      stackScreen.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 120, easing: CSS_EASE.inOut, fill: 'backwards' });
+      log('堆叠·切换 → 下一张顶牌（任一方向；减少动态效果：直接就位 + 120ms 淡入）');
+      updateReadout();
+      return;
+    }
+    state.busy = true;
+    const baseRot = `rotate(${d.baseRot}deg)`;
+    renderStack();
+    leaving.forEach(({ id, geo }) => {
+      const p = findPhoto(id); if (!p) return;
+      const fly = makeStackFly(p, geo, oldSnap, baseRot); if (!fly) return;
+      if (id === topPhoto.id) {
+        // 顶牌沿切换轴飞出：从当前跟手位置继续
+        if (ax) {
+          const endX = -dir * d.dim * 1.08;
+          fly.animate([{ transform: `translate(${dragX}px, 0px) ${baseRot}` }, { transform: `translate(${endX}px, 0px) ${baseRot}` }], { duration: 240, easing: CSS_EASE.out, fill: 'forwards' }).onfinish = () => fly.remove();
+        } else {
+          const endY = -dir * d.dim * 1.08;
+          fly.animate([{ transform: `translate(0px, ${dragY}px) ${baseRot}` }, { transform: `translate(0px, ${endY}px) ${baseRot}` }], { duration: 240, easing: CSS_EASE.out, fill: 'forwards' }).onfinish = () => fly.remove();
+        }
+      }
+    });
+    flipStackIn(oldSnap, { duration: 240 });
+    log(`堆叠·切换轴(${ax ? '横向' : '纵向'} ${dir === 1 ? '左/上' : '右/下'}滑) → 下一张顶牌（任一方向）：顶牌顺手势方向飞出，其余卡片旋转换位 240ms EaseOut，新照片补最底层`);
+    updateReadout();
+    setTimeout(() => { state.busy = false; updateReadout(); }, 260);
+  }
+  function stackCommitDelete(d, delta) {
+    const ax = d.axis === 'x', sign = delta < 0 ? -1 : 1;
+    const g = state.group, photo = d.targetPhoto; if (!g || !photo) return;
+    const oldC = stackCur();
+    const wasCurrent = photo.id === d.topPhoto.id;
+    const tilt = ax && !state.reduced ? clamp(delta / W * 6, -8, 8) : 0;
+    const dragX = ax ? delta : 0, dragY = ax ? 0 : delta;
+    const baseRot = d.baseRot;
+    const finishReduced = () => {
+      resetStackCardStyles();
+      commitDeleteState(oldC, wasCurrent, photo, d.topPhoto.id);
+      log('堆叠·删除轴 → 减少动态效果：100ms 淡出后标记待删');
+      afterDeleteToast(photo, oldC, wasCurrent, d.topPhoto.id);
+    };
+    cancelStackCardAnim();
+    if (state.reduced) {
+      state.busy = true;
+      const el = d.activeEl; const tok = ++stackAnimToken;
+      el.style.transform = ax ? `translate3d(${dragX}px, 0px, 0px) rotate(${baseRot + tilt}deg)` : `translate3d(0px, ${dragY}px, 0px) rotate(${baseRot}deg)`;
+      const t0 = performance.now();
+      const tick = now => {
+        if (tok !== stackAnimToken) return;
+        const raw = Math.min(1, (now - t0) / 100);
+        el.style.opacity = String(1 - EASE.inOut(raw));
+        if (raw < 1) requestAnimationFrame(tick);
+        else finishReduced();
+      };
+      requestAnimationFrame(tick);
+      return;
+    }
+    const oldSnap = captureStackSnap();
+    const targetGeo = oldSnap.map.get(photo.id);
+    resetStackCardStyles();
+    commitDeleteState(oldC, wasCurrent, photo, d.topPhoto.id);
+    if (targetGeo) {
+      const fly = makeStackFly(photo, targetGeo, oldSnap, `rotate(${baseRot}deg)`);
+      if (fly) {
+        const endTx = ax ? sign * d.dim * 1.15 : 0, endTy = ax ? 0 : sign * d.dim * 1.15;
+        const startT = `translate3d(${dragX}px, ${dragY}px, 0px) rotate(${baseRot + tilt}deg)`;
+        const endT = `translate3d(${endTx}px, ${endTy}px, 0px) rotate(${baseRot + (ax ? sign * 8 : 0)}deg)`;
+        fly.style.transform = startT;
+        fly.animate([{ transform: startT }, { transform: endT }], { duration: 220, easing: CSS_EASE.fly, fill: 'forwards' });
+        fly.animate([{ opacity: 1 }, { opacity: 0.15 }], { duration: 220, easing: 'cubic-bezier(0.4,0,1,1)', fill: 'forwards' });
+        setTimeout(() => fly.remove(), 300);
+      }
+    }
+    flipStackIn(oldSnap, { duration: 240 });
+    state.busy = true;
+    log(`堆叠·删除轴(${ax ? '横向' : '纵向'} ${delta < 0 ? (ax ? '左滑' : '上滑') : (ax ? '右滑' : '下滑')}) 过阈值 → 甩出 220ms EaseFly（1.15×${ax ? 'W' : 'H'}，alpha .15；触觉 CONFIRM），其余牌前移 240ms EaseOut`);
+    afterDeleteToast(photo, oldC, wasCurrent, d.topPhoto.id, true);
+  }
+  function commitDeleteState(oldC, wasCurrent, photo, topId) {
+    const g = state.group;
+    g.pending.add(photo.id);
+    const rem = stackRem();
+    let newC = 0;
+    if (rem.length) {
+      if (!wasCurrent) { const byId = rem.findIndex(p => p.id === topId); newC = byId >= 0 ? byId : Math.min(oldC, rem.length - 1); }
+      else newC = Math.min(oldC, rem.length - 1);
+    }
+    state.stackIndex = newC;
+    renderStack();
+    updateQueueUI();
+  }
+  function afterDeleteToast(photo, oldC, wasCurrent, topId, delayed = false) {
+    const g = state.group;
+    clearTimeout(undoTimeout);
+    state.stackUndo = { photoId: photo.id, oldC, deletedWasCurrent: wasCurrent, oldCurrentId: topId };
+    undoTimeout = setTimeout(() => { if (state.stackUndo && state.stackUndo.photoId === photo.id) state.stackUndo = null; }, 3000);
+    const run = () => {
+      stackToastTimer = null;
+      if (!state.stackUndo || state.stackUndo.photoId !== photo.id) { state.busy = false; return; }
+      const rem = stackRem();
+      const isLast = rem.length === 0;
+      showToast('已移到待删除', { count: g.pending.size, action: 'undo', duration: 3000, onSummary: isLast && g.kind === 'group' });
+      if (isLast && g.kind === 'group') {
+        state.busy = false;
+        showResult('mark', true);
+        log(`堆叠·删除最后一张 → 结果页淡入 220ms + 6dp（触觉 CLOCK_TICK）· 清理 ${g.pending.size} 张`);
+      } else {
+        state.busy = false;
+        updateReadout();
+      }
+    };
+    if (delayed) stackToastTimer = setTimeout(run, 220); else run();
+  }
+  function undoStackDelete() {
+    const u = state.stackUndo; if (!u) return;
+    state.stackUndo = null; clearTimeout(undoTimeout);
+    const wasResult = state.page === 'result';
+    hideToast();
+    const g = state.group; if (!g) return;
+    const oldSnap = wasResult ? null : captureStackSnap();
+    if (wasResult) {
+      resultScreen.hidden = true;
+      resultContent.getAnimations().forEach(a => a.cancel()); nextGroupBtn.getAnimations().forEach(a => a.cancel());
+      stackScreen.hidden = false; viewerScreen.hidden = true;
+      state.page = 'stack'; state.viewer = null; state.resultFrom = null;
+    }
+    cancelStackCardAnim();
+    g.pending.delete(u.photoId); updateQueueUI();
+    const rem = stackRem();
+    let c = 0;
+    if (rem.length) {
+      c = u.deletedWasCurrent ? rem.findIndex(p => p.id === u.photoId) : rem.findIndex(p => p.id === u.oldCurrentId);
+      if (c < 0) c = Math.min(u.oldC, rem.length - 1);
+    }
+    state.stackIndex = c;
+    resetStackCardStyles();
+    renderStack();
+    if (wasResult) {
+      if (!state.reduced) {
+        stackScreen.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: CSS_EASE.inOut, fill: 'backwards' });
+        flipStackIn({ map: new Map(), ox: 0, oy: 0 }, { duration: 200, restoreId: u.photoId });
+      }
+    } else {
+      flipStackIn(oldSnap, { duration: 240, restoreId: u.photoId });
+    }
+    state.busy = false;
+    log('撤销 → 回到原位 restore-in 200ms EaseOut（触觉 CLOCK_TICK）');
+    updateQueueUI(); updateReadout();
+  }
+
   /* ---------- result ---------- */
-  function showResult(source) {
+  function showResult(source, fromStack = false) {
     if (!state.group || state.group.kind !== 'group') return;
-    state.page = 'result'; state.busy = false;
-    stopLive(); hideBadge(); stopDrag(); settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
+    state.page = 'result'; state.busy = false; state.resultFrom = fromStack ? 'stack' : 'viewer';
+    stopLive(); hideBadge(); stopDrag(); stopStackDrag(); hideStackBadge(); clearStackFly(); settleAnim.cancel(); enterAnim.cancel(); zoomAnim.cancel();
     resetSvg(); applyStage();
+    if (fromStack) { stackScreen.hidden = true; viewerScreen.hidden = true; }
     resultScreen.hidden = false;
     resultY.textContent = String(state.group.pending.size);
     const red = state.reduced;
@@ -1577,33 +2045,23 @@ button { font:inherit; }
   }
   function nextGroupFromResult() {
     if (state.page !== 'result') return;
-    clearTimeout(undoTimeout); if (state.viewer) state.viewer.undo = null; hideToast();
+    clearTimeout(undoTimeout); if (state.viewer) state.viewer.undo = null; state.stackUndo = null; hideToast();
     resultScreen.hidden = true;
     resultContent.getAnimations().forEach(a => a.cancel()); nextGroupBtn.getAnimations().forEach(a => a.cancel());
-    state.mainMode = 'roving'; state.memoryGroup = null; state.preview = 'normal';
+    state.mainMode = 'roving'; state.memoryGroup = null; state.preview = 'normal'; state.stackIndex = 0; state.resultFrom = null;
     state.rovingIndex = (state.rovingIndex + 1) % ROVING_GROUPS.length;
     state.group = ROVING_GROUPS[state.rovingIndex];
+    stackGenerated.delete(state.group.id); // 下一组 = 重新加载一组新照片 → 播生成动画
     state.viewer = null; state.page = 'stack'; state.busy = false;
     syncSegs(); updateTabs(); updateCopyPreview();
     showStackScreen({ enterKind: 'nextGroup' });
-    log(`下一组 → 第 ${state.rovingIndex + 1} 组大堆叠（共 ${state.group.photos.length} 张）：220ms 淡入 + 8dp 上浮，无 loading`);
+    log(`下一组 → 第 ${state.rovingIndex + 1} 组大堆叠（共 ${state.group.photos.length} 张）：生成动画聚拢成摞，无 loading`);
   }
 
   /* ---------- panel / navigation ---------- */
   function syncSegs() {
-    $$('.seg-btn[data-layout]').forEach(b => b.setAttribute('aria-pressed', b.dataset.layout === state.layout ? 'true' : 'false'));
     $$('.seg-btn[data-profile]').forEach(b => b.setAttribute('aria-pressed', b.dataset.profile === state.profile ? 'true' : 'false'));
     $$('.seg-btn[data-preview]').forEach(b => b.setAttribute('aria-pressed', b.dataset.preview === state.preview ? 'true' : 'false'));
-  }
-  function setLayout(v) {
-    if (state.layout === v) return;
-    state.layout = v; syncSegs();
-    if (state.page !== 'stack' || !viewerScreen.hidden) forceStackView();
-    if (stackScreen.hidden || state.page !== 'stack') { state.page = 'stack'; }
-    updateTabs();
-    showStackScreen();
-    const names = { A: 'A 散落式大堆叠（推荐）', B: 'B 拼贴墙 · 瀑布', C: 'C 大扇形单摞' };
-    log(`切换大堆叠视觉 → ${names[v]}（仅渲染前 ${Math.min(remainingOf(state.group).length, 10)} 张，共 ${remainingOf(state.group).length} 张）`);
   }
   function setProfile(v) {
     if (state.profile === v) return;
@@ -1613,7 +2071,7 @@ button { font:inherit; }
   }
   function setPreview(v) {
     forceStackView();
-    state.preview = v; state.mainMode = 'roving'; state.memoryGroup = null; state.previewGroupSet = true;
+    state.preview = v; state.mainMode = 'roving'; state.memoryGroup = null; state.previewGroupSet = true; state.stackIndex = 0;
     state.group = v === 'single' ? SINGLE_GROUP : ROVING_GROUPS[state.rovingIndex];
     state.page = 'stack'; state.viewer = null;
     syncSegs(); updateTabs();
@@ -1624,7 +2082,8 @@ button { font:inherit; }
   function switchRovingGroup(enterKind) {
     state.rovingIndex = (state.rovingIndex + 1) % ROVING_GROUPS.length;
     state.group = ROVING_GROUPS[state.rovingIndex];
-    state.viewer = null; state.preview = 'normal'; state.memoryGroup = null; state.mainMode = 'roving'; state.page = 'stack';
+    stackGenerated.delete(state.group.id); // 换一组 = 重新加载一组新照片 → 播生成动画（即使循环回演示里的同一组）
+    state.viewer = null; state.preview = 'normal'; state.memoryGroup = null; state.mainMode = 'roving'; state.page = 'stack'; state.stackIndex = 0;
     syncSegs(); updateTabs();
     showStackScreen({ enterKind: enterKind || null });
   }
@@ -1635,16 +2094,34 @@ button { font:inherit; }
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onCancel);
   viewerScreen.addEventListener('contextmenu', e => e.preventDefault());
+  stackStage.addEventListener('pointerdown', onStackDown);
+  // 任意在堆叠区起手且位移 >8dp 的指针序列都抑制随后的原生 click（含 24dp 边缘避让区内的滑动，避免误开全屏）
+  stackStage.addEventListener('pointerdown', e => {
+    if (e.button !== undefined && e.button !== 0) return;
+    sdragStart = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  }, true);
+  window.addEventListener('pointerup', e => {
+    if (!sdragStart || sdragStart.id !== e.pointerId) return;
+    const moved = Math.hypot(e.clientX - sdragStart.x, e.clientY - sdragStart.y);
+    sdragStart = null;
+    if (moved > 8) stackSuppressUntil = performance.now() + 200;
+  }, true);
+  window.addEventListener('pointermove', onStackMove);
+  window.addEventListener('pointerup', onStackUp);
+  window.addEventListener('pointercancel', onStackCancel);
+  stackStage.addEventListener('contextmenu', e => e.preventDefault());
 
   stackStage.addEventListener('click', e => {
     if (state.page !== 'stack' || state.busy || stackScreen.hidden) return;
+    if (performance.now() < stackSuppressUntil) return;
     const rem = remainingOf(state.group);
     if (state.preview === 'indexing' || state.preview === 'empty' || rem.length === 0) return;
-    if (state.layout === 'C' && rem.length > 1) {
-      if (e.target.closest && e.target.closest('.stack-card')) {
-        const el = e.target.closest('.stack-card');
-      }
-      const slot = pickFanAt(e.clientX, e.clientY);
+    if (pilePick) {
+      // 按最上层可见卡命中；键盘/TalkBack 等无坐标激活（detail=0 或 clientX/Y=0）回退到目标卡片
+      let slot = null;
+      const targetCard = e.target.closest && e.target.closest('.stack-card');
+      if (targetCard && (e.detail === 0 || (e.clientX === 0 && e.clientY === 0))) slot = pilePick.slots.find(s => s.el === targetCard) || null;
+      if (!slot) slot = pickPileAt(e.clientX, e.clientY);
       if (!slot) return;
       const photo = findPhoto(slot.el.dataset.photoId);
       if (photo) openFromStack(photo, slot.el);
@@ -1672,14 +2149,14 @@ button { font:inherit; }
   memList.addEventListener('click', e => {
     const card = e.target.closest('.mem-card'); if (!card) return;
     const g = MEMORY_GROUPS.find(x => x.id === card.dataset.memId); if (!g) return;
-    state.mainMode = 'shiji'; state.memoryGroup = g; state.group = g; state.preview = 'normal'; state.page = 'stack';
+    state.mainMode = 'shiji'; state.memoryGroup = g; state.group = g; state.preview = 'normal'; state.page = 'stack'; state.stackIndex = 0;
     syncSegs(); updateTabs(); showStackScreen();
-    log(`拾忆选组「${g.title}」→ 先显示大堆叠（共 ${remainingOf(g).length} 张）`);
+    log(`拾忆选组「${g.title}」→ 先显示大堆叠（共 ${remainingOf(g).length} 张，生成动画聚拢成摞）`);
   });
   tabRoving.addEventListener('click', () => {
     forceStackView();
     state.mainMode = 'roving'; state.memoryGroup = null; state.preview = 'normal';
-    state.group = ROVING_GROUPS[state.rovingIndex]; state.page = 'stack';
+    state.group = ROVING_GROUPS[state.rovingIndex]; state.page = 'stack'; state.stackIndex = 0;
     syncSegs(); updateTabs(); showStackScreen();
     log('tab 漫游 → 当前组大堆叠入口');
   });
@@ -1692,14 +2169,16 @@ button { font:inherit; }
   brandBtn.addEventListener('click', () => {
     if (state.page === 'memoryList') {
       const g = MEMORY_GROUPS[Math.floor(Math.random() * MEMORY_GROUPS.length)];
-      state.memoryGroup = g; state.group = g; state.page = 'stack'; showStackScreen();
+      stackGenerated.delete(g.id); // 随机进一组 = 重新加载 → 播生成动画
+      state.memoryGroup = g; state.group = g; state.page = 'stack'; state.stackIndex = 0; showStackScreen();
       log(`拾忆点「流」→ 随机进入「${g.title}」大堆叠（共 ${g.photos.length} 张）`);
       return;
     }
     if (state.page === 'stack' && (state.mainMode === 'roving' || state.memoryGroup)) {
       if (state.mainMode === 'shiji' && state.memoryGroup) {
         const g = MEMORY_GROUPS[Math.floor(Math.random() * MEMORY_GROUPS.length)];
-        state.memoryGroup = g; state.group = g; showStackScreen();
+        stackGenerated.delete(g.id); // 随机进一组 = 重新加载 → 播生成动画
+        state.memoryGroup = g; state.group = g; state.stackIndex = 0; showStackScreen();
         log(`拾忆点「流」→ 随机进入「${g.title}」大堆叠`);
       } else {
         state.preview = 'normal'; switchRovingGroup('nextGroup');
@@ -1707,12 +2186,16 @@ button { font:inherit; }
       }
     }
   });
-  queueBtn.addEventListener('click', () => { showPhoneToast('待删除区入口（Demo 未展开）'); log(`待删除区入口（本组待删 ${state.group ? state.group.pending.size : 0} 张）`); });
+  window.addEventListener('keydown', e => { if (e.key === 'Escape' && state.page === 'viewer' && !state.busy) backToStack(); });
+  const onQueueClick = () => { showPhoneToast('待删除区入口（Demo 未展开）'); log(`待删除区入口（本组待删 ${state.group ? state.group.pending.size : 0} 张）`); };
+  queueBtn.addEventListener('click', onQueueClick);
+  viewerQueueBtn.addEventListener('click', onQueueClick);
+  stackQueueBtn.addEventListener('click', onQueueClick);
+  gearBtn.addEventListener('click', () => { showPhoneToast('设置入口（Demo 未展开）'); log('设置入口（Demo 未展开）'); });
   backBtn.addEventListener('click', backToStack);
   toastUndo.addEventListener('click', undoLast);
   nextGroupBtn.addEventListener('click', nextGroupFromResult);
 
-  $$('.seg-btn[data-layout]').forEach(b => b.addEventListener('click', () => setLayout(b.dataset.layout)));
   $$('.seg-btn[data-profile]').forEach(b => b.addEventListener('click', () => setProfile(b.dataset.profile)));
   $$('.seg-btn[data-preview]').forEach(b => b.addEventListener('click', () => setPreview(b.dataset.preview)));
   toggleReduced.addEventListener('click', () => {
@@ -1721,11 +2204,15 @@ button { font:inherit; }
   });
   btnResult.addEventListener('click', () => {
     if (!state.group) return;
+    if (state.page === 'stack') {
+      stopStackDrag(); hideStackBadge(); clearStackFly();
+      clearTimeout(undoTimeout); state.stackUndo = null;
+      if (state.viewer && state.viewer.undo) { state.viewer.undo = null; hideToast(); }
+      showResult('manual', true);
+      return;
+    }
     if (state.page === 'viewer' && state.viewer) {
       clearTimeout(undoTimeout); if (state.viewer.undo) { state.viewer.undo = null; hideToast(); }
-    } else if (state.page !== 'result') {
-      // from stack: jump result for review
-      state.page = 'viewer'; viewerScreen.hidden = true;
     }
     showResult('manual');
   });
@@ -1747,6 +2234,13 @@ button { font:inherit; }
         viewerVisible: !viewerScreen.hidden, stackVisible: !stackScreen.hidden, memoryVisible: !memoryScreen.hidden,
         resultVisible: !resultScreen.hidden, resultY: resultY.textContent,
         heroVisible: !heroLayer.hidden, heroTransform: heroImg.style.transform, heroLayerRaw: heroLayer.hidden,
+        stackIndex: state.stackIndex,
+        stackCurrent: stackWindow()[0] ? stackWindow()[0].id : null,
+        stackWindow: stackWindow().map(p => p.id),
+        stackUndo: state.stackUndo ? { ...state.stackUndo } : null,
+        resultFrom: state.resultFrom,
+        stackBadgeShow: stackDelBadge.classList.contains('show'), stackBadgeOpacity: stackDelBadge.style.opacity,
+        flying: stackStage.querySelectorAll('.stack-fly-card').length,
         stackCards: stackStage.querySelectorAll('.stack-card').length,
         stackCount: stackCount.textContent, stackCountHidden: stackCount.hidden,
         stackTitle: stackTitle.textContent,
@@ -1771,6 +2265,33 @@ button { font:inherit; }
     cardGeo(photoId) {
       const el = stackStage.querySelector(`.stack-card[data-photo-id="${photoId}"]`);
       return el ? el._geo : null;
+    },
+    hitAt(x, y) { const s = pickPileAt(x, y); return s ? s.el.dataset.photoId : null; },
+    cardPoint(photoId) {
+      // 返回该卡片上「实际可命中（最上层）」的视口坐标点（供自动化/演示定位用）
+      const el = stackStage.querySelector(`.stack-card[data-photo-id="${photoId}"]`);
+      if (!el) return null;
+      if (pilePick) {
+        const i = pilePick.slots.findIndex(s => s.el === el);
+        if (i >= 0) {
+          const s = pilePick.slots[i], sr = stackStage.getBoundingClientRect(), a = s.ang * Math.PI / 180;
+          const offs = [[0, 0], [-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [2, 2], [-2, 2], [2, -2]];
+          let best = null;
+          for (let fx = -0.48; fx <= 0.481; fx += 0.04) for (let fy = -0.48; fy <= 0.481; fy += 0.04) {
+            const lx = fx * s.geo.w, ly = fy * s.geo.h;
+            const cx = s.cx + lx * Math.cos(a) - ly * Math.sin(a), cy = s.cy + lx * Math.sin(a) + ly * Math.cos(a);
+            const X = Math.round(sr.left + cx), Y = Math.round(sr.top + cy);
+            if (pickPileAt(X, Y) !== s) continue;
+            let ok = 0;
+            for (const [ox, oy] of offs) if (pickPileAt(X + ox, Y + oy) === s) ok++;
+            if (!best || ok > best.ok || (ok === best.ok && Math.hypot(fx, fy) < best.d)) best = { ok, d: Math.hypot(fx, fy), x: X, y: Y, slot: i };
+          }
+          if (best) { delete best.d; return best; }
+          return { x: Math.round(sr.left + s.cx), y: Math.round(sr.top + s.cy), slot: i, ok: 0 };
+        }
+      }
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, slot: Number(el.dataset.idx) };
     }
   };
 
@@ -1778,7 +2299,7 @@ button { font:inherit; }
   syncReduced(); syncSegs(); updateCopyPreview(); updateTabs(); updateQueueUI();
   state.viewer = null;
   showStackScreen();
-  log('原型就绪：大堆叠入口（A 散落式 · 推荐）+ 滑动方式（左右切换·上下删除）');
+  log('原型就绪：大堆叠入口（居中大堆叠 · 一摞叠放定版）+ 堆叠态直接切换/删除 + 滑动方式（左右切换·上下删除）');
 
 })();
 </script>
